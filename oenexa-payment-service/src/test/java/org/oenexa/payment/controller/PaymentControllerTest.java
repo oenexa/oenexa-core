@@ -4,37 +4,21 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.oenexa.payment.entity.PaymentEntity;
 import org.oenexa.payment.service.PaymentService;
+import org.oenexa.payment.service.impl.PaymentServiceImpl;
 import org.springframework.http.ResponseEntity;
 
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@DisplayName("PaymentController BDD Test Suite")
 class PaymentControllerTest {
-
-    static class StubPaymentService implements PaymentService {
-        @Override
-        public BigDecimal calculateFee(PaymentEntity.PaymentType type, BigDecimal amount) {
-            return BigDecimal.ZERO;
-        }
-
-        @Override
-        public PaymentEntity initiatePayment(Long userId, PaymentEntity.PaymentType type, PaymentEntity.PaymentDirection direction, BigDecimal amount, String currency) {
-            return PaymentEntity.builder()
-                    .userId(userId)
-                    .paymentType(type)
-                    .paymentDirection(direction)
-                    .amount(amount)
-                    .currency(currency)
-                    .build();
-        }
-    }
 
     @Test
     @DisplayName("Given valid payment initiation arguments, When initiate endpoint is called, Then delegate to PaymentService and return 200 OK")
     void testInitiate() {
-        // Given - Native stub payment service
-        PaymentService paymentService = new StubPaymentService();
+        // Given: Real PaymentServiceImpl instance (zero mocks, zero stubs)
+        PaymentService paymentService = new PaymentServiceImpl();
         PaymentController controller = new PaymentController(paymentService);
 
         // When

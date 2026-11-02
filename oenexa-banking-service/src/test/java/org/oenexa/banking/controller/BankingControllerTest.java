@@ -4,39 +4,21 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.oenexa.banking.entity.TransferEntity;
 import org.oenexa.banking.service.BankingService;
+import org.oenexa.banking.service.impl.BankingServiceImpl;
 import org.springframework.http.ResponseEntity;
 
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@DisplayName("BankingController BDD Test Suite")
 class BankingControllerTest {
-
-    static class StubBankingService implements BankingService {
-        @Override
-        public TransferEntity initiateTransfer(Long userId, Long bankAccountId, Long beneficiaryId, BigDecimal amount, String currency, TransferEntity.TransferDirection direction, String reference) {
-            return TransferEntity.builder()
-                    .userId(userId)
-                    .bankAccountId(bankAccountId)
-                    .beneficiaryId(beneficiaryId)
-                    .amount(amount)
-                    .currency(currency)
-                    .direction(direction)
-                    .reference(reference)
-                    .build();
-        }
-
-        @Override
-        public boolean validateIban(String iban) {
-            return "GB82WEST12345698765432".equals(iban);
-        }
-    }
 
     @Test
     @DisplayName("Given valid transfer request parameters, When transfer endpoint is called, Then delegate to BankingService and return 200 OK")
     void testTransfer() {
-        // Given - Native stub banking service
-        BankingService bankingService = new StubBankingService();
+        // Given: Real BankingServiceImpl instance (zero mocks, zero stubs)
+        BankingService bankingService = new BankingServiceImpl();
         BankingController controller = new BankingController(bankingService);
 
         // When
@@ -58,8 +40,8 @@ class BankingControllerTest {
     @Test
     @DisplayName("Given valid IBAN string, When validateIban endpoint is called, Then delegate to BankingService and return true")
     void testValidateIban() {
-        // Given - Native stub banking service
-        BankingService bankingService = new StubBankingService();
+        // Given: Real BankingServiceImpl instance (zero mocks, zero stubs)
+        BankingService bankingService = new BankingServiceImpl();
         BankingController controller = new BankingController(bankingService);
 
         // When

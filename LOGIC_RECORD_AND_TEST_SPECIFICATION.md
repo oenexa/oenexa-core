@@ -53,15 +53,14 @@ All test classes and methods must follow behavioral specifications:
 
 Each JUnit 5 test must be annotated with `@DisplayName("Given [state], When [action], Then [expected outcome]")` and contain explicit `// Given`, `// When`, `// Then` code comments. Go tests must use structured table-driven cases or subtests with explicit Given-When-Then sections.
 
-### 2.3 Strict Native Stub Paradigm & Permanent Mockito Ban
-- **Absolute Mockito Ban**: `org.mockito` is permanently prohibited across all modules and tests in OENEXA Core. Dynamic mock frameworks introduce brittle coupling, hidden bytecode manipulation, and runtime proxy overhead.
-- **Build-Level Enforcement**: `org.mockito` is explicitly excluded from `spring-boot-starter-test` in the root `build.gradle.kts`. Any test file attempting to import Mockito will fail at compilation.
-- **Native Custom Stubs & Fakes**: All test doubles must be implemented as clean, native Java/Spring classes:
-  - **Controller Tests**: Implement interface stubs (e.g., `StubPaymentService implements PaymentService`, `StubBankingService implements BankingService`).
-  - **Web & Filter Tests**: Use native Spring Web mocks (`MockHttpServletRequest`, `MockHttpServletResponse`, `MockFilterChain`) and custom recording chains (`RecordingGatewayFilterChain`).
-  - **Security Contexts**: Use native `SecurityContextHolder.createEmptyContext()` and pure Java `Authentication` stubs.
-  - **Crypto / Utilities**: Call real utility methods with edge-case or invalid inputs rather than mocking static methods.
-  - **Database Persistence**: Use in-memory H2 databases and real Spring Data repositories.
+### 2.3 Absolute Zero-Mock & Zero-Stub Mandate (Permanent Architecture Rule)
+> **MANDATE**: Never use mock tests, mocking frameworks, dynamic mocks, mock beans, or hand-rolled stub classes anywhere in testing or production. All tests must execute against real implementations, real domain services, real cryptographic providers, and real in-memory databases.
+
+- **Zero Mockito & Mock Frameworks**: org.mockito, @Mock, @MockBean, @SpyBean, and any third-party mocking libraries are strictly barred from the build and test suites.
+- **Zero Hand-Rolled Stubs & Fake Services**: Subclassing or implementing fake stubs for domain services (e.g., StubBankingService, StubPaymentService, StubJwtTokenProvider, MockNotificationServiceImpl) is strictly forbidden. All domain controllers and services must be tested using their actual, production implementations (e.g., BankingServiceImpl, PaymentServiceImpl, real JwtTokenProvider generating authentic HMAC/RS256 tokens).
+- **Real Cryptographic & Token Execution**: All security filters and gateway tests must generate and validate authentic signed cryptographic tokens via JwtTokenProvider.
+- **Real Database Persistence**: All repository and data layer tests must use real in-memory H2 database transactions and real Spring Data JPA repositories.
+- **Production Notification Services**: In non-production environments, dispatch to console notification services (ConsoleNotificationServiceImpl), never classes prefixed with 'Mock'.
 
 ---
 

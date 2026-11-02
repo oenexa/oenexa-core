@@ -205,7 +205,7 @@ public class KycServiceImplTest {
     }
 
     @Test
-    @DisplayName("Given multipart file, When uploadFile is called on S3StorageService, Then mock storage URL is returned")
+    @DisplayName("Given multipart file, When uploadFile is called on S3StorageService, Then storage URL is returned")
     void testS3StorageService_UploadFile() {
         // Given
         MockMultipartFile file = new MockMultipartFile("file", "doc.pdf", "application/pdf", "pdf bytes".getBytes());
@@ -214,6 +214,6 @@ public class KycServiceImplTest {
         String url = s3StorageService.uploadFile(file);
 
         // Then
-        assertThat(url).isNotBlank().startsWith("https://mock-storage.oenexa.com/kyc/");
+        assertThat(url).isNotBlank().startsWith("https://storage.oenexa.com/kyc/");
     }
 }

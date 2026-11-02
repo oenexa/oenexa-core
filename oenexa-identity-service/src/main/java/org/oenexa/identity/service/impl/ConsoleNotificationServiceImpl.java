@@ -10,9 +10,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 @Service
-@Profile("!prod") // Use mock implementation except in production
+@Profile("!prod") // Active for non-production environments
 @Slf4j
-public class MockNotificationServiceImpl implements NotificationService {
+public class ConsoleNotificationServiceImpl implements NotificationService {
 
     private final Map<String, String> lastEmailOtps = Collections.synchronizedMap(new HashMap<>());
     private final Map<String, String> lastSmsOtps = Collections.synchronizedMap(new HashMap<>());
@@ -22,7 +22,7 @@ public class MockNotificationServiceImpl implements NotificationService {
         if (email != null) {
             lastEmailOtps.put(email, otp);
         }
-        log.info("[MOCK] Sending Email OTP to {}: {}", email, otp);
+        log.info("[NOTIFICATION] Sending Email OTP to {}: {}", email, otp);
     }
 
     @Override
@@ -30,7 +30,7 @@ public class MockNotificationServiceImpl implements NotificationService {
         if (phoneNumber != null) {
             lastSmsOtps.put(phoneNumber, otp);
         }
-        log.info("[MOCK] Sending SMS OTP to {}: {}", phoneNumber, otp);
+        log.info("[NOTIFICATION] Sending SMS OTP to {}: {}", phoneNumber, otp);
     }
 
     public String getLastEmailOtp(String email) {

@@ -2,7 +2,7 @@ package org.oenexa.identity.service;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.oenexa.identity.service.impl.MockNotificationServiceImpl;
+import org.oenexa.identity.service.impl.ConsoleNotificationServiceImpl;
 import org.oenexa.identity.service.impl.SendGridEmailService;
 import org.oenexa.identity.service.impl.TwilioSmsService;
 
@@ -12,19 +12,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class NotificationServicesTest {
 
     @Test
-    @DisplayName("Given MockNotificationService, When sendEmailOtp and sendSmsOtp are invoked, Then OTP messages are processed and retrievable")
-    void testMockNotificationService() {
-        // Given: MockNotificationService instance
-        MockNotificationServiceImpl mockService = new MockNotificationServiceImpl();
+    @DisplayName("Given ConsoleNotificationService, When sendEmailOtp and sendSmsOtp are invoked, Then OTP messages are processed and retrievable")
+    void testConsoleNotificationService() {
+        // Given: ConsoleNotificationService instance
+        ConsoleNotificationServiceImpl consoleService = new ConsoleNotificationServiceImpl();
 
         // When & Then: methods execute cleanly and store last OTPs
-        mockService.sendEmailOtp("test@example.com", "123456");
-        mockService.sendSmsOtp("+1234567890", "654321");
-        mockService.sendEmailOtp(null, null);
-        mockService.sendSmsOtp(null, null);
+        consoleService.sendEmailOtp("test@example.com", "123456");
+        consoleService.sendSmsOtp("+1234567890", "654321");
+        consoleService.sendEmailOtp(null, null);
+        consoleService.sendSmsOtp(null, null);
 
-        assertThat(mockService.getLastEmailOtp("test@example.com")).isEqualTo("123456");
-        assertThat(mockService.getLastSmsOtp("+1234567890")).isEqualTo("654321");
+        assertThat(consoleService.getLastEmailOtp("test@example.com")).isEqualTo("123456");
+        assertThat(consoleService.getLastSmsOtp("+1234567890")).isEqualTo("654321");
     }
 
     @Test

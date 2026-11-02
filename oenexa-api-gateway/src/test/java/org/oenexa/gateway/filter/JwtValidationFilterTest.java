@@ -5,6 +5,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.oenexa.security.jwt.JwtProperties;
 import org.oenexa.security.jwt.JwtTokenProvider;
+import org.oenexa.security.model.UserPrincipal;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -15,26 +16,8 @@ import reactor.core.publisher.Mono;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@DisplayName("JwtValidationFilter BDD Test Suite")
 class JwtValidationFilterTest {
-
-    static class StubJwtTokenProvider extends JwtTokenProvider {
-        boolean valid = true;
-        String userId = "user-42";
-
-        public StubJwtTokenProvider() {
-            super(new JwtProperties());
-        }
-
-        @Override
-        public boolean validateToken(String token) {
-            return "valid-token".equals(token) && valid;
-        }
-
-        @Override
-        public String getUserIdFromToken(String token) {
-            return userId;
-        }
-    }
 
     static class RecordingGatewayFilterChain implements GatewayFilterChain {
         int filterCallCount = 0;
@@ -48,13 +31,25 @@ class JwtValidationFilterTest {
         }
     }
 
-    private StubJwtTokenProvider jwtTokenProvider;
+    private JwtTokenProvider jwtTokenProvider;
     private JwtValidationFilter filter;
     private RecordingGatewayFilterChain chain;
+    private String validToken;
 
     @BeforeEach
     void setUp() {
-        jwtTokenProvider = new StubJwtTokenProvider();
+        JwtProperties properties = new JwtProperties();
+        properties.setSecret("923d838b93992b8d0300a6e031e42c23576311a3d90f23b7b590e8c1874989e2");
+        properties.setAccessTokenExpiration(900000);
+        jwtTokenProvider = new JwtTokenProvider(properties);
+
+        UserPrincipal principal = UserPrincipal.builder()
+                .id(42L)
+                .uuid("user-42")
+                .email("user42@oenexa.io")
+                .build();
+        validToken = jwtTokenProvider.generateAccessToken(principal);
+
         filter = new JwtValidationFilter(jwtTokenProvider);
         chain = new RecordingGatewayFilterChain();
     }
@@ -62,9 +57,6 @@ class JwtValidationFilterTest {
     @Test
     @DisplayName("Given filter instance, When getOrder is queried, Then return precedence -1")
     void testGetOrder() {
-        // Given - JwtValidationFilter instance
-
-        // When & Then
         assertEquals(-1, filter.getOrder());
     }
 
@@ -120,10 +112,9 @@ class JwtValidationFilterTest {
     void testFilter_InvalidToken() {
         // Given
         MockServerHttpRequest request = MockServerHttpRequest.get("/api/v1/wallets")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer invalid-token")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer invalid-tampered-token")
                 .build();
         MockServerWebExchange exchange = MockServerWebExchange.from(request);
-        jwtTokenProvider.valid = false;
 
         // When
         filter.filter(exchange, chain).block();
@@ -136,13 +127,11 @@ class JwtValidationFilterTest {
     @Test
     @DisplayName("Given request with valid JWT token, When filter processes request, Then forward request with X-User-Id header")
     void testFilter_ValidToken() {
-        // Given
+        // Given: real signed JWT token
         MockServerHttpRequest request = MockServerHttpRequest.get("/api/v1/wallets")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + validToken)
                 .build();
         MockServerWebExchange exchange = MockServerWebExchange.from(request);
-        jwtTokenProvider.valid = true;
-        jwtTokenProvider.userId = "user-42";
 
         // When
         filter.filter(exchange, chain).block();
@@ -150,6 +139,6 @@ class JwtValidationFilterTest {
         // Then
         assertEquals(1, chain.filterCallCount);
         assertNotNull(chain.recordedExchange);
-        assertEquals("user-42", chain.recordedExchange.getRequest().getHeaders().getFirst("X-User-Id"));
+        assertEquals("user42@oenexa.io", chain.recordedExchange.getRequest().getHeaders().getFirst("X-User-Id"));
     }
 }

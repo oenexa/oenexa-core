@@ -818,10 +818,13 @@ Every test case must be specified using human-readable domain behaviors:
 
 All JUnit 5 test methods must declare `@DisplayName("Given [preconditions], When [action], Then [outcome]")` and delineate sections with `// Given`, `// When`, `// Then`. Go tests must use table-driven subtests with explicit Given-When-Then phases.
 
-#### 3. Strict Native Stub Paradigm & Permanent Mockito Ban
-- **Absolute Prohibition of Mockito**: Neither `org.mockito` nor any dynamic bytecode mocking engine is permitted anywhere in the repository.
-- **Compile-Time Exclusion**: `org.mockito` is barred in `build.gradle.kts` to guarantee that code using Mockito cannot compile.
-- **Native Stubs & Spring Support**: Use decoupled interfaces, native manual fakes/stubs (e.g. `StubPaymentService`, `StubBankingService`), Spring `MockHttpServletRequest`/`MockFilterChain`, and in-memory H2 databases.
+#### 3. Absolute Zero-Mock & Zero-Stub Mandate (Permanent Architecture Rule)
+> **MANDATE**: Never use mock tests, mocking frameworks, dynamic mocks, mock beans, or hand-rolled stub classes anywhere in testing or production. All tests must execute against real implementations, real domain services, real cryptographic providers, and real in-memory databases.
+
+- **Absolute Prohibition of Mockito & Mock Frameworks**: Neither org.mockito, @Mock, @MockBean, @SpyBean, nor any dynamic bytecode mocking engine is permitted anywhere in the repository.
+- **Compile-Time Exclusion**: org.mockito is permanently excluded in uild.gradle.kts to guarantee that code using Mockito cannot compile.
+- **Zero Hand-Rolled Stubs**: Subclassing or creating fake stubs (e.g. StubPaymentService, StubBankingService, StubJwtTokenProvider, MockNotificationService) is strictly banned. Controllers and services must be instantiated and tested using their real production classes (BankingServiceImpl, PaymentServiceImpl, real JwtTokenProvider generating authentic HMAC/RS256 tokens).
+- **Real Database Persistence**: All database repository tests must execute real JPA transactions using in-memory H2 databases.
 
 ### Test Pyramid
 

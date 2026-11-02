@@ -49,27 +49,27 @@ The platform uses a polyglot microservice architecture designed for ultra-low la
 
 ## 📦 Microservice Module Registry
 
-| Service Module | Tech Stack | Port | Primary Responsibility |
-| :--- | :--- | :--- | :--- |
-| `oenexa-common` | Java 25 | N/A | Shared DTOs, domain models, exceptions, and utility classes |
-| `oenexa-security-common` | Java 25 | N/A | Shared JWT filters, token providers, and security contexts |
-| `oenexa-api-gateway` | Spring Cloud | 8080 | Central API entry point, routing, and rate limiting |
-| `oenexa-identity-service` | Spring Boot | 8081 | Authentication, OAuth2/OIDC, MFA, and credential issuing |
-| `oenexa-user-service` | Spring Boot | 8082 | User profiles, accounts, and preferences management |
-| `oenexa-kyc-service` | Spring Boot | 8083 | Identity verification, document intake, and AML checks |
-| `oenexa-wallet-service` | Spring Boot | 8084 | Multi-currency balances, deposits, withdrawals, and locks |
-| `oenexa-trading-service` | Go 1.26 | 8085 | Trading REST endpoints, WebSocket live hub, order submission |
-| `oenexa-matching-engine` | Go 1.26 | 8086 | Ultra-fast in-memory orderbook matching & trade generation |
-| `oenexa-payment-service` | Spring Boot | 8087 | Fiat payment rails, credit card, and crypto on-ramps |
-| `oenexa-security-service` | Spring Boot | 8088 | Real-time fraud detection, IP intelligence, and device auditing |
-| `oenexa-notification-service` | Spring Boot | 8089 | Transactional email, SMS, and push notification dispatch |
-| `oenexa-reporting-service` | Spring Boot | 8090 | Financial ledgers, compliance tax reports, and statements |
-| `oenexa-audit-service` | Spring Boot | 8091 | Immutable append-only audit trails for regulatory compliance |
-| `oenexa-market-data-service` | Spring Boot | 8092 | Candlesticks, ticker aggregation, and historic trade archives |
-| `oenexa-admin-service` | Spring Boot | 8093 | Administrative dashboard and operational controls |
-| `oenexa-risk-engine` | Spring Boot | 8094 | Pre-trade and post-trade risk evaluations and limits |
-| `oenexa-analytics-service` | Spring Boot | 8095 | User engagement and platform telemetry analysis |
-| `oenexa-banking-service` | Spring Boot | 8096 | Direct banking integration, SEPA/ACH wires, and settlements |
+| Service Module                | Tech Stack   | Port | Primary Responsibility                                          |
+|:------------------------------|:-------------|:-----|:----------------------------------------------------------------|
+| `oenexa-common`               | Java 25      | N/A  | Shared DTOs, domain models, exceptions, and utility classes     |
+| `oenexa-security-common`      | Java 25      | N/A  | Shared JWT filters, token providers, and security contexts      |
+| `oenexa-api-gateway`          | Spring Cloud | 8080 | Central API entry point, routing, and rate limiting             |
+| `oenexa-identity-service`     | Spring Boot  | 8081 | Authentication, OAuth2/OIDC, MFA, and credential issuing        |
+| `oenexa-user-service`         | Spring Boot  | 8082 | User profiles, accounts, and preferences management             |
+| `oenexa-kyc-service`          | Spring Boot  | 8083 | Identity verification, document intake, and AML checks          |
+| `oenexa-wallet-service`       | Spring Boot  | 8084 | Multi-currency balances, deposits, withdrawals, and locks       |
+| `oenexa-trading-service`      | Go 1.26      | 8085 | Trading REST endpoints, WebSocket live hub, order submission    |
+| `oenexa-matching-engine`      | Go 1.26      | 8086 | Ultra-fast in-memory orderbook matching & trade generation      |
+| `oenexa-payment-service`      | Spring Boot  | 8087 | Fiat payment rails, credit card, and crypto on-ramps            |
+| `oenexa-security-service`     | Spring Boot  | 8088 | Real-time fraud detection, IP intelligence, and device auditing |
+| `oenexa-notification-service` | Spring Boot  | 8089 | Transactional email, SMS, and push notification dispatch        |
+| `oenexa-reporting-service`    | Spring Boot  | 8090 | Financial ledgers, compliance tax reports, and statements       |
+| `oenexa-audit-service`        | Spring Boot  | 8091 | Immutable append-only audit trails for regulatory compliance    |
+| `oenexa-market-data-service`  | Spring Boot  | 8092 | Candlesticks, ticker aggregation, and historic trade archives   |
+| `oenexa-admin-service`        | Spring Boot  | 8093 | Administrative dashboard and operational controls               |
+| `oenexa-risk-engine`          | Spring Boot  | 8094 | Pre-trade and post-trade risk evaluations and limits            |
+| `oenexa-analytics-service`    | Spring Boot  | 8095 | User engagement and platform telemetry analysis                 |
+| `oenexa-banking-service`      | Spring Boot  | 8096 | Direct banking integration, SEPA/ACH wires, and settlements     |
 
 ---
 

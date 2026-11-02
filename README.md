@@ -1,6 +1,6 @@
 # OENEXA Core™ Backend Platform (`oenexa-core`)
 
-[![Backend CI/CD Pipeline](https://github.com/qbc-qubitscoin/oenexa-core/actions/workflows/backend-ci.yml/badge.svg)](https://github.com/qbc-qubitscoin/oenexa-core/actions/workflows/backend-ci.yml)
+[![Backend CI/CD Pipeline](https://github.com/oenexa/oenexa-core/actions/workflows/backend-ci.yml/badge.svg)](https://github.com/oenexa/oenexa-core/actions/workflows/backend-ci.yml)
 [![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.org/projects/jdk/25/)
 [![Go](https://img.shields.io/badge/Go-1.26-blue.svg)](https://golang.org/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.0-brightgreen.svg)](https://spring.io/projects/spring-boot)
@@ -8,7 +8,7 @@
 
 **OENEXA Core** (`oenexa-core`) is the enterprise-grade, high-performance hybrid-architecture cryptocurrency exchange and trading backend platform. It powers the core orderbook matching engine, real-time trading gateway, multi-currency ledger/wallet systems, and automated compliance and risk pipelines.
 
-> ℹ️ **Frontend Architecture**: The Web UI has been decoupled into its own independent domain-driven repository at [`qbc-qubitscoin/oenexa-ui`](https://github.com/qbc-qubitscoin/oenexa-ui).
+> ℹ️ **Frontend Architecture**: The Web UI has been decoupled into its own independent domain-driven repository at [`oenexa/oenexa-ui`](https://github.com/oenexa/oenexa-ui).
 
 ---
 
@@ -135,6 +135,6 @@ Or directly via Gradle:
 
 - **GitHub Actions**: Fully automated multi-stage CI/CD pipeline defined in [`.github/workflows/backend-ci.yml`](.github/workflows/backend-ci.yml).
   - Code Quality & Security: Go vet/fmt, Gosec scanner, Java test suites.
-  - Containerization: Builds and publishes OCI container images to GitHub Container Registry (`ghcr.io/qbc-qubitscoin/oenexa-core/*`).
+  - Containerization: Builds and publishes OCI container images to GitHub Container Registry (`ghcr.io/oenexa/oenexa-core/*`).
   - Automated VPS Delivery: Secure deployment via SCP/SSH orchestrating `docker-compose.prod.yml`.
 - **Kubernetes**: Production-ready declarative K8s manifests with Kustomize overlays in [`kubernetes/`](kubernetes/) for `dev`, `staging`, and `production`.

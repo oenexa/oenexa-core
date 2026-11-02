@@ -1,4 +1,8 @@
 package org.oenexa.identity.dto.request;
 
-public class VerifyOtpRequest {
+public record VerifyOtpRequest(
+        String email,
+        String phone,
+        String otp
+) {
 }

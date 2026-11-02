@@ -839,14 +839,14 @@ All JUnit 5 test methods must declare `@DisplayName("Given [preconditions], When
 
 ### Testing Tools
 
-| Level       | Tool                                           | Usage                                                      |
-|-------------|------------------------------------------------|------------------------------------------------------------|
-| BDD / Unit  | JUnit 5 + Spring Test / Native Stubs (No Mockito) | TDD Red-Green-Refactor, Given-When-Then behavioral tests    |
-| Coverage    | JaCoCo (`minimum = 1.00`) / `go test`          | Strict 100% verification on all business logic modules     |
-| Integration | Testcontainers / Embedded H2                   | Database, Kafka, Redis, in-memory isolation                |
-| API         | MockMvc + REST Assured                         | Controller endpoints with HTTP assertion                   |
-| Load        | Gatling / k6                                   | Performance benchmarks                                     |
-| Security    | OWASP ZAP                                      | Penetration testing                                        |
+| Level       | Tool                                              | Usage                                                    |
+|-------------|---------------------------------------------------|----------------------------------------------------------|
+| BDD / Unit  | JUnit 5 + Spring Test / Native Stubs (No Mockito) | TDD Red-Green-Refactor, Given-When-Then behavioral tests |
+| Coverage    | JaCoCo (`minimum = 1.00`) / `go test`             | Strict 100% verification on all business logic modules   |
+| Integration | Testcontainers / Embedded H2                      | Database, Kafka, Redis, in-memory isolation              |
+| API         | MockMvc + REST Assured                            | Controller endpoints with HTTP assertion                 |
+| Load        | Gatling / k6                                      | Performance benchmarks                                   |
+| Security    | OWASP ZAP                                         | Penetration testing                                      |
 
 ---
 
@@ -859,7 +859,7 @@ All JUnit 5 test methods must declare `@DisplayName("Given [preconditions], When
                     ┌─────┐
                     │     │
               ┌─────┴─────┴─────┐
-              │                  │
+              │                 │
          ┌────▼────┐       ┌────▼────┐
          │  BLUE   │       │  GREEN  │
          │ (Live)  │       │ (New)   │

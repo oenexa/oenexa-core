@@ -5,10 +5,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.oenexa.identity.dto.request.LoginRequest;
-import org.oenexa.identity.dto.request.RegisterRequest;
+import org.oenexa.identity.dto.request.*;
 import org.oenexa.identity.dto.response.LoginResponse;
 import org.oenexa.identity.dto.response.RegisterResponse;
+import org.oenexa.identity.entity.UserEntity;
 import org.oenexa.identity.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -85,5 +85,133 @@ public class AuthControllerIntegrationTest {
         assertThat(resLogin.statusCode()).isEqualTo(200);
         LoginResponse loginResponse = objectMapper.readValue(resLogin.body(), LoginResponse.class);
         assertThat(loginResponse.accessToken()).isNotBlank();
+    }
+
+    @Test
+    @DisplayName("Given registered user, When POST /api/v1/auth/verify-email and /api/v1/auth/verify-phone, Then returns HTTP 200 OK")
+    void shouldVerifyEmailAndPhoneViaRest() throws Exception {
+        // Given
+        RegisterRequest registerRequest = new RegisterRequest(
+                "Paul", "Pogba", "paul@example.com", "Password123!"
+        );
+        HttpRequest reqRegister = HttpRequest.newBuilder()
+                .uri(new URI("http://localhost:" + port + "/api/v1/auth/register"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(registerRequest)))
+                .build();
+        httpClient.send(reqRegister, HttpResponse.BodyHandlers.ofString());
+
+        UserEntity user = userRepository.findByEmail("paul@example.com").orElseThrow();
+        user.setPhoneNumber("+447700900077");
+        userRepository.save(user);
+
+        // When: verify email
+        VerifyOtpRequest emailOtp = new VerifyOtpRequest("paul@example.com", null, "123456");
+        HttpRequest reqEmailVerify = HttpRequest.newBuilder()
+                .uri(new URI("http://localhost:" + port + "/api/v1/auth/verify-email"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(emailOtp)))
+                .build();
+        HttpResponse<String> resEmailVerify = httpClient.send(reqEmailVerify, HttpResponse.BodyHandlers.ofString());
+
+        // Then
+        assertThat(resEmailVerify.statusCode()).isEqualTo(200);
+
+        // When: verify phone
+        VerifyOtpRequest phoneOtp = new VerifyOtpRequest(null, "+447700900077", "123456");
+        HttpRequest reqPhoneVerify = HttpRequest.newBuilder()
+                .uri(new URI("http://localhost:" + port + "/api/v1/auth/verify-phone"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(phoneOtp)))
+                .build();
+        HttpResponse<String> resPhoneVerify = httpClient.send(reqPhoneVerify, HttpResponse.BodyHandlers.ofString());
+
+        // Then
+        assertThat(resPhoneVerify.statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("Given user, When POST /api/v1/auth/mfa/enable and /api/v1/auth/mfa/verify, Then returns HTTP 200 OK")
+    void shouldEnableAndVerifyMfaViaRest() throws Exception {
+        // Given
+        RegisterRequest registerRequest = new RegisterRequest(
+                "Lucas", "Modric", "lucas@example.com", "Password123!"
+        );
+        HttpRequest reqRegister = HttpRequest.newBuilder()
+                .uri(new URI("http://localhost:" + port + "/api/v1/auth/register"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(registerRequest)))
+                .build();
+        HttpResponse<String> regRes = httpClient.send(reqRegister, HttpResponse.BodyHandlers.ofString());
+        RegisterResponse regData = objectMapper.readValue(regRes.body(), RegisterResponse.class);
+
+        // When: enable MFA
+        EnableMfaRequest enableReq = new EnableMfaRequest(regData.uuid());
+        HttpRequest reqEnable = HttpRequest.newBuilder()
+                .uri(new URI("http://localhost:" + port + "/api/v1/auth/mfa/enable"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(enableReq)))
+                .build();
+        HttpResponse<String> resEnable = httpClient.send(reqEnable, HttpResponse.BodyHandlers.ofString());
+        assertThat(resEnable.statusCode()).isEqualTo(200);
+
+        // When: verify MFA
+        VerifyMfaRequest verifyReq = new VerifyMfaRequest(regData.uuid(), "123456");
+        HttpRequest reqVerify = HttpRequest.newBuilder()
+                .uri(new URI("http://localhost:" + port + "/api/v1/auth/mfa/verify"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(verifyReq)))
+                .build();
+        HttpResponse<String> resVerify = httpClient.send(reqVerify, HttpResponse.BodyHandlers.ofString());
+
+        // Then
+        assertThat(resVerify.statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("Given active token, When POST /api/v1/auth/refresh and /api/v1/auth/logout, Then returns HTTP 200 OK")
+    void shouldRefreshAndLogoutViaRest() throws Exception {
+        // Given
+        RegisterRequest registerRequest = new RegisterRequest(
+                "Toni", "Kroos", "toni@example.com", "Password123!"
+        );
+        HttpRequest reqRegister = HttpRequest.newBuilder()
+                .uri(new URI("http://localhost:" + port + "/api/v1/auth/register"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(registerRequest)))
+                .build();
+        httpClient.send(reqRegister, HttpResponse.BodyHandlers.ofString());
+
+        LoginRequest loginRequest = new LoginRequest("toni@example.com", "Password123!");
+        HttpRequest reqLogin = HttpRequest.newBuilder()
+                .uri(new URI("http://localhost:" + port + "/api/v1/auth/login"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(loginRequest)))
+                .build();
+        HttpResponse<String> resLogin = httpClient.send(reqLogin, HttpResponse.BodyHandlers.ofString());
+        LoginResponse loginData = objectMapper.readValue(resLogin.body(), LoginResponse.class);
+
+        // When: refresh token
+        RefreshTokenRequest refreshReq = new RefreshTokenRequest(loginData.refreshToken());
+        HttpRequest reqRefresh = HttpRequest.newBuilder()
+                .uri(new URI("http://localhost:" + port + "/api/v1/auth/refresh"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(refreshReq)))
+                .build();
+        HttpResponse<String> resRefresh = httpClient.send(reqRefresh, HttpResponse.BodyHandlers.ofString());
+
+        // Then
+        assertThat(resRefresh.statusCode()).isEqualTo(200);
+
+        // When: logout
+        HttpRequest reqLogout = HttpRequest.newBuilder()
+                .uri(new URI("http://localhost:" + port + "/api/v1/auth/logout"))
+                .header("Authorization", "Bearer " + loginData.accessToken())
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build();
+        HttpResponse<String> resLogout = httpClient.send(reqLogout, HttpResponse.BodyHandlers.ofString());
+
+        // Then
+        assertThat(resLogout.statusCode()).isEqualTo(200);
     }
 }

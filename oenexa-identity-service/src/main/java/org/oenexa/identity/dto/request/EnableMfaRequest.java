@@ -1,4 +1,6 @@
 package org.oenexa.identity.dto.request;
 
-public class EnableMfaRequest {
+public record EnableMfaRequest(
+        String userId
+) {
 }

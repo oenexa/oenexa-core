@@ -28,7 +28,7 @@ The platform uses a polyglot microservice architecture designed for ultra-low la
                                      │
                                      ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                     MICROSERVICES LAYER                                  │
+│                     MICROSERVICES LAYER                                 │
 │                                                                         │
 │  Identity (:8081)    • User (:8082)         • KYC/AML (:8083)           │
 │  Wallet (:8084)      • Trading Engine (:8085 Go)                        │

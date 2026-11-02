@@ -42,24 +42,16 @@ jobs:
         uses: securego/gosec@master
         with:
           args: ./...
-          
-      # Java Linting & Formatting
-      - name: Run Checkstyle
-        run: ./gradlew checkstyleMain checkstyleTest
-        
-      # Java Security Scan (OWASP Dependency Check)
-      - name: OWASP Dependency Check
-        run: ./gradlew dependencyCheckAnalyze
-        
-      # Unit Tests (Blocks deployment if failed)
+      # Java Verification & Tests (100% JaCoCo Branch & Instruction Coverage)
+      - name: Java Verification and Coverage
+        run: ./gradlew check
+
+      # Unit Tests (Go Trading & Matching Engines)
       - name: Go Tests (Trading)
         run: cd oenexa-trading-service && go test -v ./...
-        
+
       - name: Go Tests (Matching)
         run: cd oenexa-matching-engine && go test -v ./...
-        
-      - name: Java Tests (Wallet)
-        run: ./gradlew test
 
   build-and-push:
     needs: quality-and-security

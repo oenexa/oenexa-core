@@ -75,9 +75,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: .
-          file: ./Dockerfile
-          build-args: |
-            SERVICE_NAME=oenexa-api-gateway
+          file: ./Dockerfile.gateway
           push: true
           tags: ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/api-gateway:latest
 
@@ -85,9 +83,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: .
-          file: ./Dockerfile
-          build-args: |
-            SERVICE_NAME=oenexa-identity-service
+          file: ./Dockerfile.identity
           push: true
           tags: ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/identity-service:latest
 

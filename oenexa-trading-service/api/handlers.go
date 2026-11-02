@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
@@ -52,8 +53,8 @@ func (r *Router) createOrder(c *gin.Context) {
 		return
 	}
 
-	// Basic generation of OrderID (in production use UUID)
-	orderID := "ord-" + c.ClientIP() + "-" + string(rune(req.UserID))
+	// Generation of OrderID using string representation of UserID
+	orderID := "ord-" + c.ClientIP() + "-" + strconv.FormatInt(req.UserID, 10)
 
 	// Publish to Kafka (wallet service and matching engine listen to this)
 	err := r.producer.PublishOrderCreated(

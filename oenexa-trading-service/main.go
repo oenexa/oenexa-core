@@ -1,9 +1,12 @@
 package main
 
 import (
+	crand "crypto/rand"
+	"fmt"
 	"log"
-	"math/rand"
+	"math/big"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/oenexa/trading-service/api"
@@ -19,7 +22,11 @@ func main() {
 	}
 
 	producer := kafka.NewEventProducer(kafkaBrokers, "trading.order.created")
-	defer producer.Close()
+	defer func() {
+		if err := producer.Close(); err != nil {
+			log.Printf("Error closing kafka producer: %v", err)
+		}
+	}()
 
 	// Initialize and start WebSocket Hub
 	wsHub := api.NewWSHub()
@@ -31,9 +38,12 @@ func main() {
 		for {
 			time.Sleep(2 * time.Second)
 
-			// Randomly move price between -100 and +100
-			delta := (rand.Float64() * 200) - 100
-			price += delta
+			// Cryptographically safe random price delta between -100 and +100
+			n, err := crand.Int(crand.Reader, big.NewInt(20000))
+			if err == nil {
+				delta := (float64(n.Int64()) / 100.0) - 100.0
+				price += delta
+			}
 
 			wsHub.BroadcastData("ticker", "BTC", map[string]interface{}{
 				"price":  price,
@@ -45,13 +55,16 @@ func main() {
 	router := api.NewRouter(producer, wsHub)
 	app := router.SetupRoutes()
 
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8084"
+	portNum := 8084
+	if envPort := os.Getenv("PORT"); envPort != "" {
+		if parsed, err := strconv.Atoi(envPort); err == nil && parsed > 0 && parsed <= 65535 {
+			portNum = parsed
+		}
 	}
 
-	log.Printf("Trading Service running on port %s", port)
-	if err := app.Run(":" + port); err != nil {
+	addr := fmt.Sprintf(":%d", portNum)
+	log.Printf("Trading Service running on port %d", portNum)
+	if err := app.Run(addr); err != nil {
 		log.Fatalf("Failed to run server: %v", err)
 	}
 }

@@ -52,7 +52,9 @@ func (h *WSHub) Run() {
 			h.mu.Lock()
 			if _, ok := h.clients[client]; ok {
 				delete(h.clients, client)
-				client.Close()
+				if err := client.Close(); err != nil {
+					log.Printf("WebSocket client close notice: %v", err)
+				}
 				log.Println("WebSocket client disconnected")
 			}
 			h.mu.Unlock()
@@ -66,7 +68,9 @@ func (h *WSHub) Run() {
 			for client := range h.clients {
 				err := client.WriteMessage(websocket.TextMessage, msgBytes)
 				if err != nil {
-					client.Close()
+					if closeErr := client.Close(); closeErr != nil {
+						log.Printf("WebSocket client close on write error: %v", closeErr)
+					}
 					delete(h.clients, client)
 				}
 			}

@@ -12,7 +12,7 @@ env:
 
 jobs:
   quality-and-security:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       
@@ -42,6 +42,7 @@ jobs:
         uses: securego/gosec@master
         with:
           args: ./...
+
       # Java Verification & Tests (100% JaCoCo Branch & Instruction Coverage)
       - name: Java Verification and Coverage
         run: ./gradlew check
@@ -55,7 +56,7 @@ jobs:
 
   build-and-push:
     needs: quality-and-security
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: write
@@ -70,6 +71,26 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
           
+      - name: Build and push API Gateway
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          build-args: |
+            SERVICE_NAME=oenexa-api-gateway
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/api-gateway:latest
+
+      - name: Build and push Identity Service
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          build-args: |
+            SERVICE_NAME=oenexa-identity-service
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/identity-service:latest
+
       - name: Build and push Wallet Service
         uses: docker/build-push-action@v5
         with:
@@ -96,16 +117,35 @@ jobs:
 
   deploy:
     needs: build-and-push
-    runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main' && secrets.SERVER_SSH_KEY != ''
+    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/main'
     steps:
       - name: Deploy to VPS
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+        if: env.SSH_KEY != ''
         with:
           host: ${{ secrets.SERVER_HOST || '62.210.92.60' }}
           username: ${{ secrets.SERVER_USER || 'ubuntu' }}
           key: ${{ secrets.SERVER_SSH_KEY }}
+          port: 22
+          timeout: 60s
+          command_timeout: 10m
           script: |
+            set -e
+            echo "Deploying Oenexa stack on VPS (62.210.92.60)..."
+            if [ -d "/opt/oenexa/src/oenexa-core" ]; then
+              cd /opt/oenexa/src/oenexa-core
+              git pull origin main || true
+            fi
             cd /opt/oenexa
             docker compose -f docker-compose.prod.yml pull || docker-compose -f docker-compose.prod.yml pull || true
             docker compose -f docker-compose.prod.yml up -d || docker-compose -f docker-compose.prod.yml up -d
+            docker compose ps
+
+      - name: Report missing SSH secret
+        env:
+          SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+        if: env.SSH_KEY == ''
+        run: echo "::warning::SERVER_SSH_KEY secret is not set in this repository. Skipping automatic SSH deployment to VPS."

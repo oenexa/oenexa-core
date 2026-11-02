@@ -1,10 +1,17 @@
 package org.oenexa.identity.entity;
 
 import jakarta.persistence.*;
+import lombok.*;
+
 import java.time.LocalDateTime;
 
 @Entity
 @Table(name="devices")
+@Getter
+@Setter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class DeviceEntity {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

@@ -17,7 +17,7 @@ This document provides a persistent, auditable record of all core domain logic, 
 | `oenexa-common`               | Java 25  | Cryptographic hashing, token gen, validation patterns, date parsing, global error mappings           | `CryptoUtilsTest`, `ValidationUtilsTest`, `DateUtilsTest`, `GlobalExceptionHandlerTest`                                                                    | **100%** (313/313 instructions, 16/16 branches)      | ✅ Verified |
 | `oenexa-security-common`      | Java 25  | JWT token creation/claims/parsing, security principal extraction, authorization filter               | `JwtTokenProviderTest`, `SecurityUtilsTest`, `UserPrincipalTest`, `JwtPropertiesTest`, `JwtAuthenticationFilterTest`                                       | **100%** (178/178 instructions)                      | ✅ Verified |
 | `oenexa-api-gateway`          | Java 25  | JWT gateway validation, public auth route bypass, downstream user context header injection           | `JwtValidationFilterTest`, `RequestLoggingFilterTest`                                                                                                      | **100%** (89/89 instructions, 8/8 branches)          | ✅ Verified |
-| `oenexa-wallet-service`       | Java 25  | Balance tracking, wallet provisioning, JWT security, auth flow, user details loading                 | `WalletServiceTest`, `AuthServiceTest`, `JwtUtilTest`, `UserDetailsServiceImplTest`, `AuthControllerTest`, `WalletControllerTest`                          | **100%** (307/307 instructions)                      | ✅ Verified |
+| `oenexa-wallet-service`       | Java 25  | 7 wallet types (FIAT, CRYPTO, SPOT, MARGIN, FUTURES, EARN, REWARDS), CRUD, companion balance linking, status state machine, JWT security | `WalletServiceTest`, `WalletControllerTest`, `GlobalWalletExceptionHandlerTest`, `AuthServiceTest`, `JwtUtilTest`, `UserDetailsServiceImplTest`, `AuthControllerTest` | **100%** (886/886 instructions, 10/10 branches) | ✅ Verified |
 | `oenexa-identity-service`     | Java 25  | Authentication, JWT issuance, user details loading, user mapping, notification dispatch              | `AuthControllerIntegrationTest`, `UserMapperTest`, `CustomUserDetailsServiceIntegrationTest`, `NotificationServicesTest`, `AuthServiceImplIntegrationTest` | **100%** (360/360 instructions, 14/14 branches)      | ✅ Verified |
 | `oenexa-user-service`         | Java 25  | User profile lifecycle, retrieval, updates                                                           | `UserServiceImplTest`, `UserControllerTest`                                                                                                                | **100%** (169/169 instructions)                      | ✅ Verified |
 | `oenexa-kyc-service`          | Java 25  | KYC verification flow, document approval/rejection, verification status queries                      | `KycServiceImplTest`, `KycControllerTest`                                                                                                                  | **100%** (336/336 instructions, 2/2 branches)        | ✅ Verified |
@@ -143,6 +143,17 @@ Each JUnit 5 test must be annotated with `@DisplayName("Given [state], When [act
 - **LOGIC-WAL-003 (Deposit & Withdrawal State Machine)**:
   - `PENDING` $\rightarrow$ `PROCESSING` $\rightarrow$ `COMPLETED` or `FAILED`.
   - Withdrawals freeze available balance immediately to prevent double spending.
+- **LOGIC-WAL-004 (7 Wallet Types Provisioning & Invariants - Step 12)**:
+  - All 7 wallet types (`FIAT`, `CRYPTO`, `SPOT`, `MARGIN`, `FUTURES`, `EARN`, `REWARDS`) supported with unique constraint `(userId, walletType, currency)`.
+  - Uppercase currency normalization (e.g., `btc` $\rightarrow$ `BTC`).
+  - Auto-provisions companion `wallet_balances` record with `available = 0.0`, `locked = 0.0`, `total = 0.0`.
+  - Rejects duplicate wallet provisioning with `DuplicateResourceException` (HTTP 409 Conflict).
+- **LOGIC-WAL-005 (Wallet Lookup & Multi-Type Filtering - Step 12)**:
+  - Query by Primary Key ID or UUID: Returns `WalletResponse` with companion balance; throws `ResourceNotFoundException` (HTTP 404) if missing.
+  - Query by User ID with optional `WalletType` parameter: Returns filtered list or all wallets for user.
+- **LOGIC-WAL-006 (Wallet Lifecycle State Machine - Step 12)**:
+  - State machine transitions: `ACTIVE` $\leftrightarrow$ `FROZEN` $\rightarrow$ `SUSPENDED` $\rightarrow$ `CLOSED`.
+  - Updates tracked via `updatedAt` audit timestamp.
 
 ---
 

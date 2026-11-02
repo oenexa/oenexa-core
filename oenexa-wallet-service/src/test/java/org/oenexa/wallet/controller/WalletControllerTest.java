@@ -5,10 +5,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.oenexa.wallet.dto.AuthResponse;
-import org.oenexa.wallet.dto.RegisterRequest;
+import org.oenexa.common.dto.ApiResponse;
+import org.oenexa.wallet.dto.*;
 import org.oenexa.wallet.entity.User;
 import org.oenexa.wallet.entity.WalletEntity;
+import org.oenexa.wallet.entity.WalletEntity.WalletStatus;
+import org.oenexa.wallet.entity.WalletEntity.WalletType;
 import org.oenexa.wallet.repository.UserRepository;
 import org.oenexa.wallet.service.WalletService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,9 +34,9 @@ class WalletControllerTest {
     @org.springframework.boot.test.web.server.LocalServerPort
     private int port;
 
-    private HttpClient httpClient = HttpClient.newHttpClient();
-
-    private ObjectMapper objectMapper = new ObjectMapper();
+    private final HttpClient httpClient = HttpClient.newHttpClient();
+    private final ObjectMapper objectMapper = new ObjectMapper()
+            .registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule());
 
     @Autowired
     private UserRepository userRepository;
@@ -47,12 +49,8 @@ class WalletControllerTest {
         userRepository.deleteAll();
     }
 
-    @Test
-    @DisplayName("Given authenticated user with wallet balances, When GET /api/v1/wallets is invoked, Then returns HTTP 200 with wallet list")
-    void testGetWallets() throws Exception {
-        // Given: registered user with JWT token
-        RegisterRequest registerRequest = new RegisterRequest("wallet-user@test.com", "password");
-
+    private String getAuthToken(String email) throws Exception {
+        RegisterRequest registerRequest = new RegisterRequest(email, "password123");
         HttpRequest authReq = HttpRequest.newBuilder()
                 .uri(URI.create("http://localhost:" + port + "/api/v1/auth/register"))
                 .header("Content-Type", "application/json")
@@ -61,20 +59,264 @@ class WalletControllerTest {
 
         HttpResponse<String> authResp = httpClient.send(authReq, HttpResponse.BodyHandlers.ofString());
         AuthResponse authResponse = objectMapper.readValue(authResp.body(), AuthResponse.class);
+        return authResponse.getToken();
+    }
 
-        User user = userRepository.findByEmail("wallet-user@test.com").orElseThrow();
-        walletService.addBalance(user.getId(), "USD", BigDecimal.valueOf(250));
+    @Test
+    @DisplayName("Given valid CreateWalletRequest, When POST /api/v1/wallets is executed, Then returns HTTP 201 with created wallet")
+    void testCreateWallet_Success() throws Exception {
+        // Given: authenticated user token
+        String token = getAuthToken("create-wallet@test.com");
+        User user = userRepository.findByEmail("create-wallet@test.com").orElseThrow();
 
-        // When: authenticated GET /api/v1/wallets/{userId} is executed
+        CreateWalletRequest request = CreateWalletRequest.builder()
+                .userId(user.getId())
+                .walletType(WalletType.SPOT)
+                .currency("BTC")
+                .isDefault(true)
+                .build();
+
+        // When: POST /api/v1/wallets is executed
         HttpRequest req = HttpRequest.newBuilder()
-                .uri(URI.create("http://localhost:" + port + "/api/v1/wallets/" + user.getId()))
-                .header("Authorization", "Bearer " + authResponse.getToken())
-                .GET()
+                .uri(URI.create("http://localhost:" + port + "/api/v1/wallets"))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(request)))
                 .build();
 
         HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
 
-        // Then: HTTP 200 returned with user wallet details
+        // Then: returns HTTP 201 Created with WalletResponse
+        assertEquals(201, resp.statusCode());
+        ApiResponse<WalletResponse> apiResp = objectMapper.readValue(
+                resp.body(),
+                new TypeReference<ApiResponse<WalletResponse>>() {});
+        assertTrue(apiResp.isSuccess());
+        assertNotNull(apiResp.getData().getId());
+        assertEquals("BTC", apiResp.getData().getCurrency());
+        assertEquals(WalletType.SPOT, apiResp.getData().getWalletType());
+    }
+
+    @Test
+    @DisplayName("Given duplicate CreateWalletRequest, When POST /api/v1/wallets is executed, Then returns HTTP 409 Conflict")
+    void testCreateWallet_Duplicate() throws Exception {
+        // Given: wallet already created
+        String token = getAuthToken("dup-wallet@test.com");
+        User user = userRepository.findByEmail("dup-wallet@test.com").orElseThrow();
+
+        CreateWalletRequest request = CreateWalletRequest.builder()
+                .userId(user.getId())
+                .walletType(WalletType.FIAT)
+                .currency("USD")
+                .build();
+        walletService.createWallet(request);
+
+        // When: identical wallet creation is requested again
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + "/api/v1/wallets"))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(request)))
+                .build();
+
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+
+        // Then: returns HTTP 409 Conflict
+        assertEquals(409, resp.statusCode());
+    }
+
+    @Test
+    @DisplayName("Given invalid request body with missing currency, When POST /api/v1/wallets is executed, Then returns HTTP 400 Bad Request")
+    void testCreateWallet_ValidationFailure() throws Exception {
+        String token = getAuthToken("invalid-wallet@test.com");
+        User user = userRepository.findByEmail("invalid-wallet@test.com").orElseThrow();
+
+        CreateWalletRequest invalidReq = CreateWalletRequest.builder()
+                .userId(user.getId())
+                .walletType(WalletType.CRYPTO)
+                .currency("") // blank currency
+                .build();
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + "/api/v1/wallets"))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(invalidReq)))
+                .build();
+
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        assertEquals(400, resp.statusCode());
+    }
+
+    @Test
+    @DisplayName("Given existing wallet ID, When GET /api/v1/wallets/id/{id} is executed, Then returns HTTP 200 with wallet")
+    void testGetWalletById_Success() throws Exception {
+        String token = getAuthToken("get-id@test.com");
+        User user = userRepository.findByEmail("get-id@test.com").orElseThrow();
+
+        WalletResponse created = walletService.createWallet(
+                new CreateWalletRequest(user.getId(), WalletType.EARN, "ETH", false));
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + "/api/v1/wallets/id/" + created.getId()))
+                .header("Authorization", "Bearer " + token)
+                .GET()
+                .build();
+
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, resp.statusCode());
+
+        ApiResponse<WalletResponse> apiResp = objectMapper.readValue(
+                resp.body(),
+                new TypeReference<ApiResponse<WalletResponse>>() {});
+        assertEquals(created.getId(), apiResp.getData().getId());
+    }
+
+    @Test
+    @DisplayName("Given non-existent wallet ID, When GET /api/v1/wallets/id/{id} is executed, Then returns HTTP 404 Not Found")
+    void testGetWalletById_NotFound() throws Exception {
+        String token = getAuthToken("notfound-wallet@test.com");
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + "/api/v1/wallets/id/999999"))
+                .header("Authorization", "Bearer " + token)
+                .GET()
+                .build();
+
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        assertEquals(404, resp.statusCode());
+    }
+
+    @Test
+    @DisplayName("Given existing wallet UUID, When GET /api/v1/wallets/uuid/{uuid} is executed, Then returns HTTP 200 with wallet")
+    void testGetWalletByUuid_Success() throws Exception {
+        String token = getAuthToken("uuid-wallet@test.com");
+        User user = userRepository.findByEmail("uuid-wallet@test.com").orElseThrow();
+
+        WalletResponse created = walletService.createWallet(
+                new CreateWalletRequest(user.getId(), WalletType.REWARDS, "POINTS", false));
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + "/api/v1/wallets/uuid/" + created.getUuid()))
+                .header("Authorization", "Bearer " + token)
+                .GET()
+                .build();
+
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, resp.statusCode());
+
+        ApiResponse<WalletResponse> apiResp = objectMapper.readValue(
+                resp.body(),
+                new TypeReference<ApiResponse<WalletResponse>>() {});
+        assertEquals(created.getUuid(), apiResp.getData().getUuid());
+    }
+
+    @Test
+    @DisplayName("Given wallet ID, When GET /api/v1/wallets/id/{id}/balance is executed, Then returns HTTP 200 with balance breakdown")
+    void testGetWalletBalance_Success() throws Exception {
+        String token = getAuthToken("balance-wallet@test.com");
+        User user = userRepository.findByEmail("balance-wallet@test.com").orElseThrow();
+
+        WalletResponse created = walletService.createWallet(
+                new CreateWalletRequest(user.getId(), WalletType.SPOT, "SOL", true));
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + "/api/v1/wallets/id/" + created.getId() + "/balance"))
+                .header("Authorization", "Bearer " + token)
+                .GET()
+                .build();
+
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, resp.statusCode());
+
+        ApiResponse<WalletBalanceResponse> apiResp = objectMapper.readValue(
+                resp.body(),
+                new TypeReference<ApiResponse<WalletBalanceResponse>>() {});
+        assertEquals("SOL", apiResp.getData().getCurrency());
+    }
+
+    @Test
+    @DisplayName("Given valid status update, When PATCH /api/v1/wallets/id/{id}/status is executed, Then returns HTTP 200 with updated status")
+    void testUpdateWalletStatus_Success() throws Exception {
+        String token = getAuthToken("status-wallet@test.com");
+        User user = userRepository.findByEmail("status-wallet@test.com").orElseThrow();
+
+        WalletResponse created = walletService.createWallet(
+                new CreateWalletRequest(user.getId(), WalletType.MARGIN, "USDC", false));
+
+        UpdateWalletStatusRequest updateReq = new UpdateWalletStatusRequest(WalletStatus.FROZEN);
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + "/api/v1/wallets/id/" + created.getId() + "/status"))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .method("PATCH", HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(updateReq)))
+                .build();
+
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, resp.statusCode());
+
+        ApiResponse<WalletResponse> apiResp = objectMapper.readValue(
+                resp.body(),
+                new TypeReference<ApiResponse<WalletResponse>>() {});
+        assertEquals(WalletStatus.FROZEN, apiResp.getData().getStatus());
+    }
+
+    @Test
+    @DisplayName("Given user with wallets, When GET /api/v1/wallets/user/{userId} is executed with and without type filter, Then returns filtered list")
+    void testGetUserWallets_WithAndWithoutType() throws Exception {
+        String token = getAuthToken("filter-wallet@test.com");
+        User user = userRepository.findByEmail("filter-wallet@test.com").orElseThrow();
+
+        walletService.createWallet(new CreateWalletRequest(user.getId(), WalletType.FUTURES, "BTC", false));
+        walletService.createWallet(new CreateWalletRequest(user.getId(), WalletType.SPOT, "ETH", false));
+
+        // With type filter
+        HttpRequest reqFiltered = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + "/api/v1/wallets/user/" + user.getId() + "?type=FUTURES"))
+                .header("Authorization", "Bearer " + token)
+                .GET()
+                .build();
+
+        HttpResponse<String> respFiltered = httpClient.send(reqFiltered, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, respFiltered.statusCode());
+
+        ApiResponse<List<WalletResponse>> apiRespFiltered = objectMapper.readValue(
+                respFiltered.body(),
+                new TypeReference<ApiResponse<List<WalletResponse>>>() {});
+        assertEquals(1, apiRespFiltered.getData().size());
+        assertEquals(WalletType.FUTURES, apiRespFiltered.getData().get(0).getWalletType());
+
+        // Without filter
+        HttpRequest reqAll = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + "/api/v1/wallets/user/" + user.getId()))
+                .header("Authorization", "Bearer " + token)
+                .GET()
+                .build();
+
+        HttpResponse<String> respAll = httpClient.send(reqAll, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, respAll.statusCode());
+
+        ApiResponse<List<WalletResponse>> apiRespAll = objectMapper.readValue(
+                respAll.body(),
+                new TypeReference<ApiResponse<List<WalletResponse>>>() {});
+        assertEquals(2, apiRespAll.getData().size());
+    }
+
+    @Test
+    @DisplayName("Given authenticated user with wallet balances, When GET /api/v1/wallets/{userId} is invoked, Then returns HTTP 200 with wallet list")
+    void testGetWallets() throws Exception {
+        String token = getAuthToken("legacy-wallet@test.com");
+        User user = userRepository.findByEmail("legacy-wallet@test.com").orElseThrow();
+        walletService.addBalance(user.getId(), "USD", BigDecimal.valueOf(250));
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + "/api/v1/wallets/" + user.getId()))
+                .header("Authorization", "Bearer " + token)
+                .GET()
+                .build();
+
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
         assertEquals(200, resp.statusCode());
         List<WalletEntity> wallets = objectMapper.readValue(resp.body(), new TypeReference<List<WalletEntity>>() {});
         assertFalse(wallets.isEmpty());
@@ -85,16 +327,12 @@ class WalletControllerTest {
     @Test
     @DisplayName("Given request without Bearer token, When accessing /api/v1/wallets/{userId}, Then returns HTTP 403 Forbidden")
     void testGetWallets_Unauthorized() throws Exception {
-        // Given: unauthenticated request
         HttpRequest req = HttpRequest.newBuilder()
                 .uri(URI.create("http://localhost:" + port + "/api/v1/wallets/1"))
                 .GET()
                 .build();
 
-        // When: request sent
         HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
-
-        // Then: HTTP 403 Forbidden returned
         assertEquals(403, resp.statusCode());
     }
 }

@@ -8,5 +8,10 @@ public record RegisterRequest(
     @NotBlank String firstName,
     @NotBlank String lastName,
     @Email @NotBlank String email,
-    @NotBlank @Size(min = 8) String password
-) {}
+    @NotBlank @Size(min = 8) String password,
+    String phoneNumber
+) {
+    public RegisterRequest(String firstName, String lastName, String email, String password) {
+        this(firstName, lastName, email, password, null);
+    }
+}

@@ -88,6 +88,38 @@ public class AuthControllerIntegrationTest {
     }
 
     @Test
+    @DisplayName("Given user with phone and device metadata, When register and login via REST, Then succeeds with HTTP 201 and 200")
+    void shouldRegisterWithPhoneAndLoginWithDeviceInfoViaRest() throws Exception {
+        // Given
+        RegisterRequest registerRequest = new RegisterRequest(
+                "Phone", "User", "phone.rest@example.com", "Password123!", "+1234567890"
+        );
+        HttpRequest reqRegister = HttpRequest.newBuilder()
+                .uri(new URI("http://localhost:" + port + "/api/v1/auth/register"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(registerRequest)))
+                .build();
+
+        // When: register
+        HttpResponse<String> resRegister = httpClient.send(reqRegister, HttpResponse.BodyHandlers.ofString());
+        assertThat(resRegister.statusCode()).isEqualTo(201);
+
+        // When: login with device and ip
+        LoginRequest loginRequest = new LoginRequest("phone.rest@example.com", "Password123!", null, "macbook-pro", "10.0.0.1");
+        HttpRequest reqLogin = HttpRequest.newBuilder()
+                .uri(new URI("http://localhost:" + port + "/api/v1/auth/login"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(loginRequest)))
+                .build();
+
+        HttpResponse<String> resLogin = httpClient.send(reqLogin, HttpResponse.BodyHandlers.ofString());
+        assertThat(resLogin.statusCode()).isEqualTo(200);
+        LoginResponse loginResponse = objectMapper.readValue(resLogin.body(), LoginResponse.class);
+        assertThat(loginResponse.accessToken()).isNotBlank();
+        assertThat(loginResponse.mfaRequired()).isFalse();
+    }
+
+    @Test
     @DisplayName("Given registered user, When POST /api/v1/auth/verify-email and /api/v1/auth/verify-phone, Then returns HTTP 200 OK")
     void shouldVerifyEmailAndPhoneViaRest() throws Exception {
         // Given
@@ -131,7 +163,7 @@ public class AuthControllerIntegrationTest {
     }
 
     @Test
-    @DisplayName("Given user, When POST /api/v1/auth/mfa/enable and /api/v1/auth/mfa/verify, Then returns HTTP 200 OK")
+    @DisplayName("Given user, When POST /api/v1/auth/mfa/enable and /api/v1/auth/mfa/verify, Then returns HTTP 200 OK and enforces MFA challenge on login")
     void shouldEnableAndVerifyMfaViaRest() throws Exception {
         // Given
         RegisterRequest registerRequest = new RegisterRequest(
@@ -163,9 +195,32 @@ public class AuthControllerIntegrationTest {
                 .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(verifyReq)))
                 .build();
         HttpResponse<String> resVerify = httpClient.send(reqVerify, HttpResponse.BodyHandlers.ofString());
-
-        // Then
         assertThat(resVerify.statusCode()).isEqualTo(200);
+
+        // When: login without MFA code -> returns challenge
+        LoginRequest reqWithoutMfa = new LoginRequest("lucas@example.com", "Password123!");
+        HttpRequest reqLoginChallenge = HttpRequest.newBuilder()
+                .uri(new URI("http://localhost:" + port + "/api/v1/auth/login"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(reqWithoutMfa)))
+                .build();
+        HttpResponse<String> resChallenge = httpClient.send(reqLoginChallenge, HttpResponse.BodyHandlers.ofString());
+        assertThat(resChallenge.statusCode()).isEqualTo(200);
+        LoginResponse mfaChallengeRes = objectMapper.readValue(resChallenge.body(), LoginResponse.class);
+        assertThat(mfaChallengeRes.mfaRequired()).isTrue();
+
+        // When: login with MFA code -> succeeds
+        LoginRequest reqWithMfa = new LoginRequest("lucas@example.com", "Password123!", "123456", null, null);
+        HttpRequest reqLoginSuccess = HttpRequest.newBuilder()
+                .uri(new URI("http://localhost:" + port + "/api/v1/auth/login"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(reqWithMfa)))
+                .build();
+        HttpResponse<String> resSuccess = httpClient.send(reqLoginSuccess, HttpResponse.BodyHandlers.ofString());
+        assertThat(resSuccess.statusCode()).isEqualTo(200);
+        LoginResponse finalLogin = objectMapper.readValue(resSuccess.body(), LoginResponse.class);
+        assertThat(finalLogin.mfaRequired()).isFalse();
+        assertThat(finalLogin.accessToken()).isNotBlank();
     }
 
     @Test

@@ -38,6 +38,10 @@ public class UserEntity {
     private Boolean phoneVerified;
     private Boolean mfaEnabled;
     private String mfaSecret;
+    private String emailOtp;
+    private LocalDateTime emailOtpExpiresAt;
+    private String phoneOtp;
+    private LocalDateTime phoneOtpExpiresAt;
     private String kycStatus;
     private String accountStatus;
     private String accountTier;

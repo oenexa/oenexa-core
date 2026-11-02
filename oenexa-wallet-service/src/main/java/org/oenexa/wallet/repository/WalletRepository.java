@@ -11,4 +11,7 @@ import java.util.Optional;
 public interface WalletRepository extends JpaRepository<WalletEntity, Long> {
     List<WalletEntity> findByUserId(Long userId);
     Optional<WalletEntity> findByUserIdAndCurrency(Long userId, String currency);
+    List<WalletEntity> findByUserIdAndWalletType(Long userId, WalletEntity.WalletType walletType);
+    Optional<WalletEntity> findByUserIdAndWalletTypeAndCurrency(Long userId, WalletEntity.WalletType walletType, String currency);
+    Optional<WalletEntity> findByUuid(String uuid);
 }

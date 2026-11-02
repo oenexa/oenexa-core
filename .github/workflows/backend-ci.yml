@@ -28,17 +28,14 @@ jobs:
           distribution: 'temurin'
           
       # Go Linting
+      - name: Install golangci-lint
+        run: go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8
+
       - name: golangci-lint (Trading)
-        uses: golangci/golangci-lint-action@v6
-        with:
-          version: latest
-          working-directory: oenexa-trading-service
-          
+        run: cd oenexa-trading-service && golangci-lint run ./...
+
       - name: golangci-lint (Matching)
-        uses: golangci/golangci-lint-action@v6
-        with:
-          version: latest
-          working-directory: oenexa-matching-engine
+        run: cd oenexa-matching-engine && golangci-lint run ./...
 
       # Go Security Scan
       - name: Run Gosec Security Scanner

@@ -5,6 +5,22 @@ if (-not $rootDir) { $rootDir = (Get-Location).Path }
 $uiDir = Join-Path (Split-Path $rootDir -Parent) "oenexa-ui"
 if (-not (Test-Path $uiDir)) { $uiDir = "c:\workspace\oenexa-ui" }
 
+# Auto-resolve JAVA_HOME if invalid or desynchronized
+if ($env:JAVA_HOME -and -not (Test-Path $env:JAVA_HOME)) {
+    $regJavaHome = [Environment]::GetEnvironmentVariable("JAVA_HOME", "Machine")
+    if (-not $regJavaHome -or -not (Test-Path $regJavaHome)) {
+        $regJavaHome = [Environment]::GetEnvironmentVariable("JAVA_HOME", "User")
+    }
+    if ($regJavaHome -and (Test-Path $regJavaHome)) {
+        $env:JAVA_HOME = $regJavaHome
+    } else {
+        $javaCmd = Get-Command java.exe -ErrorAction SilentlyContinue
+        if ($javaCmd) {
+            $env:JAVA_HOME = Split-Path (Split-Path $javaCmd.Source -Parent) -Parent
+        }
+    }
+}
+
 # Start Docker Compose (MySQL, Kafka, Redis, etc.)
 Write-Host "Starting Docker containers..." -ForegroundColor Green
 docker compose up -d

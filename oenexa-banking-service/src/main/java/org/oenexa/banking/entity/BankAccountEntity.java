@@ -2,26 +2,45 @@ package org.oenexa.banking.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
-import java.time.LocalDateTime;
+import org.oenexa.common.entity.AuditableEntity;
 
 @Entity
-@Table(name="bank_accounts")
-@Data @Builder @NoArgsConstructor @AllArgsConstructor
-public class BankAccountEntity {
-    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-    private Long userId;
-    private String accountNumber;
-    private String routingNumber;
-    private String bankName;
-    @Enumerated(EnumType.STRING)
-    private AccountType accountType;
-    private String currency;
-    @Enumerated(EnumType.STRING)
-    private AccountStatus status;
-    private LocalDateTime createdAt;
-    private LocalDateTime updatedAt;
+@Table(name = "bank_accounts")
+@Getter
+@Setter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class BankAccountEntity extends AuditableEntity {
 
-    public enum AccountType { CHECKING,SAVINGS,BUSINESS }
-    public enum AccountStatus { PENDING,VERIFIED,REJECTED,CLOSED }
+    @Column(name = "user_id", nullable = false)
+    private Long userId;
+
+    @Column(name = "account_number", nullable = false, length = 50)
+    private String accountNumber;
+
+    @Column(name = "routing_number", length = 50)
+    private String routingNumber;
+
+    @Column(name = "bank_name", nullable = false, length = 100)
+    private String bankName;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "account_type", nullable = false, length = 20)
+    private AccountType accountType;
+
+    @Column(name = "currency", nullable = false, length = 10)
+    private String currency;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 20)
+    private AccountStatus status;
+
+    public enum AccountType {
+        CHECKING, SAVINGS, BUSINESS
+    }
+
+    public enum AccountStatus {
+        PENDING, VERIFIED, REJECTED, CLOSED
+    }
 }

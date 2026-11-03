@@ -1,0 +1,35 @@
+CREATE TABLE IF NOT EXISTS secret_keys (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    uuid VARCHAR(36) NOT NULL UNIQUE,
+    key_name VARCHAR(128) NOT NULL,
+    key_version INT NOT NULL,
+    secret_ciphertext VARCHAR(1024) NOT NULL,
+    algorithm VARCHAR(64) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    rotated_at TIMESTAMP NULL,
+    expires_at TIMESTAMP NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(100),
+    updated_by VARCHAR(100),
+    version BIGINT DEFAULT 0,
+    deleted_at TIMESTAMP NULL,
+    deleted_by VARCHAR(100)
+);
+
+CREATE TABLE IF NOT EXISTS hmac_nonces (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    uuid VARCHAR(36) NOT NULL UNIQUE,
+    nonce VARCHAR(128) NOT NULL UNIQUE,
+    client_id VARCHAR(128) NOT NULL,
+    timestamp BIGINT NOT NULL,
+    consumed BOOLEAN NOT NULL DEFAULT TRUE,
+    expires_at TIMESTAMP NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(100),
+    updated_by VARCHAR(100),
+    version BIGINT DEFAULT 0,
+    deleted_at TIMESTAMP NULL,
+    deleted_by VARCHAR(100)
+);

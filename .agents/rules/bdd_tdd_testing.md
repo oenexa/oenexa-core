@@ -1,8 +1,8 @@
 ---
-description: Enforces strict BDD (Behavior-Driven Development) and TDD (Test-Driven Development) testing methodologies for all tests across the OENEXA Core platform.
+description: Enforces strict BDD (Behavior-Driven Development) and TDD (Test-Driven Development) testing methodologies, 100% test coverage, and a strict Zero-Mockito policy across the OENEXA platform.
 ---
 
-# BDD & TDD Testing Mandatory Rules
+# BDD & TDD Testing Mandatory Rules (Zero-Mock 100% Coverage Mandate)
 
 All code in the **OENEXA Core** (`oenexa-core`) platform must be designed, implemented, and verified using **TDD (Test-Driven Development)** and **BDD (Behavior-Driven Development)**.
 
@@ -34,7 +34,7 @@ All tests must be written from the perspective of **system behavior** and **doma
 
 1. **Given (Preconditions / Context)**:
    - The initial state of the domain, accounts, orders, balances, or configuration before the action occurs.
-   - Setup mocks, stubs, or test fixture models.
+   - Setup real in-memory test doubles, state fakes, or domain fixture models. **Zero Mockito.**
 
 2. **When (Action / Event Trigger)**:
    - The specific operation invoked (e.g., submitting an order, executing a deposit, validating a JWT, matching a trade).
@@ -84,8 +84,20 @@ All tests must be written from the perspective of **system behavior** and **doma
 
 ---
 
-## 4. Coverage & Verification Invariants
+## 4. Coverage & Verification Invariants (100% Mandatory)
 
-- **100% JaCoCo Verification**: All Java modules must pass `./gradlew test jacocoTestReport jacocoTestCoverageVerification` with `minimum = 1.00`.
+- **100% Mandatory Coverage Across ALL Modules**: All Java, Go, and TypeScript modules must pass with **100% line and branch coverage**. JaCoCo `minimum = 1.00` is strictly enforced.
 - **Zero Untested Logic**: No controller, service, domain mapper, validator, or math algorithm may exist without corresponding BDD/TDD tests.
 - **Fail Fast & Deterministic**: Tests must be hermetic and execute quickly without relying on external shared infrastructure.
+
+---
+
+## 5. Absolute Prohibition on Mockito & Synthetic Mocking
+
+- **NEVER use Mockito**: `@Mock`, `@Spy`, `@MockBean`, `Mockito.when`, `any()`, `verify()` or any dynamic bytecode proxying mocking frameworks are strictly prohibited.
+- **Why**: Mockito creates fragile tests, false confidence, and tests mock configurations rather than real domain invariants, transactions, and concurrency behavior.
+- **Approved Replacement Patterns**:
+  1. **Deterministic In-Memory Fakes**: Implement repository or service interfaces with thread-safe in-memory collections (`ConcurrentHashMap`, `CopyOnWriteArrayList`).
+  2. **Native Spring Test Slices**: Use real Spring test contexts (`@DataJpaTest`, `@JdbcTest`) with in-memory databases (H2 / Testcontainers PostgreSQL 17).
+  3. **Real Domain Fixtures**: Construct real, valid domain entities and value objects.
+  4. **State Verification**: Assert on real observable state, emitted domain events, and database records—never synthetic invocation counts.

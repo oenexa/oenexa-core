@@ -4,6 +4,7 @@ import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import io.cucumber.spring.CucumberContextConfiguration;
+import org.oenexa.common.dto.ApiResponse;
 import org.oenexa.kyc.KycServiceApplication;
 import org.oenexa.kyc.config.TestKafkaConfig;
 import org.oenexa.kyc.controller.KycController;
@@ -32,7 +33,7 @@ public class KycStepDefinitions {
     private KycController kycController;
 
     private UUID userId;
-    private ResponseEntity<KycProfileDto> response;
+    private ResponseEntity<ApiResponse<KycProfileDto>> response;
 
     @Given("a KYC user is authenticated")
     public void a_kyc_user_is_authenticated() {
@@ -54,7 +55,8 @@ public class KycStepDefinitions {
     public void the_status_should_be(String expectedStatus) {
         assertNotNull(response);
         assertNotNull(response.getBody());
-        assertEquals(expectedStatus, response.getBody().status().name());
+        assertNotNull(response.getBody().getData());
+        assertEquals(expectedStatus, response.getBody().getData().status().name());
     }
 
     @When("the user submits KYC details with full name {string} and country {string}")

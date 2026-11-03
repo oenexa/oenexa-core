@@ -7,20 +7,35 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
+/**
+ * Standard enterprise API response envelope complying with OENEXA Unified API Format:
+ * {
+ *   "success": true,
+ *   "message": "...",
+ *   "data": { ... }
+ * }
+ */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class ApiResponse<T> {
-    private boolean success;
-    private String message;
+
+    @Builder.Default
+    private boolean success = true;
+
+    @Builder.Default
+    private String message = "Success";
+
     private T data;
+
     @Builder.Default
     private LocalDateTime timestamp = LocalDateTime.now();
 
     public static <T> ApiResponse<T> success(T data) {
         return ApiResponse.<T>builder()
                 .success(true)
+                .message("Success")
                 .data(data)
                 .build();
     }
@@ -37,6 +52,7 @@ public class ApiResponse<T> {
         return ApiResponse.<T>builder()
                 .success(false)
                 .message(message)
+                .data(null)
                 .build();
     }
 }

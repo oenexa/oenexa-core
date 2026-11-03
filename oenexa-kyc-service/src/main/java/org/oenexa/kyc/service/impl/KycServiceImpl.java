@@ -8,6 +8,7 @@ import org.oenexa.kyc.entity.DocumentEntity;
 import org.oenexa.kyc.entity.DocumentType;
 import org.oenexa.kyc.entity.KycProfileEntity;
 import org.oenexa.kyc.entity.KycStatus;
+import org.oenexa.kyc.entity.KycTier;
 import org.oenexa.kyc.repository.DocumentRepository;
 import org.oenexa.kyc.repository.KycProfileRepository;
 import org.oenexa.kyc.service.KycProviderService;
@@ -47,6 +48,7 @@ public class KycServiceImpl implements KycService {
                     KycProfileEntity newProfile = new KycProfileEntity();
                     newProfile.setUserId(userId);
                     newProfile.setStatus(KycStatus.PENDING);
+                    newProfile.setCurrentTier(KycTier.TIER_0_UNVERIFIED);
                     return kycProfileRepository.save(newProfile);
                 });
         
@@ -87,7 +89,6 @@ public class KycServiceImpl implements KycService {
     @Override
     @Transactional
     public KycProfileDto adminReview(UUID userId, AdminReviewRequest request) {
-        // Delegate to Provider
         return kycProviderService.processAdminReview(userId, request);
     }
 
@@ -95,11 +96,18 @@ public class KycServiceImpl implements KycService {
         List<DocumentDto> docDtos = documents.stream()
                 .map(doc -> new DocumentDto(doc.getId(), doc.getDocumentType(), doc.getDocumentUrl(), doc.getUploadedAt()))
                 .collect(Collectors.toList());
-                
+
+        KycTier tier = profile.getCurrentTier() != null
+                ? profile.getCurrentTier()
+                : (profile.getStatus() == KycStatus.VERIFIED ? KycTier.TIER_1_BASIC : KycTier.TIER_0_UNVERIFIED);
+
         return new KycProfileDto(
                 profile.getId(),
                 profile.getUserId(),
                 profile.getStatus(),
+                tier,
+                tier.getDailyLimit(),
+                tier.getMonthlyLimit(),
                 profile.getRejectionReason(),
                 profile.getProviderReferenceId(),
                 profile.getCreatedAt(),

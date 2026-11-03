@@ -3,5 +3,9 @@ server:
 spring:
   application:
     name: oenexa-reporting-service
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3307}/reporting_db?createDatabaseIfNotExist=true
+    username: root
+    password: ${MYSQL_PASSWORD:verysecret}
   elasticsearch:
     uris: http://localhost:9200

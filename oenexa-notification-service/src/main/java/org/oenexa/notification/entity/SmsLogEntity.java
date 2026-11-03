@@ -1,1 +1,27 @@
-package org.oenexa.notification.entity; import jakarta.persistence.*; import lombok.*; @Entity @Table(name="sms_logs") @Data @Builder @NoArgsConstructor @AllArgsConstructor public class SmsLogEntity { @Id private String id; private String notificationId; private String phoneNumber; private String status; }
+package org.oenexa.notification.entity;
+
+import jakarta.persistence.*;
+import lombok.*;
+import org.oenexa.common.entity.AuditableEntity;
+
+@Entity
+@Table(name = "sms_logs")
+@Getter
+@Setter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class SmsLogEntity extends AuditableEntity {
+
+    @Column(name = "notification_id")
+    private Long notificationId;
+
+    @Column(name = "phone_number", nullable = false, length = 50)
+    private String phoneNumber;
+
+    @Column(name = "provider", length = 50)
+    private String provider;
+
+    @Column(name = "status", nullable = false, length = 30)
+    private String status;
+}

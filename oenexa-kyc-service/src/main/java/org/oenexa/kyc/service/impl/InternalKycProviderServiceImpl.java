@@ -6,6 +6,7 @@ import org.oenexa.kyc.dto.response.KycProfileDto;
 import org.oenexa.kyc.entity.DocumentEntity;
 import org.oenexa.kyc.entity.KycProfileEntity;
 import org.oenexa.kyc.entity.KycStatus;
+import org.oenexa.kyc.entity.KycTier;
 import org.oenexa.kyc.kafka.producer.KycEventProducer;
 import org.oenexa.kyc.kafka.producer.KycStatusUpdatedEvent;
 import org.oenexa.kyc.repository.DocumentRepository;
@@ -40,7 +41,11 @@ public class InternalKycProviderServiceImpl implements KycProviderService {
                 .orElseThrow(() -> new RuntimeException("KYC profile not found"));
         
         profile.setStatus(request.status());
-        if (request.status() == KycStatus.REJECTED) {
+        if (request.status() == KycStatus.VERIFIED) {
+            profile.setCurrentTier(KycTier.TIER_1_BASIC);
+            profile.setRejectionReason(null);
+        } else if (request.status() == KycStatus.REJECTED) {
+            profile.setCurrentTier(KycTier.TIER_0_UNVERIFIED);
             profile.setRejectionReason(request.rejectionReason());
         } else {
             profile.setRejectionReason(null);
@@ -61,11 +66,16 @@ public class InternalKycProviderServiceImpl implements KycProviderService {
         List<DocumentDto> docDtos = documents.stream()
                 .map(doc -> new DocumentDto(doc.getId(), doc.getDocumentType(), doc.getDocumentUrl(), doc.getUploadedAt()))
                 .collect(Collectors.toList());
-                
+
+        KycTier tier = profile.getCurrentTier() != null ? profile.getCurrentTier() : KycTier.TIER_0_UNVERIFIED;
+
         return new KycProfileDto(
                 profile.getId(),
                 profile.getUserId(),
                 profile.getStatus(),
+                tier,
+                tier.getDailyLimit(),
+                tier.getMonthlyLimit(),
                 profile.getRejectionReason(),
                 profile.getProviderReferenceId(),
                 profile.getCreatedAt(),

@@ -2,22 +2,37 @@ package org.oenexa.banking.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
-import java.time.LocalDateTime;
+import org.oenexa.common.entity.AuditableEntity;
 
 @Entity
-@Table(name="beneficiaries")
-@Data @Builder @NoArgsConstructor @AllArgsConstructor
-public class BeneficiaryEntity {
-    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-    private Long userId;
-    private String name;
-    private String accountNumber;
-    private String bankName;
-    private String swiftCode;
-    @Enumerated(EnumType.STRING)
-    private BeneficiaryStatus status;
-    private LocalDateTime createdAt;
+@Table(name = "beneficiaries")
+@Getter
+@Setter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class BeneficiaryEntity extends AuditableEntity {
 
-    public enum BeneficiaryStatus { ACTIVE,INACTIVE }
+    @Column(name = "user_id", nullable = false)
+    private Long userId;
+
+    @Column(name = "name", nullable = false, length = 100)
+    private String name;
+
+    @Column(name = "account_number", nullable = false, length = 50)
+    private String accountNumber;
+
+    @Column(name = "bank_name", nullable = false, length = 100)
+    private String bankName;
+
+    @Column(name = "swift_code", length = 30)
+    private String swiftCode;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 20)
+    private BeneficiaryStatus status;
+
+    public enum BeneficiaryStatus {
+        ACTIVE, INACTIVE
+    }
 }

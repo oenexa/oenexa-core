@@ -13,9 +13,7 @@ services:
     image: ghcr.io/oenexa/oenexa-core/api-gateway:latest
     build:
       context: .
-      dockerfile: Dockerfile
-      args:
-        SERVICE_NAME: oenexa-api-gateway
+      dockerfile: Dockerfile.gateway
     container_name: oenexa-core-gateway
     restart: unless-stopped
     ports:
@@ -32,9 +30,7 @@ services:
     image: ghcr.io/oenexa/oenexa-core/identity-service:latest
     build:
       context: .
-      dockerfile: Dockerfile
-      args:
-        SERVICE_NAME: oenexa-identity-service
+      dockerfile: Dockerfile.identity
     container_name: oenexa-core-identity
     restart: unless-stopped
     ports:

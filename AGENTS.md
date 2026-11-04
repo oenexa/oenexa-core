@@ -19,7 +19,7 @@ All testing across OENEXA Core must strictly follow **Behavior-Driven Developmen
 - **Java**: JDK 25 LTS.
 - **Spring Boot**: Spring Boot 4.1.0 (or latest compatible 3.4+ LTS).
 - **Go**: Go 1.26.
-- **Node.js**: Node 24 LTS.
+- **Node.js**: Node 26 LTS.
 - NEVER downgrade these versions to resolve build or runtime issues.
 
 ## 3. Code Originality & Architecture

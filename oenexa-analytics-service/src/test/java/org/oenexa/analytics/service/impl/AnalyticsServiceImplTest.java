@@ -41,6 +41,8 @@ class AnalyticsServiceImplTest {
         assertNotNull(defaultService.getAnalyticsOverview());
         assertThrows(IllegalArgumentException.class, () -> defaultService.ingestTrade(null));
         assertThrows(IllegalArgumentException.class, () -> defaultService.ingestRevenue(null));
+        assertNotNull(defaultService.ingestTrade(IngestTradeEventRequest.builder().symbol("BTC/USDT").price(new BigDecimal("50000")).quantity(new BigDecimal("1.0")).build()));
+        assertNotNull(defaultService.ingestRevenue(IngestRevenueEventRequest.builder().source("TRADING").amount(new BigDecimal("100")).build()));
     }
 
     @Test
@@ -202,6 +204,20 @@ class AnalyticsServiceImplTest {
     }
 
     @Test
+    @DisplayName("Given IngestRevenueEventRequest with null currency, When ingested, Then default to USDT")
+    void testIngestRevenue_NullCurrencyDefaultToUsdt() {
+        IngestRevenueEventRequest req = new IngestRevenueEventRequest();
+        req.setSource("OTHER_FEE");
+        req.setAmount(new BigDecimal("250.00"));
+        req.setPeriod("2026-12");
+        req.setCurrency(null);
+
+        RevenueMetricsResponse res = analyticsService.ingestRevenue(req);
+        assertNotNull(res);
+        assertEquals("USDT", res.getCurrency());
+    }
+
+    @Test
     @DisplayName("Given multiple symbols ingested, When getTradingVolumeMetrics called, Then return sorted by volume descending")
     void testGetTradingVolumeMetrics() {
         IngestTradeEventRequest tradeEth = IngestTradeEventRequest.builder()
@@ -267,3 +283,5 @@ class AnalyticsServiceImplTest {
         assertNotNull(overview.getRevenueSummary());
     }
 }
+
+

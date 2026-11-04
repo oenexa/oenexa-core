@@ -335,4 +335,123 @@ class WalletControllerTest {
         HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
         assertEquals(403, resp.statusCode());
     }
+
+    @Test
+    @DisplayName("Given active wallet with balance, When POST /api/v1/wallets/id/{id}/lock is called, Then returns HTTP 200 with updated locked balance")
+    void testLockBalance_Endpoint_Success() throws Exception {
+        String token = getAuthToken("lock-test@test.com");
+        User user = userRepository.findByEmail("lock-test@test.com").orElseThrow();
+        WalletResponse wallet = walletService.createWallet(new CreateWalletRequest(user.getId(), WalletType.SPOT, "USDT", true));
+        walletService.addBalance(user.getId(), "USDT", BigDecimal.valueOf(100));
+
+        LockBalanceRequest lockReq = new LockBalanceRequest(BigDecimal.valueOf(30), "Order reserve");
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + "/api/v1/wallets/id/" + wallet.getId() + "/lock"))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(lockReq)))
+                .build();
+
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, resp.statusCode());
+
+        ApiResponse<WalletBalanceResponse> apiResp = objectMapper.readValue(
+                resp.body(),
+                new TypeReference<ApiResponse<WalletBalanceResponse>>() {});
+        assertTrue(apiResp.isSuccess());
+        assertEquals(0, BigDecimal.valueOf(70).compareTo(apiResp.getData().getAvailable()));
+        assertEquals(0, BigDecimal.valueOf(30).compareTo(apiResp.getData().getLocked()));
+    }
+
+    @Test
+    @DisplayName("Given wallet with locked balance, When POST /api/v1/wallets/id/{id}/unlock is called, Then returns HTTP 200 with unlocked balance")
+    void testUnlockBalance_Endpoint_Success() throws Exception {
+        String token = getAuthToken("unlock-test@test.com");
+        User user = userRepository.findByEmail("unlock-test@test.com").orElseThrow();
+        WalletResponse wallet = walletService.createWallet(new CreateWalletRequest(user.getId(), WalletType.SPOT, "USDT", true));
+        walletService.addBalance(user.getId(), "USDT", BigDecimal.valueOf(100));
+        walletService.lockBalance(wallet.getId(), BigDecimal.valueOf(30), "Order reserve");
+
+        UnlockBalanceRequest unlockReq = new UnlockBalanceRequest(BigDecimal.valueOf(10), "Partial order cancel");
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + "/api/v1/wallets/id/" + wallet.getId() + "/unlock"))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(unlockReq)))
+                .build();
+
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, resp.statusCode());
+
+        ApiResponse<WalletBalanceResponse> apiResp = objectMapper.readValue(
+                resp.body(),
+                new TypeReference<ApiResponse<WalletBalanceResponse>>() {});
+        assertTrue(apiResp.isSuccess());
+        assertEquals(0, BigDecimal.valueOf(80).compareTo(apiResp.getData().getAvailable()));
+        assertEquals(0, BigDecimal.valueOf(20).compareTo(apiResp.getData().getLocked()));
+    }
+
+    @Test
+    @DisplayName("Given two wallets, When POST /api/v1/wallets/transfer is called, Then returns HTTP 200 with completed transfer details")
+    void testTransfer_Endpoint_Success() throws Exception {
+        String token = getAuthToken("transfer-test@test.com");
+        User user = userRepository.findByEmail("transfer-test@test.com").orElseThrow();
+        WalletResponse w1 = walletService.createWallet(new CreateWalletRequest(user.getId(), WalletType.SPOT, "USD", true));
+        walletService.addBalance(user.getId(), "USD", BigDecimal.valueOf(200));
+
+        WalletResponse w2 = walletService.createWallet(new CreateWalletRequest(user.getId(), WalletType.BOT, "USD", false));
+
+        WalletTransferRequest transferReq = WalletTransferRequest.builder()
+                .fromWalletId(w1.getId())
+                .toWalletId(w2.getId())
+                .amount(BigDecimal.valueOf(80))
+                .description("Allocate to trading bot")
+                .build();
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + "/api/v1/wallets/transfer"))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(transferReq)))
+                .build();
+
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, resp.statusCode());
+
+        ApiResponse<WalletTransferResponse> apiResp = objectMapper.readValue(
+                resp.body(),
+                new TypeReference<ApiResponse<WalletTransferResponse>>() {});
+        assertTrue(apiResp.isSuccess());
+        assertNotNull(apiResp.getData().getTransferUuid());
+        assertEquals(0, BigDecimal.valueOf(80).compareTo(apiResp.getData().getAmount()));
+        assertEquals(w1.getId(), apiResp.getData().getFromWalletId());
+        assertEquals(w2.getId(), apiResp.getData().getToWalletId());
+    }
+
+    @Test
+    @DisplayName("Given wallet with transactions, When GET /api/v1/wallets/id/{id}/transactions is called, Then returns HTTP 200 with transaction history")
+    void testGetWalletTransactions_Endpoint_Success() throws Exception {
+        String token = getAuthToken("tx-test@test.com");
+        User user = userRepository.findByEmail("tx-test@test.com").orElseThrow();
+        WalletResponse wallet = walletService.createWallet(new CreateWalletRequest(user.getId(), WalletType.SPOT, "ETH", true));
+        walletService.addBalance(user.getId(), "ETH", BigDecimal.valueOf(5));
+        walletService.lockBalance(wallet.getId(), BigDecimal.valueOf(1), "Stake lock");
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + "/api/v1/wallets/id/" + wallet.getId() + "/transactions"))
+                .header("Authorization", "Bearer " + token)
+                .GET()
+                .build();
+
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, resp.statusCode());
+
+        ApiResponse<List<WalletTransactionResponse>> apiResp = objectMapper.readValue(
+                resp.body(),
+                new TypeReference<ApiResponse<List<WalletTransactionResponse>>>() {});
+        assertTrue(apiResp.isSuccess());
+        assertFalse(apiResp.getData().isEmpty());
+    }
 }

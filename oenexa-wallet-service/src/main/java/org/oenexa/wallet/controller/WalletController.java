@@ -2,10 +2,7 @@ package org.oenexa.wallet.controller;
 
 import jakarta.validation.Valid;
 import org.oenexa.common.dto.ApiResponse;
-import org.oenexa.wallet.dto.CreateWalletRequest;
-import org.oenexa.wallet.dto.UpdateWalletStatusRequest;
-import org.oenexa.wallet.dto.WalletBalanceResponse;
-import org.oenexa.wallet.dto.WalletResponse;
+import org.oenexa.wallet.dto.*;
 import org.oenexa.wallet.entity.WalletEntity;
 import org.oenexa.wallet.service.WalletService;
 import org.springframework.http.HttpStatus;
@@ -63,6 +60,36 @@ public class WalletController {
             @Valid @RequestBody UpdateWalletStatusRequest request) {
         WalletResponse response = walletService.updateWalletStatus(id, request.getStatus());
         return ResponseEntity.ok(ApiResponse.success("Wallet status updated successfully", response));
+    }
+
+    @PostMapping("/id/{id}/lock")
+    public ResponseEntity<ApiResponse<WalletBalanceResponse>> lockBalance(
+            @PathVariable Long id,
+            @Valid @RequestBody LockBalanceRequest request) {
+        WalletBalanceResponse response = walletService.lockBalance(id, request.getAmount(), request.getReason());
+        return ResponseEntity.ok(ApiResponse.success("Balance locked successfully", response));
+    }
+
+    @PostMapping("/id/{id}/unlock")
+    public ResponseEntity<ApiResponse<WalletBalanceResponse>> unlockBalance(
+            @PathVariable Long id,
+            @Valid @RequestBody UnlockBalanceRequest request) {
+        WalletBalanceResponse response = walletService.unlockBalance(id, request.getAmount(), request.getReason());
+        return ResponseEntity.ok(ApiResponse.success("Balance unlocked successfully", response));
+    }
+
+    @PostMapping("/transfer")
+    public ResponseEntity<ApiResponse<WalletTransferResponse>> transfer(
+            @Valid @RequestBody WalletTransferRequest request) {
+        WalletTransferResponse response = walletService.transfer(request);
+        return ResponseEntity.ok(ApiResponse.success("Transfer completed successfully", response));
+    }
+
+    @GetMapping("/id/{id}/transactions")
+    public ResponseEntity<ApiResponse<List<WalletTransactionResponse>>> getWalletTransactions(
+            @PathVariable Long id) {
+        List<WalletTransactionResponse> responses = walletService.getWalletTransactions(id);
+        return ResponseEntity.ok(ApiResponse.success("Wallet transactions retrieved successfully", responses));
     }
 
     @GetMapping("/{userId}")

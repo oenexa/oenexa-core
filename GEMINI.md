@@ -33,3 +33,9 @@ All testing across OENEXA Core must strictly follow **Behavior-Driven Developmen
 - All tests MUST use native custom stubs/fakes, real domain implementations, in-memory fixtures (H2, real collections), or native Spring test support classes (`MockHttpServletRequest`, `MockHttpServletResponse`, `MockFilterChain`, `SecurityContextHolder`).
 - Any import of `org.mockito.*`, annotations (`@Mock`, `@Spy`, `@InjectMocks`), or methods (`mock()`, `when()`, `verify()`) is strictly prohibited and will be rejected.
 - Mockito dependencies are explicitly excluded at the build level (`build.gradle.kts`). Agents must NEVER re-add or bypass this exclusion.
+
+## 5. OENEXA Compliance Platform & The Golden Rule
+- **THE GOLDEN RULE**: No customer, business, institution, merchant, wallet owner, investor, trader, blockchain user, or platform participant shall gain access to any financial service unless identity verification, KYC, KYB, AML, sanctions screening, PEP screening, risk evaluation, fraud analysis, trust evaluation, and compliance approval have been successfully completed.
+- All financial, trading, and wallet microservices must enforce gatekeeper checks against the Compliance Platform before permitting state changes.
+- Every compliance decision must be explainable, auditable, cryptographically signed, and privacy-compliant.
+

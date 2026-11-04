@@ -25,9 +25,10 @@ include("oenexa-banking-service")
 // oenexa-trading-service and oenexa-matching-engine are built in Go
 include("oenexa-market-data-service")
 
-// ── Security & Intelligence (Phase 4) ──
+// ── Security, Risk & Compliance Platform ──
 include("oenexa-security-service")
 include("oenexa-risk-engine")
+include("oenexa-compliance-service")
 
 // ── Platform Services ──
 include("oenexa-notification-service")

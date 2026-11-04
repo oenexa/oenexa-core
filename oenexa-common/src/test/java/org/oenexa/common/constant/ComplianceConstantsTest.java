@@ -3,6 +3,7 @@ package org.oenexa.common.constant;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.oenexa.common.dto.ComplianceEvaluationResult;
+import org.oenexa.common.event.PlatformEvent;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -76,5 +77,34 @@ class ComplianceConstantsTest {
         assertThat(rejected.decision()).isEqualTo(ComplianceDecision.REJECTED);
         assertThat(rejected.trustTier()).isEqualTo(TrustTier.RESTRICTED);
         assertThat(rejected.violations()).containsExactly("SANCTION_LIST_HIT");
+    }
+
+    @Test
+    @DisplayName("Given new Identity and KYC enums, When accessed, Then all values exist")
+    void testNewEnums() {
+        assertThat(IdentityType.values()).contains(IdentityType.PASSPORT, IdentityType.NATIONAL_ID, IdentityType.RESIDENCE_PERMIT, IdentityType.DRIVING_LICENSE, IdentityType.REFUGEE_DOCUMENT, IdentityType.TAX_ID);
+        assertThat(IdentityStatus.values()).contains(IdentityStatus.PENDING, IdentityStatus.VERIFIED, IdentityStatus.REJECTED, IdentityStatus.EXPIRED, IdentityStatus.SUSPENDED);
+        assertThat(KycLevel.values()).hasSize(5);
+        assertThat(KycLevel.LEVEL_1.getDescription()).isEqualTo("Basic Verification");
+        assertThat(KycLevel.LEVEL_1.getDailyLimitUsd()).isEqualTo(500.0);
+        assertThat(PepCategory.values()).contains(PepCategory.CURRENT_PEP, PepCategory.FORMER_PEP, PepCategory.DOMESTIC_PEP, PepCategory.FOREIGN_PEP, PepCategory.INTERNATIONAL_PEP, PepCategory.CLOSE_ASSOCIATE, PepCategory.FAMILY_MEMBER, PepCategory.NOT_PEP);
+        assertThat(SanctionsMatchType.values()).contains(SanctionsMatchType.EXACT_MATCH, SanctionsMatchType.ALIAS_MATCH, SanctionsMatchType.FUZZY_MATCH, SanctionsMatchType.OWNERSHIP_MATCH, SanctionsMatchType.NO_MATCH);
+        assertThat(SourceOfFundsType.values()).contains(SourceOfFundsType.EMPLOYMENT, SourceOfFundsType.BUSINESS, SourceOfFundsType.INVESTMENTS, SourceOfFundsType.SAVINGS, SourceOfFundsType.INHERITANCE, SourceOfFundsType.RENTAL_INCOME, SourceOfFundsType.OTHER);
+        assertThat(SourceOfWealthType.values()).contains(SourceOfWealthType.ASSETS, SourceOfWealthType.INVESTMENTS, SourceOfWealthType.BUSINESS_OWNERSHIP, SourceOfWealthType.PROPERTY_HOLDINGS, SourceOfWealthType.INHERITANCE, SourceOfWealthType.SAVINGS_HISTORY);
+    }
+
+    @Test
+    @DisplayName("Given PlatformEvent factory, When create is called, Then valid event record is generated")
+    void testPlatformEvent() {
+        PlatformEvent event = PlatformEvent.create("identity-service", "cust-1", "corr-1", "identity.created", "payload-data");
+        assertThat(event.service()).isEqualTo("identity-service");
+        assertThat(event.customerId()).isEqualTo("cust-1");
+        assertThat(event.correlationId()).isEqualTo("corr-1");
+        assertThat(event.eventType()).isEqualTo("identity.created");
+        assertThat(event.version()).isEqualTo("1.0");
+        assertThat(event.timestamp()).isNotNull();
+
+        PlatformEvent event2 = PlatformEvent.create("identity-service", "cust-2", null, "identity.updated", null);
+        assertThat(event2.correlationId()).isNotNull();
     }
 }

@@ -57,4 +57,26 @@ public final class EventTopics {
     public static final String ACCOUNT_ACTIVATED = "account.activated";
     public static final String ACCOUNT_SUSPENDED = "account.suspended";
     public static final String ACCOUNT_CLOSED = "account.closed";
+
+    // Enterprise Kafka Topic Channels
+    public static final String TOPIC_IDENTITY_EVENTS = "identity-events";
+    public static final String TOPIC_KYC_EVENTS = "kyc-events";
+    public static final String TOPIC_DOCUMENT_EVENTS = "document-events";
+    public static final String TOPIC_RISK_EVENTS = "risk-events";
+    public static final String TOPIC_TRUST_EVENTS = "trust-events";
+    public static final String TOPIC_AUDIT_EVENTS = "audit-events";
+
+    // Enterprise Event Types
+    public static final String IDENTITY_CREATED = "identity.created";
+    public static final String IDENTITY_UPDATED = "identity.updated";
+    public static final String IDENTITY_APPROVED = "identity.approved";
+    public static final String IDENTITY_REJECTED = "identity.rejected";
+    public static final String DOCUMENT_VERIFIED = "document.verified";
+    public static final String BIOMETRIC_STARTED = "biometric.started";
+    public static final String BIOMETRIC_COMPLETED = "biometric.completed";
+    public static final String FACE_MATCH_SUCCESS = "face.match.success";
+    public static final String FACE_MATCH_FAILED = "face.match.failed";
+    public static final String KYC_REVIEW_REQUIRED = "kyc.review.required";
+    public static final String RISK_CALCULATED = "risk.calculated";
+    public static final String TRUST_CALCULATED = "trust.calculated";
 }

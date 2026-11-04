@@ -2,12 +2,20 @@ package org.oenexa.kyc.kafka.producer;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.oenexa.common.event.EventTopics;
+import org.oenexa.common.event.PlatformEvent;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
+
+import java.util.Map;
+import java.util.UUID;
 
 @Service
 public class KycEventProducer {
 
+    private static final Logger log = LoggerFactory.getLogger(KycEventProducer.class);
     private static final String TOPIC_KYC_STATUS_UPDATED = "kyc.status.updated";
 
     private final KafkaTemplate<String, String> kafkaTemplate;
@@ -23,7 +31,23 @@ public class KycEventProducer {
             String payload = objectMapper.writeValueAsString(event);
             kafkaTemplate.send(TOPIC_KYC_STATUS_UPDATED, event.userId().toString(), payload);
         } catch (JsonProcessingException e) {
-            throw new RuntimeException("Failed to serialize KYC event", e);
+            log.error("Failed to serialize KYC status updated event", e);
+        }
+    }
+
+    public void publishKycPlatformEvent(String eventType, UUID customerId, Map<String, Object> payload) {
+        try {
+            PlatformEvent event = PlatformEvent.create(
+                    "oenexa-kyc-service",
+                    customerId.toString(),
+                    UUID.randomUUID().toString(),
+                    eventType,
+                    payload
+            );
+            String message = objectMapper.writeValueAsString(event);
+            kafkaTemplate.send(EventTopics.TOPIC_KYC_EVENTS, customerId.toString(), message);
+        } catch (Exception e) {
+            log.error("Failed to publish KYC platform event: {}", eventType, e);
         }
     }
 }

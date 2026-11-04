@@ -1,1 +1,29 @@
-package org.oenexa.securitysvc.entity; import jakarta.persistence.*; import lombok.*; @Entity @Table(name="fraud_events") @Data @Builder @NoArgsConstructor @AllArgsConstructor public class FraudEventEntity { @Id private String id; private String userId; private String transactionId; private java.math.BigDecimal fraudScore; private String status; }
+package org.oenexa.securitysvc.entity;
+
+import jakarta.persistence.*;
+import lombok.*;
+import org.oenexa.common.entity.AuditableEntity;
+
+import java.math.BigDecimal;
+
+@Entity
+@Table(name = "fraud_events")
+@Getter
+@Setter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class FraudEventEntity extends AuditableEntity {
+
+    @Column(name = "user_id")
+    private String userId;
+
+    @Column(name = "transaction_id")
+    private String transactionId;
+
+    @Column(name = "fraud_score", precision = 5, scale = 2)
+    private BigDecimal fraudScore;
+
+    @Column(name = "status")
+    private String status;
+}

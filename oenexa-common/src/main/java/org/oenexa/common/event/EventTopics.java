@@ -3,6 +3,7 @@ package org.oenexa.common.event;
 public final class EventTopics {
     private EventTopics() {}
 
+    // Legacy Topics
     public static final String USER_REGISTERED = "USER_REGISTERED";
     public static final String USER_LOGIN = "USER_LOGIN";
     public static final String KYC_SUBMITTED = "KYC_SUBMITTED";
@@ -17,4 +18,43 @@ public final class EventTopics {
     public static final String PAYMENT_PROCESSED = "PAYMENT_PROCESSED";
     public static final String SECURITY_ALERT = "SECURITY_ALERT";
     public static final String FRAUD_DETECTED = "FRAUD_DETECTED";
+
+    // OENEXA Enterprise Compliance Platform Topics
+    public static final String CUSTOMER_CREATED = "customer.created";
+    public static final String CUSTOMER_UPDATED = "customer.updated";
+
+    public static final String KYC_STARTED = "kyc.started";
+    public static final String KYC_SUBMITTED_V2 = "kyc.submitted";
+    public static final String KYC_APPROVED_V2 = "kyc.approved";
+    public static final String KYC_REJECTED = "kyc.rejected";
+
+    public static final String DOCUMENT_UPLOADED = "document.uploaded";
+    public static final String DOCUMENT_APPROVED = "document.approved";
+    public static final String DOCUMENT_REJECTED = "document.rejected";
+
+    public static final String FACE_VERIFICATION_STARTED = "face.verification.started";
+    public static final String FACE_VERIFICATION_COMPLETED = "face.verification.completed";
+
+    public static final String AML_ALERT_CREATED = "aml.alert.created";
+    public static final String AML_ALERT_CLOSED = "aml.alert.closed";
+
+    public static final String FRAUD_ALERT_CREATED = "fraud.alert.created";
+    public static final String FRAUD_ALERT_CLOSED = "fraud.alert.closed";
+
+    public static final String RISK_UPDATED = "risk.updated";
+    public static final String TRUST_UPDATED = "trust.updated";
+
+    public static final String WALLET_CREATED = "wallet.created";
+    public static final String WALLET_RISK_UPDATED = "wallet.risk.updated";
+
+    public static final String TRANSACTION_CREATED = "transaction.created";
+    public static final String TRANSACTION_SCREENED = "transaction.screened";
+    public static final String TRANSACTION_BLOCKED = "transaction.blocked";
+
+    public static final String COMPLIANCE_CASE_CREATED = "compliance.case.created";
+    public static final String COMPLIANCE_CASE_CLOSED = "compliance.case.closed";
+
+    public static final String ACCOUNT_ACTIVATED = "account.activated";
+    public static final String ACCOUNT_SUSPENDED = "account.suspended";
+    public static final String ACCOUNT_CLOSED = "account.closed";
 }

@@ -119,6 +119,21 @@ class AuditServiceImplTest {
     }
 
     @Test
+    @DisplayName("Given RecordAuditRequest with null severity and status, When recorded, Then default severity and status are assigned")
+    void testRecordAuditLog_NullSeverityAndStatus() {
+        RecordAuditRequest request = new RecordAuditRequest();
+        request.setEventType(AuditEventType.AUTH_LOGIN);
+        request.setAction("LOGIN_WITH_NULLS");
+        request.setSeverity(null);
+        request.setStatus(null);
+
+        AuditLogResponse response = auditService.recordAuditLog(request);
+        assertNotNull(response);
+        assertEquals(AuditSeverity.INFO, response.getSeverity());
+        assertEquals(AuditStatus.SUCCESS, response.getStatus());
+    }
+
+    @Test
     @DisplayName("Given invalid activity log requests, When recordActivityLog called, Then throw IllegalArgumentException")
     void testRecordActivityLog_Validation() {
         assertThrows(IllegalArgumentException.class, () -> auditService.recordActivityLog(null));
@@ -248,3 +263,4 @@ class AuditServiceImplTest {
         assertEquals(1, corrActivities.size());
     }
 }
+

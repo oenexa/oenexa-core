@@ -30,6 +30,6 @@ public class WalletEntity {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
-    public enum WalletType { FIAT,CRYPTO,SPOT,MARGIN,FUTURES,EARN,REWARDS }
-    public enum WalletStatus { ACTIVE,FROZEN,SUSPENDED,CLOSED }
+    public enum WalletType { SPOT, MARGIN, FUTURES, FUNDING, EARN, POOL, BOT, FIAT, CRYPTO, REWARDS }
+    public enum WalletStatus { ACTIVE, FROZEN, SUSPENDED, CLOSED }
 }

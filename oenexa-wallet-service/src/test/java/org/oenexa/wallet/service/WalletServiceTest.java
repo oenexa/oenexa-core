@@ -4,17 +4,20 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.oenexa.common.exception.BusinessException;
 import org.oenexa.common.exception.DuplicateResourceException;
+import org.oenexa.common.exception.InsufficientBalanceException;
 import org.oenexa.common.exception.ResourceNotFoundException;
-import org.oenexa.wallet.dto.CreateWalletRequest;
-import org.oenexa.wallet.dto.WalletBalanceResponse;
-import org.oenexa.wallet.dto.WalletResponse;
+import org.oenexa.wallet.dto.*;
 import org.oenexa.wallet.entity.WalletBalanceEntity;
 import org.oenexa.wallet.entity.WalletEntity;
 import org.oenexa.wallet.entity.WalletEntity.WalletStatus;
 import org.oenexa.wallet.entity.WalletEntity.WalletType;
+import org.oenexa.wallet.entity.WalletTransactionEntity.TransactionStatus;
+import org.oenexa.wallet.entity.WalletTransactionEntity.TransactionType;
 import org.oenexa.wallet.repository.WalletBalanceRepository;
 import org.oenexa.wallet.repository.WalletRepository;
+import org.oenexa.wallet.repository.WalletTransactionRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -22,7 +25,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -41,12 +43,15 @@ class WalletServiceTest {
     private WalletBalanceRepository walletBalanceRepository;
 
     @Autowired
+    private WalletTransactionRepository walletTransactionRepository;
+
+    @Autowired
     private WalletService walletService;
 
     @ParameterizedTest
     @EnumSource(WalletType.class)
-    @DisplayName("Given valid CreateWalletRequest for any of the 7 wallet types, When createWallet is executed, Then wallet and companion balance are provisioned")
-    void testCreateWallet_AllSevenWalletTypes(WalletType type) {
+    @DisplayName("Given valid CreateWalletRequest for any wallet type (SPOT, MARGIN, FUTURES, FUNDING, EARN, POOL, BOT, etc.), When createWallet is executed, Then wallet and companion balance are provisioned")
+    void testCreateWallet_AllWalletTypes(WalletType type) {
         // Given: request for distinct wallet type
         CreateWalletRequest request = CreateWalletRequest.builder()
                 .userId(100L)
@@ -121,17 +126,12 @@ class WalletServiceTest {
     @Test
     @DisplayName("Given non-existent wallet ID, When getWalletById is invoked, Then throws ResourceNotFoundException")
     void testGetWalletById_NotFound() {
-        // Given non-existent ID
-        Long nonExistentId = 999999L;
-
-        // When & Then: throws ResourceNotFoundException
-        assertThrows(ResourceNotFoundException.class, () -> walletService.getWalletById(nonExistentId));
+        assertThrows(ResourceNotFoundException.class, () -> walletService.getWalletById(999999L));
     }
 
     @Test
     @DisplayName("Given existing wallet UUID, When getWalletByUuid is invoked, Then returns correct WalletResponse")
     void testGetWalletByUuid_Success() {
-        // Given: created wallet
         CreateWalletRequest req = CreateWalletRequest.builder()
                 .userId(103L)
                 .walletType(WalletType.MARGIN)
@@ -139,10 +139,8 @@ class WalletServiceTest {
                 .build();
         WalletResponse created = walletService.createWallet(req);
 
-        // When: getWalletByUuid is called
         WalletResponse found = walletService.getWalletByUuid(created.getUuid());
 
-        // Then: found matches
         assertEquals(created.getId(), found.getId());
         assertEquals(created.getUuid(), found.getUuid());
     }
@@ -150,43 +148,32 @@ class WalletServiceTest {
     @Test
     @DisplayName("Given non-existent wallet UUID, When getWalletByUuid is invoked, Then throws ResourceNotFoundException")
     void testGetWalletByUuid_NotFound() {
-        // When & Then: throws ResourceNotFoundException
         assertThrows(ResourceNotFoundException.class, () -> walletService.getWalletByUuid("non-existent-uuid"));
     }
 
     @Test
     @DisplayName("Given multiple wallets across types, When getUserWallets is called with and without type filter, Then returns filtered or full list")
     void testGetUserWallets_WithAndWithoutFilter() {
-        // Given: 3 wallets for user 104L (2 SPOT, 1 FUTURES)
         walletService.createWallet(new CreateWalletRequest(104L, WalletType.SPOT, "USD", true));
         walletService.createWallet(new CreateWalletRequest(104L, WalletType.SPOT, "BTC", false));
         walletService.createWallet(new CreateWalletRequest(104L, WalletType.FUTURES, "USDT", false));
 
-        // When: querying with FUTURES filter
         List<WalletResponse> futures = walletService.getUserWallets(104L, WalletType.FUTURES);
-
-        // Then: only 1 FUTURES wallet returned
         assertEquals(1, futures.size());
         assertEquals(WalletType.FUTURES, futures.get(0).getWalletType());
 
-        // When: querying all wallets without filter
         List<WalletResponse> all = walletService.getUserWallets(104L, null);
-
-        // Then: 3 wallets returned
         assertEquals(3, all.size());
     }
 
     @Test
     @DisplayName("Given wallet with balances, When getWalletBalance is invoked, Then returns balance breakdown accurately")
     void testGetWalletBalance_Success() {
-        // Given: wallet created and balance added
         WalletResponse wallet = walletService.createWallet(new CreateWalletRequest(105L, WalletType.SPOT, "ETH", true));
         walletService.addBalance(105L, "ETH", BigDecimal.valueOf(5.5));
 
-        // When: getWalletBalance is called
         WalletBalanceResponse balanceResp = walletService.getWalletBalance(wallet.getId());
 
-        // Then: balance matches
         assertEquals(wallet.getId(), balanceResp.getWalletId());
         assertEquals("ETH", balanceResp.getCurrency());
         assertEquals(0, BigDecimal.valueOf(5.5).compareTo(balanceResp.getAvailable()));
@@ -203,20 +190,13 @@ class WalletServiceTest {
     @Test
     @DisplayName("Given active wallet, When updateWalletStatus is called, Then updates status accurately")
     void testUpdateWalletStatus_Success() {
-        // Given: active wallet
         WalletResponse wallet = walletService.createWallet(new CreateWalletRequest(106L, WalletType.EARN, "SOL", false));
         assertEquals(WalletStatus.ACTIVE, wallet.getStatus());
 
-        // When: status updated to FROZEN
         WalletResponse frozen = walletService.updateWalletStatus(wallet.getId(), WalletStatus.FROZEN);
-
-        // Then: status is FROZEN
         assertEquals(WalletStatus.FROZEN, frozen.getStatus());
 
-        // When: status updated to CLOSED
         WalletResponse closed = walletService.updateWalletStatus(wallet.getId(), WalletStatus.CLOSED);
-
-        // Then: status is CLOSED
         assertEquals(WalletStatus.CLOSED, closed.getStatus());
     }
 
@@ -229,20 +209,16 @@ class WalletServiceTest {
     @Test
     @DisplayName("Given existing user wallets in repository, When getWallets is invoked, Then list of user wallets is returned")
     void testGetWallets() {
-        // Given: wallet saved in repository
         WalletEntity wallet = new WalletEntity();
         wallet.setUserId(1L);
         wallet.setCurrency("USD");
         wallet.setBalance(BigDecimal.ZERO);
-        wallet.setWalletType(WalletEntity.WalletType.SPOT);
-        wallet.setStatus(WalletEntity.WalletStatus.ACTIVE);
+        wallet.setWalletType(WalletType.SPOT);
+        wallet.setStatus(WalletStatus.ACTIVE);
         wallet.setIsDefault(true);
         walletRepository.save(wallet);
 
-        // When: getWallets is called
         List<WalletEntity> wallets = walletService.getWallets(1L);
-
-        // Then: matching wallet returned
         assertFalse(wallets.isEmpty());
         assertEquals(1, wallets.size());
         assertEquals("USD", wallets.get(0).getCurrency());
@@ -251,20 +227,17 @@ class WalletServiceTest {
     @Test
     @DisplayName("Given existing wallet with initial balance, When addBalance is called, Then balance is incremented accurately")
     void testAddBalance_ExistingWallet() {
-        // Given: existing wallet with balance of 100
         WalletEntity wallet = new WalletEntity();
         wallet.setUserId(1L);
         wallet.setCurrency("USD");
         wallet.setBalance(BigDecimal.valueOf(100));
-        wallet.setWalletType(WalletEntity.WalletType.SPOT);
-        wallet.setStatus(WalletEntity.WalletStatus.ACTIVE);
+        wallet.setWalletType(WalletType.SPOT);
+        wallet.setStatus(WalletStatus.ACTIVE);
         wallet.setIsDefault(true);
         walletRepository.save(wallet);
 
-        // When: addBalance is called with 50
         walletService.addBalance(1L, "USD", BigDecimal.valueOf(50));
 
-        // Then: updated balance is 150
         WalletEntity updatedWallet = walletRepository.findByUserIdAndCurrency(1L, "USD").orElseThrow();
         assertEquals(0, BigDecimal.valueOf(150).compareTo(updatedWallet.getBalance()));
     }
@@ -272,35 +245,331 @@ class WalletServiceTest {
     @Test
     @DisplayName("Given no existing wallet for user and currency, When addBalance is called, Then new wallet is provisioned with balance")
     void testAddBalance_NewWallet() {
-        // Given: no existing wallet for EUR
-
-        // When: addBalance is called for new currency
         walletService.addBalance(1L, "EUR", BigDecimal.valueOf(50));
 
-        // Then: new wallet created with SPOT type and correct balance
         WalletEntity newWallet = walletRepository.findByUserIdAndCurrency(1L, "EUR").orElseThrow();
         assertEquals(0, BigDecimal.valueOf(50).compareTo(newWallet.getBalance()));
-        assertEquals(WalletEntity.WalletType.SPOT, newWallet.getWalletType());
+        assertEquals(WalletType.SPOT, newWallet.getWalletType());
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // Lock & Unlock Balance BDD Tests
+    // ─────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("Given active wallet with available balance, When lockBalance is called, Then available is reduced and locked is increased")
+    void testLockBalance_Success() {
+        // Given: wallet with 100 USDT available
+        WalletResponse wallet = walletService.createWallet(new CreateWalletRequest(200L, WalletType.SPOT, "USDT", true));
+        walletService.addBalance(200L, "USDT", BigDecimal.valueOf(100));
+
+        // When: locking 40 USDT for open order
+        WalletBalanceResponse balance = walletService.lockBalance(wallet.getId(), BigDecimal.valueOf(40), "Order #1234");
+
+        // Then: available is 60, locked is 40, total is 100
+        assertEquals(0, BigDecimal.valueOf(60).compareTo(balance.getAvailable()));
+        assertEquals(0, BigDecimal.valueOf(40).compareTo(balance.getLocked()));
+        assertEquals(0, BigDecimal.valueOf(100).compareTo(balance.getTotal()));
+
+        // And transaction record was created
+        List<WalletTransactionResponse> txs = walletService.getWalletTransactions(wallet.getId());
+        assertFalse(txs.isEmpty());
+        assertEquals(0, BigDecimal.valueOf(40).compareTo(txs.get(0).getAmount()));
+        assertTrue(txs.get(0).getDescription().contains("LOCK"));
+    }
+
+    @Test
+    @DisplayName("Given invalid or non-positive amount, When lockBalance is called, Then BusinessException is thrown")
+    void testLockBalance_InvalidAmount() {
+        WalletResponse wallet = walletService.createWallet(new CreateWalletRequest(201L, WalletType.SPOT, "USDT", true));
+        assertThrows(BusinessException.class, () -> walletService.lockBalance(wallet.getId(), null, "reason"));
+        assertThrows(BusinessException.class, () -> walletService.lockBalance(wallet.getId(), BigDecimal.ZERO, "reason"));
+        assertThrows(BusinessException.class, () -> walletService.lockBalance(wallet.getId(), BigDecimal.valueOf(-5), "reason"));
+    }
+
+    @Test
+    @DisplayName("Given non-existent wallet ID, When lockBalance is called, Then ResourceNotFoundException is thrown")
+    void testLockBalance_WalletNotFound() {
+        assertThrows(ResourceNotFoundException.class, () -> walletService.lockBalance(99999L, BigDecimal.valueOf(10), "reason"));
+    }
+
+    @Test
+    @DisplayName("Given inactive wallet, When lockBalance is called, Then BusinessException is thrown")
+    void testLockBalance_WalletNotActive() {
+        WalletResponse wallet = walletService.createWallet(new CreateWalletRequest(202L, WalletType.SPOT, "USDT", true));
+        walletService.updateWalletStatus(wallet.getId(), WalletStatus.FROZEN);
+        assertThrows(BusinessException.class, () -> walletService.lockBalance(wallet.getId(), BigDecimal.valueOf(10), "reason"));
+    }
+
+    @Test
+    @DisplayName("Given insufficient available balance, When lockBalance is called, Then InsufficientBalanceException is thrown")
+    void testLockBalance_InsufficientAvailable() {
+        WalletResponse wallet = walletService.createWallet(new CreateWalletRequest(203L, WalletType.SPOT, "USDT", true));
+        walletService.addBalance(203L, "USDT", BigDecimal.valueOf(20));
+
+        assertThrows(InsufficientBalanceException.class, () ->
+                walletService.lockBalance(wallet.getId(), BigDecimal.valueOf(50), "order"));
+    }
+
+    @Test
+    @DisplayName("Given wallet with locked balance, When unlockBalance is called, Then locked decreases and available increases")
+    void testUnlockBalance_Success() {
+        // Given: wallet with 100 USDT, 40 locked
+        WalletResponse wallet = walletService.createWallet(new CreateWalletRequest(204L, WalletType.MARGIN, "USDT", true));
+        walletService.addBalance(204L, "USDT", BigDecimal.valueOf(100));
+        walletService.lockBalance(wallet.getId(), BigDecimal.valueOf(40), "Margin lock");
+
+        // When: unlocking 15 USDT
+        WalletBalanceResponse balance = walletService.unlockBalance(wallet.getId(), BigDecimal.valueOf(15), "Cancel order");
+
+        // Then: available is 75, locked is 25, total is 100
+        assertEquals(0, BigDecimal.valueOf(75).compareTo(balance.getAvailable()));
+        assertEquals(0, BigDecimal.valueOf(25).compareTo(balance.getLocked()));
+        assertEquals(0, BigDecimal.valueOf(100).compareTo(balance.getTotal()));
+
+        List<WalletTransactionResponse> txs = walletService.getWalletTransactions(wallet.getId());
+        assertTrue(txs.get(0).getDescription().contains("UNLOCK"));
+    }
+
+    @Test
+    @DisplayName("Given invalid or non-positive amount, When unlockBalance is called, Then BusinessException is thrown")
+    void testUnlockBalance_InvalidAmount() {
+        WalletResponse wallet = walletService.createWallet(new CreateWalletRequest(205L, WalletType.SPOT, "USDT", true));
+        assertThrows(BusinessException.class, () -> walletService.unlockBalance(wallet.getId(), null, "reason"));
+        assertThrows(BusinessException.class, () -> walletService.unlockBalance(wallet.getId(), BigDecimal.ZERO, "reason"));
+        assertThrows(BusinessException.class, () -> walletService.unlockBalance(wallet.getId(), BigDecimal.valueOf(-10), "reason"));
+    }
+
+    @Test
+    @DisplayName("Given non-existent wallet ID, When unlockBalance is called, Then ResourceNotFoundException is thrown")
+    void testUnlockBalance_WalletNotFound() {
+        assertThrows(ResourceNotFoundException.class, () -> walletService.unlockBalance(99999L, BigDecimal.valueOf(10), "reason"));
+    }
+
+    @Test
+    @DisplayName("Given inactive wallet, When unlockBalance is called, Then BusinessException is thrown")
+    void testUnlockBalance_WalletNotActive() {
+        WalletResponse wallet = walletService.createWallet(new CreateWalletRequest(206L, WalletType.SPOT, "USDT", true));
+        walletService.updateWalletStatus(wallet.getId(), WalletStatus.SUSPENDED);
+        assertThrows(BusinessException.class, () -> walletService.unlockBalance(wallet.getId(), BigDecimal.valueOf(10), "reason"));
+    }
+
+    @Test
+    @DisplayName("Given amount greater than locked balance, When unlockBalance is called, Then BusinessException is thrown")
+    void testUnlockBalance_InsufficientLocked() {
+        WalletResponse wallet = walletService.createWallet(new CreateWalletRequest(207L, WalletType.SPOT, "USDT", true));
+        walletService.addBalance(207L, "USDT", BigDecimal.valueOf(100));
+        walletService.lockBalance(wallet.getId(), BigDecimal.valueOf(10), "Lock");
+
+        assertThrows(BusinessException.class, () -> walletService.unlockBalance(wallet.getId(), BigDecimal.valueOf(25), "Unlock too much"));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // Double-Entry Ledger Transfer BDD Tests
+    // ─────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("Given two active wallets with matching currency, When transfer is executed, Then double-entry balances and ledger records are created atomically")
+    void testTransfer_SuccessDoubleEntry() {
+        // Given: source wallet with 500 USD, destination wallet with 100 USD
+        WalletResponse fromWallet = walletService.createWallet(new CreateWalletRequest(300L, WalletType.SPOT, "USD", true));
+        walletService.addBalance(300L, "USD", BigDecimal.valueOf(500));
+
+        WalletResponse toWallet = walletService.createWallet(new CreateWalletRequest(301L, WalletType.FUNDING, "USD", false));
+        walletService.addBalance(301L, "USD", BigDecimal.valueOf(100));
+
+        WalletTransferRequest transferReq = WalletTransferRequest.builder()
+                .fromWalletId(fromWallet.getId())
+                .toWalletId(toWallet.getId())
+                .amount(BigDecimal.valueOf(250))
+                .description("Funding bot pool")
+                .build();
+
+        // When: transfer is executed
+        WalletTransferResponse response = walletService.transfer(transferReq);
+
+        // Then: response details verified
+        assertNotNull(response.getTransferUuid());
+        assertEquals(fromWallet.getId(), response.getFromWalletId());
+        assertEquals(toWallet.getId(), response.getToWalletId());
+        assertEquals(0, BigDecimal.valueOf(250).compareTo(response.getAmount()));
+        assertEquals("USD", response.getCurrency());
+        assertEquals(TransactionStatus.COMPLETED, response.getStatus());
+
+        // And balances correctly updated
+        WalletBalanceResponse fromBal = walletService.getWalletBalance(fromWallet.getId());
+        assertEquals(0, BigDecimal.valueOf(250).compareTo(fromBal.getAvailable()));
+
+        WalletBalanceResponse toBal = walletService.getWalletBalance(toWallet.getId());
+        assertEquals(0, BigDecimal.valueOf(350).compareTo(toBal.getAvailable()));
+
+        // And double-entry records exist in transaction repository
+        List<WalletTransactionResponse> fromTxs = walletService.getWalletTransactions(fromWallet.getId());
+        assertEquals(TransactionType.TRANSFER_OUT, fromTxs.get(0).getTransactionType());
+        assertEquals(0, BigDecimal.valueOf(-250).compareTo(fromTxs.get(0).getAmount()));
+
+        List<WalletTransactionResponse> toTxs = walletService.getWalletTransactions(toWallet.getId());
+        assertEquals(TransactionType.TRANSFER_IN, toTxs.get(0).getTransactionType());
+        assertEquals(0, BigDecimal.valueOf(250).compareTo(toTxs.get(0).getAmount()));
+    }
+
+    @Test
+    @DisplayName("Given same source and destination wallet ID, When transfer is called, Then BusinessException is thrown")
+    void testTransfer_SameWalletRejection() {
+        WalletResponse wallet = walletService.createWallet(new CreateWalletRequest(302L, WalletType.SPOT, "BTC", true));
+        WalletTransferRequest req = WalletTransferRequest.builder()
+                .fromWalletId(wallet.getId())
+                .toWalletId(wallet.getId())
+                .amount(BigDecimal.valueOf(1))
+                .build();
+
+        assertThrows(BusinessException.class, () -> walletService.transfer(req));
+    }
+
+    @Test
+    @DisplayName("Given invalid or non-positive transfer amount, When transfer is called, Then BusinessException is thrown")
+    void testTransfer_ZeroOrNegativeAmount() {
+        WalletResponse w1 = walletService.createWallet(new CreateWalletRequest(303L, WalletType.SPOT, "BTC", true));
+        WalletResponse w2 = walletService.createWallet(new CreateWalletRequest(303L, WalletType.FUTURES, "BTC", false));
+
+        WalletTransferRequest reqNull = WalletTransferRequest.builder()
+                .fromWalletId(w1.getId()).toWalletId(w2.getId()).amount(null).build();
+        assertThrows(BusinessException.class, () -> walletService.transfer(reqNull));
+
+        WalletTransferRequest reqZero = WalletTransferRequest.builder()
+                .fromWalletId(w1.getId()).toWalletId(w2.getId()).amount(BigDecimal.ZERO).build();
+        assertThrows(BusinessException.class, () -> walletService.transfer(reqZero));
+
+        WalletTransferRequest reqNeg = WalletTransferRequest.builder()
+                .fromWalletId(w1.getId()).toWalletId(w2.getId()).amount(BigDecimal.valueOf(-1)).build();
+        assertThrows(BusinessException.class, () -> walletService.transfer(reqNeg));
+    }
+
+    @Test
+    @DisplayName("Given non-existent source or destination wallet ID, When transfer is called, Then ResourceNotFoundException is thrown")
+    void testTransfer_WalletNotFound() {
+        WalletResponse w1 = walletService.createWallet(new CreateWalletRequest(304L, WalletType.SPOT, "ETH", true));
+
+        WalletTransferRequest reqFromMissing = WalletTransferRequest.builder()
+                .fromWalletId(99999L).toWalletId(w1.getId()).amount(BigDecimal.ONE).build();
+        assertThrows(ResourceNotFoundException.class, () -> walletService.transfer(reqFromMissing));
+
+        WalletTransferRequest reqToMissing = WalletTransferRequest.builder()
+                .fromWalletId(w1.getId()).toWalletId(99999L).amount(BigDecimal.ONE).build();
+        assertThrows(ResourceNotFoundException.class, () -> walletService.transfer(reqToMissing));
+    }
+
+    @Test
+    @DisplayName("Given inactive source or destination wallet, When transfer is called, Then BusinessException is thrown")
+    void testTransfer_WalletNotActive() {
+        WalletResponse w1 = walletService.createWallet(new CreateWalletRequest(305L, WalletType.SPOT, "USDT", true));
+        WalletResponse w2 = walletService.createWallet(new CreateWalletRequest(305L, WalletType.EARN, "USDT", false));
+
+        walletService.updateWalletStatus(w1.getId(), WalletStatus.FROZEN);
+        WalletTransferRequest reqFromFrozen = WalletTransferRequest.builder()
+                .fromWalletId(w1.getId()).toWalletId(w2.getId()).amount(BigDecimal.TEN).build();
+        assertThrows(BusinessException.class, () -> walletService.transfer(reqFromFrozen));
+
+        walletService.updateWalletStatus(w1.getId(), WalletStatus.ACTIVE);
+        walletService.updateWalletStatus(w2.getId(), WalletStatus.CLOSED);
+        WalletTransferRequest reqToClosed = WalletTransferRequest.builder()
+                .fromWalletId(w1.getId()).toWalletId(w2.getId()).amount(BigDecimal.TEN).build();
+        assertThrows(BusinessException.class, () -> walletService.transfer(reqToClosed));
+    }
+
+    @Test
+    @DisplayName("Given wallets with different currencies, When transfer is called, Then BusinessException is thrown")
+    void testTransfer_CurrencyMismatch() {
+        WalletResponse w1 = walletService.createWallet(new CreateWalletRequest(306L, WalletType.SPOT, "BTC", true));
+        WalletResponse w2 = walletService.createWallet(new CreateWalletRequest(306L, WalletType.SPOT, "ETH", false));
+
+        WalletTransferRequest req = WalletTransferRequest.builder()
+                .fromWalletId(w1.getId()).toWalletId(w2.getId()).amount(BigDecimal.ONE).build();
+
+        assertThrows(BusinessException.class, () -> walletService.transfer(req));
+    }
+
+    @Test
+    @DisplayName("Given insufficient available balance in source wallet, When transfer is called, Then InsufficientBalanceException is thrown")
+    void testTransfer_InsufficientBalance() {
+        WalletResponse w1 = walletService.createWallet(new CreateWalletRequest(307L, WalletType.SPOT, "USDC", true));
+        walletService.addBalance(307L, "USDC", BigDecimal.valueOf(50));
+
+        WalletResponse w2 = walletService.createWallet(new CreateWalletRequest(307L, WalletType.POOL, "USDC", false));
+
+        WalletTransferRequest req = WalletTransferRequest.builder()
+                .fromWalletId(w1.getId()).toWalletId(w2.getId()).amount(BigDecimal.valueOf(100)).build();
+
+        assertThrows(InsufficientBalanceException.class, () -> walletService.transfer(req));
+    }
+
+    @Test
+    @DisplayName("Given non-existent wallet ID, When getWalletTransactions is called, Then throws ResourceNotFoundException")
+    void testGetWalletTransactions_NotFound() {
+        assertThrows(ResourceNotFoundException.class, () -> walletService.getWalletTransactions(99999L));
+    }
+
+    @Test
+    @DisplayName("Given active wallet and null reason, When lockBalance is called, Then defaults description and locks balance")
+    void testLockBalance_NullReasonDefaultDescription() {
+        WalletResponse wallet = walletService.createWallet(new CreateWalletRequest(208L, WalletType.SPOT, "USDT", true));
+        walletService.addBalance(208L, "USDT", BigDecimal.valueOf(50));
+        WalletBalanceResponse balance = walletService.lockBalance(wallet.getId(), BigDecimal.valueOf(10), null);
+        assertEquals(0, BigDecimal.valueOf(10).compareTo(balance.getLocked()));
+        List<WalletTransactionResponse> txs = walletService.getWalletTransactions(wallet.getId());
+        assertEquals("LOCK: Funds locked", txs.get(0).getDescription());
+    }
+
+    @Test
+    @DisplayName("Given active wallet and null reason, When unlockBalance is called, Then defaults description and unlocks balance")
+    void testUnlockBalance_NullReasonDefaultDescription() {
+        WalletResponse wallet = walletService.createWallet(new CreateWalletRequest(209L, WalletType.SPOT, "USDT", true));
+        walletService.addBalance(209L, "USDT", BigDecimal.valueOf(50));
+        walletService.lockBalance(wallet.getId(), BigDecimal.valueOf(20), "locking");
+        WalletBalanceResponse balance = walletService.unlockBalance(wallet.getId(), BigDecimal.valueOf(10), null);
+        assertEquals(0, BigDecimal.valueOf(10).compareTo(balance.getLocked()));
+        List<WalletTransactionResponse> txs = walletService.getWalletTransactions(wallet.getId());
+        assertEquals("UNLOCK: Funds unlocked", txs.get(0).getDescription());
+    }
+
+    @Test
+    @DisplayName("Given transfer request with null description, When transfer is executed, Then transfers without extra description")
+    void testTransfer_NullDescription() {
+        WalletResponse fromWallet = walletService.createWallet(new CreateWalletRequest(310L, WalletType.SPOT, "USD", true));
+        walletService.addBalance(310L, "USD", BigDecimal.valueOf(100));
+
+        WalletResponse toWallet = walletService.createWallet(new CreateWalletRequest(311L, WalletType.FUNDING, "USD", false));
+
+        WalletTransferRequest transferReq = WalletTransferRequest.builder()
+                .fromWalletId(fromWallet.getId())
+                .toWalletId(toWallet.getId())
+                .amount(BigDecimal.valueOf(25))
+                .description(null)
+                .build();
+
+        WalletTransferResponse response = walletService.transfer(transferReq);
+        assertEquals(TransactionStatus.COMPLETED, response.getStatus());
+
+        List<WalletTransactionResponse> fromTxs = walletService.getWalletTransactions(fromWallet.getId());
+        assertTrue(fromTxs.get(0).getDescription().startsWith("Transfer to wallet "));
+        assertFalse(fromTxs.get(0).getDescription().contains(": "));
     }
 
     @Test
     @DisplayName("Given WalletBalanceEntity with various available and locked values, When getTotal is called, Then calculates correctly")
     void testWalletBalanceEntity_GetTotal() {
-        // Available + locked
         WalletBalanceEntity b1 = WalletBalanceEntity.builder()
                 .available(BigDecimal.valueOf(100))
                 .locked(BigDecimal.valueOf(25))
                 .build();
         assertEquals(0, BigDecimal.valueOf(125).compareTo(b1.getTotal()));
 
-        // Available only
         WalletBalanceEntity b2 = WalletBalanceEntity.builder()
                 .available(BigDecimal.valueOf(50))
                 .locked(null)
                 .build();
         assertEquals(0, BigDecimal.valueOf(50).compareTo(b2.getTotal()));
 
-        // Both null
         WalletBalanceEntity b3 = WalletBalanceEntity.builder()
                 .available(null)
                 .locked(null)

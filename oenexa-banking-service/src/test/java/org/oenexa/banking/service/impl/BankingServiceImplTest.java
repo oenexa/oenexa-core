@@ -64,6 +64,12 @@ class BankingServiceImplTest {
         IbanValidationResponse invalidRes = bankingService.validateIbanStructured("INVALID");
         assertNotNull(invalidRes);
         assertFalse(invalidRes.isValid());
+
+        // Single character (length < 2)
+        IbanValidationResponse singleCharRes = bankingService.validateIbanStructured("X");
+        assertNotNull(singleCharRes);
+        assertFalse(singleCharRes.isValid());
+        assertNull(singleCharRes.getCountryCode());
     }
 
     @Test
@@ -158,3 +164,4 @@ class BankingServiceImplTest {
                 bankingService.initiateTransfer(1L, 1L, 2L, new BigDecimal("50.00"), "   ", TransferEntity.TransferDirection.INBOUND, "REF"));
     }
 }
+

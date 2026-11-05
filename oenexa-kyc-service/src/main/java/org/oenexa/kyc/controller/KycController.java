@@ -1,12 +1,11 @@
 package org.oenexa.kyc.controller;
 
+import org.oenexa.common.constant.KycLevel;
 import org.oenexa.common.dto.ApiResponse;
-import org.oenexa.kyc.dto.request.AdminReviewRequest;
-import org.oenexa.kyc.dto.request.SubmitKycRequest;
-import org.oenexa.kyc.dto.response.DocumentDto;
-import org.oenexa.kyc.dto.response.KycProfileDto;
-import org.oenexa.kyc.dto.response.KycTierInfoDto;
+import org.oenexa.kyc.dto.request.*;
+import org.oenexa.kyc.dto.response.*;
 import org.oenexa.kyc.entity.DocumentType;
+import org.oenexa.kyc.entity.DueDiligenceType;
 import org.oenexa.kyc.entity.KycTier;
 import org.oenexa.kyc.service.KycService;
 import org.oenexa.security.common.util.SecurityUtils;
@@ -37,6 +36,36 @@ public class KycController {
         return ResponseEntity.ok(ApiResponse.success("KYC profile status retrieved", profile));
     }
 
+    @GetMapping("/enterprise/status")
+    public ResponseEntity<ApiResponse<EnterpriseKycProfileDto>> getEnterpriseKycStatus(
+            @RequestParam(value = "userId", required = false) UUID targetUserId
+    ) {
+        UUID userId = targetUserId != null ? targetUserId : SecurityUtils.getCurrentUserId();
+        EnterpriseKycProfileDto profile = kycService.getEnterpriseKycStatus(userId);
+        return ResponseEntity.ok(ApiResponse.success("Enterprise KYC profile status retrieved", profile));
+    }
+
+    @PostMapping
+    public ResponseEntity<ApiResponse<EnterpriseKycProfileDto>> initializeKyc(
+            @RequestBody(required = false) KycStartRequest request
+    ) {
+        UUID userId = SecurityUtils.getCurrentUserId();
+        KycStartRequest startRequest = request != null ? request : new KycStartRequest(
+                KycLevel.LEVEL_1, KycTier.TIER_0_UNVERIFIED, DueDiligenceType.CDD
+        );
+        EnterpriseKycProfileDto profile = kycService.startKyc(userId, startRequest);
+        return ResponseEntity.ok(ApiResponse.success("KYC profile initialized successfully", profile));
+    }
+
+    @PostMapping("/start")
+    public ResponseEntity<ApiResponse<EnterpriseKycProfileDto>> startKyc(
+            @Validated @RequestBody KycStartRequest request
+    ) {
+        UUID userId = SecurityUtils.getCurrentUserId();
+        EnterpriseKycProfileDto profile = kycService.startKyc(userId, request);
+        return ResponseEntity.ok(ApiResponse.success("KYC onboarding workflow started", profile));
+    }
+
     @PostMapping("/submit")
     public ResponseEntity<ApiResponse<KycProfileDto>> submitKyc(@Validated @RequestBody SubmitKycRequest request) {
         UUID userId = SecurityUtils.getCurrentUserId();
@@ -44,10 +73,50 @@ public class KycController {
         return ResponseEntity.ok(ApiResponse.success("KYC submission accepted for review", profile));
     }
 
+    @PostMapping("/submit-enterprise")
+    public ResponseEntity<ApiResponse<EnterpriseKycProfileDto>> submitEnterpriseKyc(
+            @Validated @RequestBody KycSubmitDtoRequest request
+    ) {
+        UUID userId = SecurityUtils.getCurrentUserId();
+        EnterpriseKycProfileDto profile = kycService.submitEnterpriseKyc(userId, request);
+        return ResponseEntity.ok(ApiResponse.success("Enterprise KYC submission evaluated", profile));
+    }
+
+    @PostMapping("/approve")
+    public ResponseEntity<ApiResponse<EnterpriseKycProfileDto>> approveKyc(
+            @RequestParam(value = "userId", required = false) UUID targetUserId,
+            @Validated @RequestBody KycApprovalRequest request
+    ) {
+        UUID userId = targetUserId != null ? targetUserId : SecurityUtils.getCurrentUserId();
+        EnterpriseKycProfileDto profile = kycService.approveKyc(userId, request);
+        return ResponseEntity.ok(ApiResponse.success("KYC compliance profile approved", profile));
+    }
+
+    @PostMapping("/reject")
+    public ResponseEntity<ApiResponse<EnterpriseKycProfileDto>> rejectKyc(
+            @RequestParam(value = "userId", required = false) UUID targetUserId,
+            @Validated @RequestBody KycRejectionRequest request
+    ) {
+        UUID userId = targetUserId != null ? targetUserId : SecurityUtils.getCurrentUserId();
+        EnterpriseKycProfileDto profile = kycService.rejectKyc(userId, request);
+        return ResponseEntity.ok(ApiResponse.success("KYC compliance profile rejected", profile));
+    }
+
+    @PostMapping("/review")
+    public ResponseEntity<ApiResponse<EnterpriseKycProfileDto>> reviewKyc(
+            @RequestParam(value = "userId", required = false) UUID targetUserId,
+            @Validated @RequestBody KycReviewDtoRequest request
+    ) {
+        UUID userId = targetUserId != null ? targetUserId : SecurityUtils.getCurrentUserId();
+        EnterpriseKycProfileDto profile = kycService.reviewKyc(userId, request);
+        return ResponseEntity.ok(ApiResponse.success("KYC review status updated", profile));
+    }
+
     @PostMapping(value = "/documents", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<DocumentDto>> uploadDocument(
             @RequestParam("documentType") DocumentType documentType,
-            @RequestParam("file") MultipartFile file) {
+            @RequestParam("file") MultipartFile file
+    ) {
         UUID userId = SecurityUtils.getCurrentUserId();
         DocumentDto document = kycService.uploadDocument(userId, documentType, file);
         return ResponseEntity.ok(ApiResponse.success("KYC document uploaded successfully", document));
@@ -56,7 +125,8 @@ public class KycController {
     @PostMapping("/admin/review/{userId}")
     public ResponseEntity<ApiResponse<KycProfileDto>> adminReview(
             @PathVariable UUID userId,
-            @Validated @RequestBody AdminReviewRequest request) {
+            @Validated @RequestBody AdminReviewRequest request
+    ) {
         KycProfileDto profile = kycService.adminReview(userId, request);
         return ResponseEntity.ok(ApiResponse.success("KYC admin review updated successfully", profile));
     }

@@ -9,6 +9,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class AuditSignatureUtilsTest {
 
     @Test
+    @DisplayName("Given class instantiation, Then constructor is reachable")
+    void testConstructor() {
+        AuditSignatureUtils utils = new AuditSignatureUtils();
+        assertThat(utils).isNotNull();
+    }
+
+    @Test
     @DisplayName("Given a valid payload, When generateSignature is called, Then a valid hex signature is returned")
     void testGenerateSignature_ValidPayload() {
         // Given
@@ -34,6 +41,18 @@ class AuditSignatureUtilsTest {
 
         // Then
         assertThat(isValid).isTrue();
+
+        // Null and blank secret key fallback branches
+        assertThat(AuditSignatureUtils.generateSignature(payload, null)).isEqualTo(AuditSignatureUtils.generateSignature(payload));
+        assertThat(AuditSignatureUtils.generateSignature(payload, "   ")).isEqualTo(AuditSignatureUtils.generateSignature(payload));
+    }
+
+    @Test
+    @DisplayName("Given invalid algorithm, When generateSignature is called, Then IllegalStateException is thrown")
+    void testGenerateSignature_InvalidAlgorithm() {
+        assertThatThrownBy(() -> AuditSignatureUtils.generateSignature("payload", "secret", "INVALID_ALGORITHM"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Crypto digest failure");
     }
 
     @Test

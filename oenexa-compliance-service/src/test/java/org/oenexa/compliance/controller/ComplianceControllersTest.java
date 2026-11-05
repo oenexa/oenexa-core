@@ -205,7 +205,7 @@ class ComplianceControllersTest {
     }
 
     @Test
-    @DisplayName("Given Case request, When ComplianceCaseController creates, progresses and gets, Then response matches")
+    @DisplayName("Given Case request, When ComplianceCaseController creates, progresses, attaches evidence, notes, and links SAR, Then response matches")
     void testComplianceCaseController() {
         CaseManagementService service = new CaseManagementService() {
             @Override
@@ -236,6 +236,49 @@ class ComplianceControllersTest {
                         "CASE-1", customerId, ComplianceCaseStatus.OPEN, null, "HIGH", "Reason", null, null, null, LocalDateTime.now(), LocalDateTime.now()
                 ));
             }
+
+            @Override
+            public EvidenceAttachmentDto addEvidence(AddEvidenceRequest request) {
+                return new EvidenceAttachmentDto(
+                        "EVD-1", request.caseId(), request.fileName(), request.fileType(),
+                        request.fileHashSha256(), request.fileSizeBytes(), request.storageUri(),
+                        request.uploaderOfficerId(), request.description(), "SIG-EVD", LocalDateTime.now()
+                );
+            }
+
+            @Override
+            public List<EvidenceAttachmentDto> getEvidenceByCase(String caseId) {
+                return List.of(new EvidenceAttachmentDto(
+                        "EVD-1", caseId, "passport.pdf", EvidenceType.ID_DOCUMENT,
+                        "hash", 1024L, "s3://vault/1", "officer-1", "memo", "SIG-EVD", LocalDateTime.now()
+                ));
+            }
+
+            @Override
+            public CaseTimelineEntryDto addCaseNote(AddCaseNoteRequest request) {
+                return new CaseTimelineEntryDto(
+                        "TL-1", request.caseId(), CaseTimelineEventType.NOTE_ADDED,
+                        request.officerId(), null, null, request.notes(), "SIG-TL", LocalDateTime.now()
+                );
+            }
+
+            @Override
+            public List<CaseTimelineEntryDto> getTimelineByCase(String caseId) {
+                return List.of(new CaseTimelineEntryDto(
+                        "TL-1", caseId, CaseTimelineEventType.CASE_CREATED,
+                        "SYSTEM", null, "OPEN", "Initial case", "SIG-TL", LocalDateTime.now()
+                ));
+            }
+
+            @Override
+            public ComplianceCaseDto linkRegulatoryFiling(RegulatoryFilingLinkRequest request) {
+                return new ComplianceCaseDto(
+                        request.caseId(), "c-6", ComplianceCaseStatus.INVESTIGATING, "officer-1", "HIGH", "Reason",
+                        ComplianceDecision.REJECTED, "SAR linked", request.sarReference(),
+                        request.regulatoryAgency(), request.filingStatus(), "SIG-SAR", 1, 1,
+                        LocalDateTime.now(), LocalDateTime.now()
+                );
+            }
         };
         ComplianceCaseController controller = new ComplianceCaseController(service);
 
@@ -252,5 +295,26 @@ class ComplianceControllersTest {
 
         ResponseEntity<ApiResponse<List<ComplianceCaseDto>>> list = controller.getCasesByCustomer("c-6");
         assertThat(list.getBody().getData()).hasSize(1);
+
+        ResponseEntity<ApiResponse<EvidenceAttachmentDto>> evdResp = controller.addEvidence(
+                "CASE-1", new AddEvidenceRequest("CASE-1", "doc.pdf", EvidenceType.ID_DOCUMENT, "h1", 100L, "uri", "off-1", "desc")
+        );
+        assertThat(evdResp.getBody().getData().attachmentId()).isEqualTo("EVD-1");
+
+        ResponseEntity<ApiResponse<List<EvidenceAttachmentDto>>> evdList = controller.getEvidenceByCase("CASE-1");
+        assertThat(evdList.getBody().getData()).hasSize(1);
+
+        ResponseEntity<ApiResponse<CaseTimelineEntryDto>> noteResp = controller.addCaseNote(
+                "CASE-1", new AddCaseNoteRequest("CASE-1", "off-1", "Test note")
+        );
+        assertThat(noteResp.getBody().getData().timelineId()).isEqualTo("TL-1");
+
+        ResponseEntity<ApiResponse<List<CaseTimelineEntryDto>>> tlList = controller.getTimelineByCase("CASE-1");
+        assertThat(tlList.getBody().getData()).hasSize(1);
+
+        ResponseEntity<ApiResponse<ComplianceCaseDto>> sarResp = controller.linkRegulatoryFiling(
+                "CASE-1", new RegulatoryFilingLinkRequest("CASE-1", "SAR-999", "off-1", "FinCEN filed")
+        );
+        assertThat(sarResp.getBody().getData().sarReference()).isEqualTo("SAR-999");
     }
 }

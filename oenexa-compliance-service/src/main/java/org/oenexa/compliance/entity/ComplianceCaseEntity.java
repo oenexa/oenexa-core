@@ -47,4 +47,13 @@ public class ComplianceCaseEntity extends AuditableEntity {
 
     @Column(name = "sar_reference")
     private String sarReference;
+
+    @Column(name = "regulatory_agency", length = 50)
+    private String regulatoryAgency;
+
+    @Column(name = "filing_status", length = 50)
+    private String filingStatus;
+
+    @Column(name = "audit_signature", length = 256)
+    private String auditSignature;
 }

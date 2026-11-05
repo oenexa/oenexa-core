@@ -11,4 +11,5 @@ import java.util.Optional;
 public interface FraudAssessmentRepository extends JpaRepository<FraudAssessmentEntity, Long> {
     Optional<FraudAssessmentEntity> findByAssessmentId(String assessmentId);
     List<FraudAssessmentEntity> findByCustomerId(String customerId);
+    Optional<FraudAssessmentEntity> findByTransactionId(String transactionId);
 }

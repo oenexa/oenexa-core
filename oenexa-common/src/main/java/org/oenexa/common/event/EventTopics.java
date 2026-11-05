@@ -49,8 +49,20 @@ public final class EventTopics {
     public static final String DEVICE_TAMPERING_DETECTED = "compliance.device.tampering_detected";
     public static final String TOPIC_DEVICE_EVENTS = "device-events";
 
+    // Blockchain & Travel Rule Intelligence Events
+    public static final String BLOCKCHAIN_WALLET_SCREENED = "compliance.blockchain.wallet_screened";
+    public static final String BLOCKCHAIN_SANCTION_DETECTED = "compliance.blockchain.sanction_exposure_detected";
+    public static final String TRAVEL_RULE_INITIATED = "compliance.travelrule.initiated";
+    public static final String TRAVEL_RULE_COMPLETED = "compliance.travelrule.completed";
+    public static final String TOPIC_BLOCKCHAIN_COMPLIANCE_EVENTS = "blockchain-compliance-events";
+
+    // Enterprise Fraud & Real-Time Risk Intelligence Events
     public static final String FRAUD_ALERT_CREATED = "fraud.alert.created";
     public static final String FRAUD_ALERT_CLOSED = "fraud.alert.closed";
+    public static final String FRAUD_EVALUATED = "compliance.fraud.evaluated";
+    public static final String FRAUD_HIGH_RISK_DETECTED = "compliance.fraud.high_risk_detected";
+    public static final String FRAUD_ACTION_TRIGGERED = "compliance.fraud.action_triggered";
+    public static final String TOPIC_FRAUD_EVENTS = "fraud-events";
 
     public static final String RISK_UPDATED = "risk.updated";
     public static final String TRUST_UPDATED = "trust.updated";

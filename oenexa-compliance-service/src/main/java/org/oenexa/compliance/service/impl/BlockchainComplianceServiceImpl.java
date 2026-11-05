@@ -2,57 +2,44 @@ package org.oenexa.compliance.service.impl;
 
 import lombok.RequiredArgsConstructor;
 import org.oenexa.common.constant.BlockchainRiskCategory;
+import org.oenexa.common.event.PlatformEvent;
 import org.oenexa.compliance.dto.BlockchainScreeningRequest;
 import org.oenexa.compliance.dto.BlockchainScreeningResponse;
+import org.oenexa.compliance.dto.ComplianceAction;
+import org.oenexa.compliance.dto.OnChainTransactionEvaluationRequest;
+import org.oenexa.compliance.dto.OnChainTransactionEvaluationResponse;
 import org.oenexa.compliance.entity.BlockchainScreeningEntity;
+import org.oenexa.compliance.kafka.BlockchainComplianceEventPublisher;
 import org.oenexa.compliance.repository.BlockchainScreeningRepository;
 import org.oenexa.compliance.service.BlockchainComplianceService;
+import org.oenexa.compliance.service.BlockchainRiskEngine;
+import org.oenexa.compliance.service.TravelRuleEngine;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
-import java.util.Set;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class BlockchainComplianceServiceImpl implements BlockchainComplianceService {
 
-    private static final Set<String> SANCTIONED_WALLETS = Set.of(
-            "0x8576acc5c05d6ce88f4e49bf65bdf0c62f91353c", // Tornado Cash Router
-            "0xd90e2f925da726b50c4ed8d0fb90ad053324f31b", // Tornado Cash 0.1 ETH
-            "0xd4b488a753f200e62688497c67271001f2780182", // Ronin Exploiter
-            "bc1qa5wkgaew2dkv56kfvj49j0av5nml45x9ek9hz6"  // OFAC BTC Specially Designated
-    );
-
     private final BlockchainScreeningRepository blockchainScreeningRepository;
+    private final BlockchainRiskEngine blockchainRiskEngine;
+    private final TravelRuleEngine travelRuleEngine;
+    private final BlockchainComplianceEventPublisher eventPublisher;
 
     @Override
     @Transactional
     public BlockchainScreeningResponse screenWallet(BlockchainScreeningRequest request) {
-        String addr = request.walletAddress().toLowerCase().trim();
-        int score = 15;
-        boolean isSanction = request.checkSanctionExposure() || SANCTIONED_WALLETS.contains(addr);
-        boolean isMixer = request.checkMixerExposure();
-        boolean isDarknet = request.checkDarknetExposure();
-        boolean blocked = false;
-        String clusterLabel = "CLEAN_RETAIL";
-
-        if (isSanction) {
-            score = 99;
-            blocked = true;
-            clusterLabel = "OFAC_SPECIALLY_DESIGNATED_CLUSTER";
-        } else if (isMixer) {
-            score = 95;
-            blocked = true;
-            clusterLabel = "DECENTRALIZED_ANONYMIZING_MIXER";
-        } else if (isDarknet) {
-            score = 88;
-            blocked = true;
-            clusterLabel = "ILLICIT_DARKNET_MARKET";
-        }
-
-        BlockchainRiskCategory category = BlockchainRiskCategory.fromScore(score);
+        BlockchainRiskEngine.RiskEvaluationResult eval = blockchainRiskEngine.evaluate(request);
 
         BlockchainScreeningEntity entity = blockchainScreeningRepository
                 .findByWalletAddressAndNetwork(request.walletAddress(), request.network())
@@ -64,16 +51,136 @@ public class BlockchainComplianceServiceImpl implements BlockchainComplianceServ
                     return newEntity;
                 });
 
-        entity.setRiskScore(score);
-        entity.setRiskCategory(category);
-        entity.setHasSanctionExposure(isSanction);
-        entity.setHasMixerExposure(isMixer);
-        entity.setHasDarknetExposure(isDarknet);
-        entity.setBlocked(blocked);
-        entity.setClusterLabel(clusterLabel);
+        entity.setRiskScore(eval.riskScore());
+        entity.setRiskCategory(eval.riskCategory());
+        entity.setAction(eval.action());
+        entity.setClusterType(eval.clusterType());
+        entity.setDirectExposurePct(eval.directExposurePct());
+        entity.setIndirectExposurePct(eval.indirectExposurePct());
+        entity.setHopsCount(eval.hopsCount());
+        entity.setHasSanctionExposure(eval.hasSanctionExposure());
+        entity.setHasMixerExposure(eval.hasMixerExposure());
+        entity.setHasDarknetExposure(eval.hasDarknetExposure());
+        entity.setHasRansomwareExposure(eval.hasRansomwareExposure());
+        entity.setBlocked(eval.blocked());
+        entity.setClusterLabel(eval.clusterLabel());
+        entity.setExposureBreakdown(eval.exposureBreakdown());
+        entity.setCustomerId(request.customerId());
+        entity.setUpdatedAt(LocalDateTime.now());
+
+        String signature = computeHmacSignature(
+                entity.getScreeningId() + "|" + entity.getWalletAddress() + "|" + entity.getRiskScore() + "|" + entity.getAction()
+        );
+        entity.setAuditSignature(signature);
 
         BlockchainScreeningEntity saved = blockchainScreeningRepository.save(entity);
+
+        // Publish Kafka Events
+        String customerId = request.customerId() != null ? request.customerId() : "ANONYMOUS";
+        if (saved.isHasSanctionExposure()) {
+            PlatformEvent sanctionEvent = PlatformEvent.create(
+                    "BLOCKCHAIN_SANCTION_DETECTED",
+                    customerId,
+                    "SANCTION_DETECTED",
+                    "Wallet " + saved.getWalletAddress() + " flagged for sanctions exposure: " + saved.getClusterLabel(),
+                    Map.of(
+                            "walletAddress", saved.getWalletAddress(),
+                            "network", saved.getNetwork(),
+                            "riskScore", saved.getRiskScore(),
+                            "clusterLabel", saved.getClusterLabel()
+                    )
+            );
+            eventPublisher.publishSanctionExposure(sanctionEvent);
+        }
+
+        PlatformEvent screenEvent = PlatformEvent.create(
+                "BLOCKCHAIN_WALLET_SCREENED",
+                customerId,
+                "WALLET_SCREENED",
+                "Screened wallet " + saved.getWalletAddress() + " on " + saved.getNetwork() + " - Score: " + saved.getRiskScore(),
+                Map.of(
+                        "walletAddress", saved.getWalletAddress(),
+                        "network", saved.getNetwork(),
+                        "riskScore", saved.getRiskScore(),
+                        "riskCategory", saved.getRiskCategory().name(),
+                        "action", saved.getAction().name()
+                )
+        );
+        eventPublisher.publishWalletScreened(screenEvent);
+
         return mapToResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public OnChainTransactionEvaluationResponse evaluateTransaction(OnChainTransactionEvaluationRequest request) {
+        BlockchainScreeningRequest fromReq = new BlockchainScreeningRequest(
+                request.fromAddress(), request.network(), request.assetSymbol(),
+                request.amount(), request.usdValue(), false, false, false, false, request.customerId()
+        );
+        BlockchainScreeningResponse fromScreen = screenWallet(fromReq);
+
+        BlockchainScreeningRequest toReq = new BlockchainScreeningRequest(
+                request.toAddress(), request.network(), request.assetSymbol(),
+                request.amount(), request.usdValue(), false, false, false, false, request.customerId()
+        );
+        BlockchainScreeningResponse toScreen = screenWallet(toReq);
+
+        int compositeScore = Math.max(fromScreen.riskScore(), toScreen.riskScore());
+        BlockchainRiskCategory riskCategory = BlockchainRiskCategory.fromScore(compositeScore);
+
+        List<String> reasons = new ArrayList<>();
+        ComplianceAction action = ComplianceAction.ALLOW;
+
+        if (fromScreen.blocked() || toScreen.blocked()) {
+            action = (fromScreen.hasSanctionExposure() || toScreen.hasSanctionExposure())
+                    ? ComplianceAction.BLOCK_WITHDRAWAL
+                    : ComplianceAction.FREEZE_DEPOSIT;
+            if (fromScreen.blocked()) {
+                reasons.add("Originator address " + request.fromAddress() + " is flagged (" + fromScreen.clusterLabel() + ")");
+            }
+            if (toScreen.blocked()) {
+                reasons.add("Beneficiary address " + request.toAddress() + " is flagged (" + toScreen.clusterLabel() + ")");
+            }
+        } else if (fromScreen.action() == ComplianceAction.REVIEW || toScreen.action() == ComplianceAction.REVIEW) {
+            action = ComplianceAction.REVIEW;
+            reasons.add("Transaction involves medium/high-risk on-chain counterparty requiring analyst review");
+        } else {
+            reasons.add("All on-chain counterparties passed automated screening");
+        }
+
+        boolean requiresTravelRule = travelRuleEngine.requiresTravelRule(request.usdValue());
+        if (requiresTravelRule) {
+            reasons.add(String.format("Transfer value $%.2f exceeds FATF Travel Rule threshold ($1,000.00)", request.usdValue()));
+        }
+
+        String evalId = "TXEVAL-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        String signature = computeHmacSignature(evalId + "|" + request.transactionHash() + "|" + compositeScore + "|" + action.name());
+
+        return new OnChainTransactionEvaluationResponse(
+                evalId,
+                request.transactionHash(),
+                request.network(),
+                fromScreen.riskScore(),
+                toScreen.riskScore(),
+                compositeScore,
+                riskCategory,
+                action,
+                reasons,
+                requiresTravelRule,
+                requiresTravelRule ? "TR-" + request.transactionHash().substring(0, Math.min(8, request.transactionHash().length())) : null,
+                signature,
+                LocalDateTime.now()
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public BlockchainScreeningResponse getScreeningByWallet(String walletAddress) {
+        return blockchainScreeningRepository
+                .findTopByWalletAddressOrderByCreatedAtDesc(walletAddress)
+                .map(this::mapToResponse)
+                .orElseGet(() -> screenWallet(new BlockchainScreeningRequest(walletAddress, "ETH", false, false, false)));
     }
 
     private BlockchainScreeningResponse mapToResponse(BlockchainScreeningEntity entity) {
@@ -83,13 +190,37 @@ public class BlockchainComplianceServiceImpl implements BlockchainComplianceServ
                 entity.getNetwork(),
                 entity.getRiskScore(),
                 entity.getRiskCategory(),
+                entity.getAction(),
+                entity.getClusterType(),
+                entity.getDirectExposurePct(),
+                entity.getIndirectExposurePct(),
+                entity.getHopsCount(),
                 entity.isHasMixerExposure(),
                 entity.isHasDarknetExposure(),
                 entity.isHasSanctionExposure(),
                 entity.isHasRansomwareExposure(),
                 entity.isBlocked(),
                 entity.getClusterLabel(),
+                entity.getExposureBreakdown() != null ? entity.getExposureBreakdown() : "N/A",
+                entity.getAuditSignature() != null ? entity.getAuditSignature() : "SIG-DEFAULT",
                 entity.getUpdatedAt() != null ? entity.getUpdatedAt() : LocalDateTime.now()
         );
+    }
+
+    public String computeHmacSignature(String payload, String algorithm) {
+        String algo = (algorithm != null && !algorithm.isBlank()) ? algorithm : "HmacSHA256";
+        try {
+            Mac mac = Mac.getInstance(algo);
+            SecretKeySpec key = new SecretKeySpec("OENEXA-BANKING-CHAIN-COMPLIANCE-KEY-2026".getBytes(StandardCharsets.UTF_8), algo);
+            mac.init(key);
+            byte[] bytes = mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(bytes);
+        } catch (Exception e) {
+            return "SIG-CHAIN-FALLBACK-" + Math.abs(payload.hashCode());
+        }
+    }
+
+    public String computeHmacSignature(String payload) {
+        return computeHmacSignature(payload, "HmacSHA256");
     }
 }

@@ -167,22 +167,7 @@ class ComplianceControllersTest {
     @Test
     @DisplayName("Given KYB request, When CorporateKybController verifies and gets, Then response matches")
     void testCorporateKybController() {
-        CorporateKybService service = new CorporateKybService() {
-            @Override
-            public CorporateKybDto verifyBusiness(CorporateKybRequest request) {
-                return new CorporateKybDto(
-                        request.businessId(), request.companyRegistrationNumber(), request.legalName(),
-                        request.jurisdiction(), true, true, true, "{}", "LOW", ComplianceDecision.APPROVED, LocalDateTime.now()
-                );
-            }
-
-            @Override
-            public CorporateKybDto getBusinessKyb(String businessId) {
-                return new CorporateKybDto(
-                        businessId, "REG-1", "Corp", "USA", true, true, true, "{}", "LOW", ComplianceDecision.APPROVED, LocalDateTime.now()
-                );
-            }
-        };
+        CorporateKybService service = new CorporateKybControllerTest.FakeCorporateKybService();
         CorporateKybController controller = new CorporateKybController(service);
 
         ResponseEntity<ApiResponse<CorporateKybDto>> ver = controller.verifyBusiness(

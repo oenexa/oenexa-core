@@ -122,6 +122,9 @@ class GlobalExceptionHandlerTest {
         InsufficientBalanceException ibe = new InsufficientBalanceException("Insufficient BTC balance: required 1.5, available 0.5");
         DuplicateResourceException dre = new DuplicateResourceException("User already exists with email test@oenexa.io");
         UnauthorizedException ue = new UnauthorizedException("Access Denied");
+        ResourceNotFoundException rne = new ResourceNotFoundException("Not found");
+        ComplianceViolationException cve1 = new ComplianceViolationException("Sanction hit");
+        ComplianceViolationException cve2 = new ComplianceViolationException("PEP hit", HttpStatus.FORBIDDEN);
 
         // Then: status codes and messages are preserved accurately
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, b1.getStatus());
@@ -138,5 +141,12 @@ class GlobalExceptionHandlerTest {
 
         assertEquals(HttpStatus.UNAUTHORIZED, ue.getStatus());
         assertEquals("Access Denied", ue.getMessage());
+
+        assertEquals(HttpStatus.NOT_FOUND, rne.getStatus());
+        assertEquals("Not found", rne.getMessage());
+
+        assertEquals(HttpStatus.FORBIDDEN, cve1.getStatus());
+        assertEquals("Sanction hit", cve1.getMessage());
+        assertEquals(HttpStatus.FORBIDDEN, cve2.getStatus());
     }
 }

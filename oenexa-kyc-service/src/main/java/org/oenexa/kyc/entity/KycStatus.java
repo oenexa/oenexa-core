@@ -4,5 +4,8 @@ public enum KycStatus {
     PENDING,
     IN_REVIEW,
     VERIFIED,
-    REJECTED
+    APPROVED,
+    REJECTED,
+    EXPIRED,
+    RE_KYC_REQUIRED
 }

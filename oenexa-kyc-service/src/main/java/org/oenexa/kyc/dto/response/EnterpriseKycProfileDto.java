@@ -1,0 +1,51 @@
+package org.oenexa.kyc.dto.response;
+
+import org.oenexa.common.constant.KycLevel;
+import org.oenexa.kyc.entity.DueDiligenceType;
+import org.oenexa.kyc.entity.KycStatus;
+import org.oenexa.kyc.entity.KycTier;
+import org.oenexa.kyc.entity.RiskBand;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
+
+public record EnterpriseKycProfileDto(
+    Long id,
+    UUID userId,
+    KycStatus status,
+    KycTier currentTier,
+    KycLevel kycLevel,
+    DueDiligenceType dueDiligenceType,
+    BigDecimal dailyLimit,
+    BigDecimal monthlyLimit,
+    Integer riskScore,
+    RiskBand riskBand,
+    Integer trustScore,
+    Boolean reviewRequired,
+    String rejectionReason,
+    String approvedBy,
+    Instant approvedAt,
+    String decisionNotes,
+    Instant nextReKycDate,
+    String residentialAddress,
+    String city,
+    String state,
+    String postalCode,
+    String country,
+    String nationality,
+    String idNumber,
+    String taxId,
+    LocalDateTime createdAt,
+    LocalDateTime updatedAt,
+    List<DocumentDto> documents,
+    List<SourceOfFundsDto> sourceOfFunds,
+    List<SourceOfWealthDto> sourceOfWealth,
+    List<PepScreeningDto> pepScreenings,
+    List<SanctionsScreeningDto> sanctionsScreenings,
+    KycRiskAssessmentDto latestRiskAssessment,
+    KycTrustAssessmentDto latestTrustAssessment,
+    ExplainableDecisionDto latestDecision
+) {}

@@ -1,7 +1,5 @@
 package org.oenexa.identity.config;
 
-import org.springframework.context.annotation.Configuration;
-
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -25,7 +23,15 @@ public class SecurityConfig {
         http
             .csrf(AbstractHttpConfigurer::disable)
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/api/v1/auth/**").permitAll()
+                .requestMatchers(
+                        "/api/v1/auth/**",
+                        "/api/v1/identities/**",
+                        "/api/v1/documents/**",
+                        "/api/v1/biometrics/**",
+                        "/api/v1/addresses/**",
+                        "/api/v1/customers/**",
+                        "/actuator/**"
+                ).permitAll()
                 .anyRequest().authenticated()
             );
         return http.build();

@@ -91,6 +91,9 @@ class ComplianceConstantsTest {
         assertThat(SanctionsMatchType.values()).contains(SanctionsMatchType.EXACT_MATCH, SanctionsMatchType.ALIAS_MATCH, SanctionsMatchType.FUZZY_MATCH, SanctionsMatchType.OWNERSHIP_MATCH, SanctionsMatchType.NO_MATCH);
         assertThat(SourceOfFundsType.values()).contains(SourceOfFundsType.EMPLOYMENT, SourceOfFundsType.BUSINESS, SourceOfFundsType.INVESTMENTS, SourceOfFundsType.SAVINGS, SourceOfFundsType.INHERITANCE, SourceOfFundsType.RENTAL_INCOME, SourceOfFundsType.OTHER);
         assertThat(SourceOfWealthType.values()).contains(SourceOfWealthType.ASSETS, SourceOfWealthType.INVESTMENTS, SourceOfWealthType.BUSINESS_OWNERSHIP, SourceOfWealthType.PROPERTY_HOLDINGS, SourceOfWealthType.INHERITANCE, SourceOfWealthType.SAVINGS_HISTORY);
+        for (AmlPatternType pattern : AmlPatternType.values()) {
+            assertThat(pattern.getDescription()).isNotBlank();
+        }
     }
 
     @Test

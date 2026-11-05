@@ -37,6 +37,11 @@ public final class EventTopics {
 
     public static final String AML_ALERT_CREATED = "aml.alert.created";
     public static final String AML_ALERT_CLOSED = "aml.alert.closed";
+    public static final String SAR_FILED = "compliance.sar.filed";
+    public static final String KYB_VERIFIED = "compliance.kyb.verified";
+    public static final String KYB_REJECTED = "compliance.kyb.rejected";
+    public static final String UBO_IDENTIFIED = "compliance.ubo.identified";
+    public static final String TOPIC_KYB_EVENTS = "kyb-events";
 
     public static final String FRAUD_ALERT_CREATED = "fraud.alert.created";
     public static final String FRAUD_ALERT_CLOSED = "fraud.alert.closed";
@@ -61,6 +66,7 @@ public final class EventTopics {
     // Enterprise Kafka Topic Channels
     public static final String TOPIC_IDENTITY_EVENTS = "identity-events";
     public static final String TOPIC_KYC_EVENTS = "kyc-events";
+    public static final String TOPIC_AML_EVENTS = "aml-events";
     public static final String TOPIC_DOCUMENT_EVENTS = "document-events";
     public static final String TOPIC_RISK_EVENTS = "risk-events";
     public static final String TOPIC_TRUST_EVENTS = "trust-events";

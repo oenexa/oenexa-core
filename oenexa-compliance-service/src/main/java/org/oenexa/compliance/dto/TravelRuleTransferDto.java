@@ -1,0 +1,27 @@
+package org.oenexa.compliance.dto;
+
+import java.time.LocalDateTime;
+
+public record TravelRuleTransferDto(
+        String transferId,
+        String transactionHash,
+        String network,
+        String assetSymbol,
+        Double amount,
+        Double usdValue,
+        String originatorCustomerId,
+        String originatorLegalName,
+        String originatorAccountOrWallet,
+        String originatorVaspId,
+        String originatorVaspName,
+        String beneficiaryLegalName,
+        String beneficiaryAccountOrWallet,
+        String beneficiaryVaspId,
+        String beneficiaryVaspName,
+        TravelRuleStatus status,
+        String rejectionReason,
+        String ivms101Payload,
+        String auditSignature,
+        LocalDateTime createdAt,
+        LocalDateTime updatedAt
+) {}

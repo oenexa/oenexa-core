@@ -3,8 +3,13 @@ package org.oenexa.compliance.controller;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.oenexa.common.dto.ApiResponse;
+import org.oenexa.compliance.dto.AddCaseNoteRequest;
+import org.oenexa.compliance.dto.AddEvidenceRequest;
 import org.oenexa.compliance.dto.CaseActionRequest;
+import org.oenexa.compliance.dto.CaseTimelineEntryDto;
 import org.oenexa.compliance.dto.ComplianceCaseDto;
+import org.oenexa.compliance.dto.EvidenceAttachmentDto;
+import org.oenexa.compliance.dto.RegulatoryFilingLinkRequest;
 import org.oenexa.compliance.service.CaseManagementService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -53,5 +58,43 @@ public class ComplianceCaseController {
             @PathVariable String customerId) {
         List<ComplianceCaseDto> cases = caseManagementService.getCasesByCustomer(customerId);
         return ResponseEntity.ok(ApiResponse.success("Customer compliance cases retrieved", cases));
+    }
+
+    @PostMapping("/{caseId}/evidence")
+    public ResponseEntity<ApiResponse<EvidenceAttachmentDto>> addEvidence(
+            @PathVariable String caseId,
+            @Valid @RequestBody AddEvidenceRequest request) {
+        EvidenceAttachmentDto dto = caseManagementService.addEvidence(request);
+        return ResponseEntity.ok(ApiResponse.success("Evidence attached to case locker", dto));
+    }
+
+    @GetMapping("/{caseId}/evidence")
+    public ResponseEntity<ApiResponse<List<EvidenceAttachmentDto>>> getEvidenceByCase(
+            @PathVariable String caseId) {
+        List<EvidenceAttachmentDto> evidence = caseManagementService.getEvidenceByCase(caseId);
+        return ResponseEntity.ok(ApiResponse.success("Case evidence retrieved", evidence));
+    }
+
+    @PostMapping("/{caseId}/note")
+    public ResponseEntity<ApiResponse<CaseTimelineEntryDto>> addCaseNote(
+            @PathVariable String caseId,
+            @Valid @RequestBody AddCaseNoteRequest request) {
+        CaseTimelineEntryDto dto = caseManagementService.addCaseNote(request);
+        return ResponseEntity.ok(ApiResponse.success("Case note added to timeline", dto));
+    }
+
+    @GetMapping("/{caseId}/timeline")
+    public ResponseEntity<ApiResponse<List<CaseTimelineEntryDto>>> getTimelineByCase(
+            @PathVariable String caseId) {
+        List<CaseTimelineEntryDto> timeline = caseManagementService.getTimelineByCase(caseId);
+        return ResponseEntity.ok(ApiResponse.success("Case timeline reconstructed", timeline));
+    }
+
+    @PostMapping("/{caseId}/link-sar")
+    public ResponseEntity<ApiResponse<ComplianceCaseDto>> linkRegulatoryFiling(
+            @PathVariable String caseId,
+            @Valid @RequestBody RegulatoryFilingLinkRequest request) {
+        ComplianceCaseDto dto = caseManagementService.linkRegulatoryFiling(request);
+        return ResponseEntity.ok(ApiResponse.success("Regulatory filing linked to case", dto));
     }
 }

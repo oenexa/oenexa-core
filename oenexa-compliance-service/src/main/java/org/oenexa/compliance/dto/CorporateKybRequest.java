@@ -15,6 +15,22 @@ public record CorporateKybRequest(
     @NotBlank(message = "Jurisdiction is required")
     String jurisdiction,
 
+    String tradeRegistryName,
+    String taxId,
+    String registeredAddress,
+    String businessType,
+    String industryCategory,
     String uboDetails,
     boolean verifyDirectors
-) {}
+) {
+    public CorporateKybRequest(
+            String businessId,
+            String companyRegistrationNumber,
+            String legalName,
+            String jurisdiction,
+            String uboDetails,
+            boolean verifyDirectors
+    ) {
+        this(businessId, companyRegistrationNumber, legalName, jurisdiction, null, null, null, null, null, uboDetails, verifyDirectors);
+    }
+}

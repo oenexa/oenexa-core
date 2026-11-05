@@ -2,7 +2,6 @@ package org.oenexa.compliance.controller;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.oenexa.common.constant.AmlPatternType;
 import org.oenexa.common.constant.BlockchainRiskCategory;
 import org.oenexa.common.constant.ComplianceCaseStatus;
 import org.oenexa.common.constant.ComplianceDecision;
@@ -73,37 +72,13 @@ class ComplianceControllersTest {
     @Test
     @DisplayName("Given AML request, When AmlController evaluates, files SAR, and gets, Then responses match")
     void testAmlController() {
-        AmlMonitoringService service = new AmlMonitoringService() {
-            @Override
-            public AmlAlertDto evaluateTransaction(AmlEvaluationRequest request) {
-                return new AmlAlertDto(
-                        "AML-1", request.customerId(), AmlPatternType.STRUCTURING, request.amount(),
-                        request.currency(), request.transactionId(), "HIGH", "OPEN", false, null, "Structuring", LocalDateTime.now()
-                );
-            }
-
-            @Override
-            public AmlAlertDto fileSarReport(String alertId, String officerNotes) {
-                return new AmlAlertDto(
-                        alertId, "c-3", AmlPatternType.STRUCTURING, new BigDecimal("9500.00"),
-                        "USD", "tx-3", "HIGH", "REPORTED_SAR", true, "SAR-1", "Filed", LocalDateTime.now()
-                );
-            }
-
-            @Override
-            public List<AmlAlertDto> getAlertsByCustomer(String customerId) {
-                return List.of(new AmlAlertDto(
-                        "AML-1", customerId, AmlPatternType.STRUCTURING, new BigDecimal("9500.00"),
-                        "USD", "tx-3", "HIGH", "OPEN", false, null, "Structuring", LocalDateTime.now()
-                ));
-            }
-        };
+        AmlMonitoringService service = new AmlControllerTest.FakeAmlMonitoringService();
         AmlController controller = new AmlController(service);
 
         ResponseEntity<ApiResponse<AmlAlertDto>> eval = controller.evaluateTransaction(
                 new AmlEvaluationRequest("c-3", "tx-3", new BigDecimal("9500.00"), "USD", null, false, false)
         );
-        assertThat(eval.getBody().getData().alertId()).isEqualTo("AML-1");
+        assertThat(eval.getBody().getData().alertId()).isEqualTo("AML-TEST-1");
 
         ResponseEntity<ApiResponse<AmlAlertDto>> sar = controller.fileSar("AML-1", "Notes");
         assertThat(sar.getBody().getData().sarFiled()).isTrue();
@@ -192,22 +167,7 @@ class ComplianceControllersTest {
     @Test
     @DisplayName("Given KYB request, When CorporateKybController verifies and gets, Then response matches")
     void testCorporateKybController() {
-        CorporateKybService service = new CorporateKybService() {
-            @Override
-            public CorporateKybDto verifyBusiness(CorporateKybRequest request) {
-                return new CorporateKybDto(
-                        request.businessId(), request.companyRegistrationNumber(), request.legalName(),
-                        request.jurisdiction(), true, true, true, "{}", "LOW", ComplianceDecision.APPROVED, LocalDateTime.now()
-                );
-            }
-
-            @Override
-            public CorporateKybDto getBusinessKyb(String businessId) {
-                return new CorporateKybDto(
-                        businessId, "REG-1", "Corp", "USA", true, true, true, "{}", "LOW", ComplianceDecision.APPROVED, LocalDateTime.now()
-                );
-            }
-        };
+        CorporateKybService service = new CorporateKybControllerTest.FakeCorporateKybService();
         CorporateKybController controller = new CorporateKybController(service);
 
         ResponseEntity<ApiResponse<CorporateKybDto>> ver = controller.verifyBusiness(

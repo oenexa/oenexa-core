@@ -121,11 +121,9 @@ class ComplianceControllersTest {
     @Test
     @DisplayName("Given Blockchain request, When BlockchainComplianceController screens, Then response matches")
     void testBlockchainComplianceController() {
-        BlockchainComplianceService service = request -> new BlockchainScreeningResponse(
-                "BC-1", request.walletAddress(), request.network(), 15,
-                BlockchainRiskCategory.LOW, false, false, false, false, false, "CLEAN", LocalDateTime.now()
-        );
-        BlockchainComplianceController controller = new BlockchainComplianceController(service);
+        BlockchainComplianceService service = new BlockchainComplianceControllerTest.FakeBlockchainComplianceService();
+        TravelRuleService travelRuleService = new BlockchainComplianceControllerTest.FakeTravelRuleService();
+        BlockchainComplianceController controller = new BlockchainComplianceController(service, travelRuleService);
 
         ResponseEntity<ApiResponse<BlockchainScreeningResponse>> resp = controller.screenWallet(
                 new BlockchainScreeningRequest("0x123", "ETHEREUM", false, false, false)

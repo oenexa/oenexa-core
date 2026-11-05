@@ -9,7 +9,23 @@ public record BlockchainScreeningRequest(
     @NotBlank(message = "Network is required")
     String network,
 
+    String assetSymbol,
+    Double amount,
+    Double usdValue,
+
     boolean checkMixerExposure,
     boolean checkDarknetExposure,
-    boolean checkSanctionExposure
-) {}
+    boolean checkSanctionExposure,
+    boolean checkRansomwareExposure,
+    String customerId
+) {
+    public BlockchainScreeningRequest(
+            String walletAddress,
+            String network,
+            boolean checkMixerExposure,
+            boolean checkDarknetExposure,
+            boolean checkSanctionExposure
+    ) {
+        this(walletAddress, network, "ETH", 0.0, 0.0, checkMixerExposure, checkDarknetExposure, checkSanctionExposure, false, null);
+    }
+}

@@ -136,23 +136,7 @@ class ComplianceControllersTest {
     @Test
     @DisplayName("Given Device request, When DeviceIntelligenceController records and gets, Then response matches")
     void testDeviceIntelligenceController() {
-        DeviceIntelligenceService service = new DeviceIntelligenceService() {
-            @Override
-            public DeviceIntelligenceDto recordDeviceTelemetry(DeviceTelemetryRequest request) {
-                return new DeviceIntelligenceDto(
-                        request.deviceId(), request.customerId(), "fp", "fp", "Linux",
-                        false, false, false, false, false, 1000, LocalDateTime.now()
-                );
-            }
-
-            @Override
-            public List<DeviceIntelligenceDto> getDeviceTelemetryByCustomer(String customerId) {
-                return List.of(new DeviceIntelligenceDto(
-                        "d-1", customerId, "fp", "fp", "Linux",
-                        false, false, false, false, false, 1000, LocalDateTime.now()
-                ));
-            }
-        };
+        DeviceIntelligenceService service = new DeviceIntelligenceControllerTest.FakeDeviceIntelligenceService();
         DeviceIntelligenceController controller = new DeviceIntelligenceController(service);
 
         ResponseEntity<ApiResponse<DeviceIntelligenceDto>> rec = controller.recordTelemetry(

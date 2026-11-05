@@ -43,6 +43,12 @@ public final class EventTopics {
     public static final String UBO_IDENTIFIED = "compliance.ubo.identified";
     public static final String TOPIC_KYB_EVENTS = "kyb-events";
 
+    // Device & Geolocation Intelligence Events
+    public static final String DEVICE_TELEMETRY_RECORDED = "compliance.device.telemetry_recorded";
+    public static final String DEVICE_IMPOSSIBLE_TRAVEL = "compliance.device.impossible_travel_detected";
+    public static final String DEVICE_TAMPERING_DETECTED = "compliance.device.tampering_detected";
+    public static final String TOPIC_DEVICE_EVENTS = "device-events";
+
     public static final String FRAUD_ALERT_CREATED = "fraud.alert.created";
     public static final String FRAUD_ALERT_CLOSED = "fraud.alert.closed";
 

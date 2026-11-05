@@ -10,7 +10,10 @@ import org.oenexa.common.dto.ComplianceEvaluationResult;
 import org.oenexa.common.exception.ComplianceViolationException;
 import org.oenexa.compliance.dto.BlockchainScreeningRequest;
 import org.oenexa.compliance.dto.BlockchainScreeningResponse;
+import org.oenexa.compliance.dto.ComplianceAction;
 import org.oenexa.compliance.dto.GoldenRuleEvaluationRequest;
+import org.oenexa.compliance.dto.OnChainTransactionEvaluationRequest;
+import org.oenexa.compliance.dto.OnChainTransactionEvaluationResponse;
 import org.oenexa.compliance.dto.TrustScoreRequest;
 import org.oenexa.compliance.dto.TrustScoreResponse;
 import org.oenexa.compliance.entity.AmlAlertEntity;
@@ -19,6 +22,7 @@ import org.oenexa.compliance.service.impl.ComplianceGatekeeperServiceImpl;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -234,6 +238,19 @@ class ComplianceGatekeeperServiceTest {
                     "SCR-1", request.walletAddress(), request.network(), 10,
                     BlockchainRiskCategory.LOW, false, false, false, false, false, "CLEAN", LocalDateTime.now()
             );
+        }
+
+        @Override
+        public OnChainTransactionEvaluationResponse evaluateTransaction(OnChainTransactionEvaluationRequest request) {
+            return new OnChainTransactionEvaluationResponse(
+                    "TXEVAL-STUB", request.transactionHash(), request.network(), 10, 10, 10,
+                    BlockchainRiskCategory.LOW, ComplianceAction.ALLOW, List.of(), false, null, "SIG-STUB", LocalDateTime.now()
+            );
+        }
+
+        @Override
+        public BlockchainScreeningResponse getScreeningByWallet(String walletAddress) {
+            return screenWallet(new BlockchainScreeningRequest(walletAddress, "ETH", false, false, false));
         }
     }
 }

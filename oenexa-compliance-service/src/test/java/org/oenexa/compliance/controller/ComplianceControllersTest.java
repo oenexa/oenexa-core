@@ -17,6 +17,7 @@ import org.springframework.http.ResponseEntity;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -106,6 +107,35 @@ class ComplianceControllersTest {
                         "FREEZE", "DEEPFAKE", LocalDateTime.now()
                 ));
             }
+
+            @Override
+            public TransactionFraudEvaluationResponse evaluateTransactionFraud(TransactionFraudEvaluationRequest request) {
+                return new TransactionFraudEvaluationResponse(
+                        "F-TX-1", request.customerId(), request.transactionId(), 750,
+                        FraudRiskTier.HIGH, FraudAction.MANUAL_REVIEW,
+                        FraudType.TRANSACTION_FRAUD, List.of("SUSPICIOUS_CARD_ATTEMPT_VELOCITY"),
+                        Map.of("CARDING_VELOCITY", 250), "SIG-123", LocalDateTime.now()
+                );
+            }
+
+            @Override
+            public AccountTakeoverEvaluationResponse evaluateAccountTakeover(AccountTakeoverEvaluationRequest request) {
+                return new AccountTakeoverEvaluationResponse(
+                        "F-ATO-1", request.customerId(), 650,
+                        FraudRiskTier.HIGH, FraudAction.MANUAL_REVIEW,
+                        true, List.of("SIMULTANEOUS_NEW_DEVICE_AND_NEW_IP"), "SIG-456", LocalDateTime.now()
+                );
+            }
+
+            @Override
+            public TransactionFraudEvaluationResponse getAssessmentById(String assessmentId) {
+                return new TransactionFraudEvaluationResponse(
+                        assessmentId, "c-4", "tx-99", 750,
+                        FraudRiskTier.HIGH, FraudAction.MANUAL_REVIEW,
+                        FraudType.TRANSACTION_FRAUD, List.of("SUSPICIOUS_CARD_ATTEMPT_VELOCITY"),
+                        Map.of("CARDING_VELOCITY", 250), "SIG-123", LocalDateTime.now()
+                );
+            }
         };
         FraudController controller = new FraudController(service);
 
@@ -116,16 +146,27 @@ class ComplianceControllersTest {
 
         ResponseEntity<ApiResponse<List<FraudScreeningResponse>>> list = controller.getAssessments("c-4");
         assertThat(list.getBody().getData()).hasSize(1);
+
+        ResponseEntity<ApiResponse<TransactionFraudEvaluationResponse>> txResp = controller.evaluateTransactionFraud(
+                new TransactionFraudEvaluationRequest("c-4", "tx-1", 100.0, "USD", "CARD_CHARGE", "1.1.1.1", "fp", "US", "US")
+        );
+        assertThat(txResp.getBody().getData().fraudScore()).isEqualTo(750);
+
+        ResponseEntity<ApiResponse<AccountTakeoverEvaluationResponse>> atoResp = controller.evaluateAccountTakeover(
+                new AccountTakeoverEvaluationRequest("c-4", "1.1.1.1", "fp", true, true, "WITHDRAWAL")
+        );
+        assertThat(atoResp.getBody().getData().atoScore()).isEqualTo(650);
+
+        ResponseEntity<ApiResponse<TransactionFraudEvaluationResponse>> byIdResp = controller.getAssessmentById("F-TX-1");
+        assertThat(byIdResp.getBody().getData().assessmentId()).isEqualTo("F-TX-1");
     }
 
     @Test
     @DisplayName("Given Blockchain request, When BlockchainComplianceController screens, Then response matches")
     void testBlockchainComplianceController() {
-        BlockchainComplianceService service = request -> new BlockchainScreeningResponse(
-                "BC-1", request.walletAddress(), request.network(), 15,
-                BlockchainRiskCategory.LOW, false, false, false, false, false, "CLEAN", LocalDateTime.now()
-        );
-        BlockchainComplianceController controller = new BlockchainComplianceController(service);
+        BlockchainComplianceService service = new BlockchainComplianceControllerTest.FakeBlockchainComplianceService();
+        TravelRuleService travelRuleService = new BlockchainComplianceControllerTest.FakeTravelRuleService();
+        BlockchainComplianceController controller = new BlockchainComplianceController(service, travelRuleService);
 
         ResponseEntity<ApiResponse<BlockchainScreeningResponse>> resp = controller.screenWallet(
                 new BlockchainScreeningRequest("0x123", "ETHEREUM", false, false, false)

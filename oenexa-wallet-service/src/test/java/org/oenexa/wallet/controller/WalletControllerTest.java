@@ -565,4 +565,87 @@ class WalletControllerTest {
         assertTrue(apiResp.getData().totalEquityUsd().compareTo(BigDecimal.ZERO) > 0);
         assertFalse(apiResp.getData().assets().isEmpty());
     }
+
+    @Test
+    @DisplayName("Given user with balance, When POST /api/v1/wallets/withdraw, Then withdraws funds and returns receipt")
+    void testWithdrawFunds_Endpoint_Success() throws Exception {
+        String token = getAuthToken("withdraw-success@test.com");
+        User user = userRepository.findByEmail("withdraw-success@test.com").orElseThrow();
+
+        // Deposit initial balance
+        walletService.depositFunds(new DepositFundsRequest(user.getId(), "USDT", "TRC20", new BigDecimal("1000.00"), null, null, null, null));
+
+        String tronDest = "TNDpEeVqC2p4hSjD5rZ8tKv9wL3mN7xY1a";
+        WithdrawFundsRequest reqBody = new WithdrawFundsRequest(
+                user.getId(), "USDT", "TRC20", new BigDecimal("100.00"), tronDest, "999888", "Terminal withdrawal"
+        );
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + "/api/v1/wallets/withdraw"))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(reqBody)))
+                .build();
+
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, resp.statusCode());
+
+        ApiResponse<WithdrawFundsResponse> apiResp = objectMapper.readValue(
+                resp.body(),
+                new TypeReference<ApiResponse<WithdrawFundsResponse>>() {});
+        assertTrue(apiResp.isSuccess());
+        assertNotNull(apiResp.getData().withdrawalId());
+        assertEquals(user.getId(), apiResp.getData().userId());
+        assertEquals("USDT", apiResp.getData().currency());
+        assertEquals(0, new BigDecimal("100.00").compareTo(apiResp.getData().grossAmount()));
+        assertEquals(0, new BigDecimal("1.00").compareTo(apiResp.getData().networkFee()));
+        assertEquals(0, new BigDecimal("99.00").compareTo(apiResp.getData().netAmount()));
+        assertEquals(tronDest, apiResp.getData().destinationAddress());
+        assertEquals(0, new BigDecimal("900.00").compareTo(apiResp.getData().remainingBalance()));
+    }
+
+    @Test
+    @DisplayName("Given invalid destination address, When POST /api/v1/wallets/withdraw, Then returns 400 Bad Request")
+    void testWithdrawFunds_Endpoint_InvalidAddress() throws Exception {
+        String token = getAuthToken("withdraw-fail@test.com");
+        User user = userRepository.findByEmail("withdraw-fail@test.com").orElseThrow();
+
+        walletService.depositFunds(new DepositFundsRequest(user.getId(), "USDT", "TRC20", new BigDecimal("1000.00"), null, null, null, null));
+
+        WithdrawFundsRequest reqBody = new WithdrawFundsRequest(
+                user.getId(), "USDT", "TRC20", new BigDecimal("100.00"), "invalid_address_format", null, null
+        );
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + "/api/v1/wallets/withdraw"))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(reqBody)))
+                .build();
+
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        assertEquals(400, resp.statusCode());
+    }
+
+    @Test
+    @DisplayName("Given fee query, When GET /api/v1/wallets/withdraw/fees, Then returns fee schedule")
+    void testGetWithdrawalFees_Endpoint_Success() throws Exception {
+        String token = getAuthToken("fee-query@test.com");
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + "/api/v1/wallets/withdraw/fees?currency=USDT"))
+                .header("Authorization", "Bearer " + token)
+                .GET()
+                .build();
+
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, resp.statusCode());
+
+        ApiResponse<List<NetworkFeeDto>> apiResp = objectMapper.readValue(
+                resp.body(),
+                new TypeReference<ApiResponse<List<NetworkFeeDto>>>() {});
+        assertTrue(apiResp.isSuccess());
+        assertFalse(apiResp.getData().isEmpty());
+        assertTrue(apiResp.getData().stream().allMatch(f -> "USDT".equalsIgnoreCase(f.currency())));
+    }
 }

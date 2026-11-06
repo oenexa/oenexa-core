@@ -129,4 +129,22 @@ public class WalletController {
         PortfolioSummaryResponse response = walletService.getPortfolioSummary(userId);
         return ResponseEntity.ok(ApiResponse.success("Portfolio summary retrieved successfully", response));
     }
+
+    // =========================================================================
+    // MULTI-COIN WITHDRAWAL & NETWORK FEE ENDPOINTS
+    // =========================================================================
+
+    @PostMapping("/withdraw")
+    public ResponseEntity<ApiResponse<WithdrawFundsResponse>> withdrawFunds(
+            @Valid @RequestBody WithdrawFundsRequest request) {
+        WithdrawFundsResponse response = walletService.withdrawFunds(request);
+        return ResponseEntity.ok(ApiResponse.success("Funds withdrawn and transaction broadcasted successfully", response));
+    }
+
+    @GetMapping("/withdraw/fees")
+    public ResponseEntity<ApiResponse<List<NetworkFeeDto>>> getWithdrawalFees(
+            @RequestParam(required = false) String currency) {
+        List<NetworkFeeDto> fees = walletService.getWithdrawalFees(currency);
+        return ResponseEntity.ok(ApiResponse.success("Withdrawal fee schedule retrieved successfully", fees));
+    }
 }

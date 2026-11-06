@@ -408,7 +408,7 @@ class CorporateKybServiceTest {
     }
 
     // Zero-Mock In-Memory Fake Repositories
-    static class FakeCorporateKybRepository implements CorporateKybRepository {
+    public static class FakeCorporateKybRepository implements CorporateKybRepository {
         private final Map<String, CorporateKybEntity> storage = new HashMap<>();
 
         @Override public Optional<CorporateKybEntity> findByBusinessId(String businessId) { return Optional.ofNullable(storage.get(businessId)); }

@@ -19,5 +19,19 @@ public record GoldenRuleEvaluationRequest(
     String walletAddress,
     String network,
     String deviceId,
-    String correlationId
-) {}
+    String correlationId,
+    String counterpartyVasp
+) {
+    public GoldenRuleEvaluationRequest(
+        String customerId,
+        String financialAction,
+        BigDecimal amount,
+        String currency,
+        String walletAddress,
+        String network,
+        String deviceId,
+        String correlationId
+    ) {
+        this(customerId, financialAction, amount, currency, walletAddress, network, deviceId, correlationId, null);
+    }
+}

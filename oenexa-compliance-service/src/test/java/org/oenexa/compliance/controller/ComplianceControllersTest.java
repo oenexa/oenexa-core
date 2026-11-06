@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.oenexa.common.constant.BlockchainRiskCategory;
 import org.oenexa.common.constant.ComplianceCaseStatus;
 import org.oenexa.common.constant.ComplianceDecision;
+
 import org.oenexa.common.constant.FraudType;
 import org.oenexa.common.constant.KycVerificationLevel;
 import org.oenexa.common.constant.TrustTier;
@@ -24,11 +25,31 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ComplianceControllersTest {
 
     @Test
-    @DisplayName("Given valid evaluation request, When GatekeeperController evaluates, Then success ApiResponse is returned")
+    @DisplayName("Given valid evaluation request, When GatekeeperController evaluates, assesses, and gets history, Then success ApiResponse is returned")
     void testGatekeeperController() {
-        ComplianceGatekeeperService service = request -> ComplianceEvaluationResult.approved(
-                "eval-1", request.customerId(), "corr-1", 950, KycVerificationLevel.L2_VERIFIED, "sig"
-        );
+        ComplianceGatekeeperService service = new ComplianceGatekeeperService() {
+            @Override
+            public ComplianceEvaluationResult evaluateAccess(GoldenRuleEvaluationRequest request) {
+                return ComplianceEvaluationResult.approved(
+                        "eval-1", request.customerId(), "corr-1", 950, KycVerificationLevel.L2_VERIFIED, "sig"
+                );
+            }
+
+            @Override
+            public ComplianceEvaluationResult assessAccess(GoldenRuleEvaluationRequest request) {
+                return evaluateAccess(request);
+            }
+
+            @Override
+            public List<GatekeeperEvaluationDto> getEvaluationsByCustomer(String customerId) {
+                return List.of(new GatekeeperEvaluationDto(
+                        "eval-1", customerId, "corr-1", "TRADING", new BigDecimal("100.00"),
+                        "USD", null, null, null, true, ComplianceDecision.APPROVED, 950,
+                        TrustTier.TRUSTED, KycVerificationLevel.L2_VERIFIED, true, true, 50, 50,
+                        BlockchainRiskCategory.LOW, List.of(), "sig", LocalDateTime.now()
+                ));
+            }
+        };
         ComplianceGatekeeperController controller = new ComplianceGatekeeperController(service);
 
         GoldenRuleEvaluationRequest request = new GoldenRuleEvaluationRequest(
@@ -39,10 +60,16 @@ class ComplianceControllersTest {
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
         assertThat(response.getBody().isSuccess()).isTrue();
         assertThat(response.getBody().getData().approved()).isTrue();
+
+        ResponseEntity<ApiResponse<ComplianceEvaluationResult>> assessResp = controller.assessAccess(request);
+        assertThat(assessResp.getStatusCode().is2xxSuccessful()).isTrue();
+
+        ResponseEntity<ApiResponse<List<GatekeeperEvaluationDto>>> histResp = controller.getHistory("c-1");
+        assertThat(histResp.getBody().getData()).hasSize(1);
     }
 
     @Test
-    @DisplayName("Given trust request, When TrustEngineController evaluates and gets, Then responses match")
+    @DisplayName("Given trust request, When TrustEngineController evaluates, dynamically evaluates, and gets profile, Then responses match")
     void testTrustEngineController() {
         TrustEngineService service = new TrustEngineService() {
             @Override
@@ -58,6 +85,11 @@ class ComplianceControllersTest {
                         customerId, 850, TrustTier.LOW_RISK, 850, 850, 50, 50, 0, 850, 850, "sig", LocalDateTime.now()
                 );
             }
+
+            @Override
+            public TrustScoreResponse evaluateTrustDynamically(String customerId) {
+                return getTrustProfile(customerId);
+            }
         };
         TrustEngineController controller = new TrustEngineController(service);
 
@@ -65,6 +97,9 @@ class ComplianceControllersTest {
                 new TrustScoreRequest("c-2", 850, 850, 50, 50, 0, 850, 850)
         );
         assertThat(evalResp.getBody().getData().trustScore()).isEqualTo(850);
+
+        ResponseEntity<ApiResponse<TrustScoreResponse>> dynResp = controller.evaluateTrustDynamically("c-2");
+        assertThat(dynResp.getBody().getData().trustScore()).isEqualTo(850);
 
         ResponseEntity<ApiResponse<TrustScoreResponse>> getResp = controller.getTrustProfile("c-2");
         assertThat(getResp.getBody().getData().customerId()).isEqualTo("c-2");

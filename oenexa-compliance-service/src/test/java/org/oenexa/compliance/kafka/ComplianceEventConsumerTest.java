@@ -33,6 +33,11 @@ class ComplianceEventConsumerTest {
             public TrustScoreResponse getTrustProfile(String customerId) {
                 return null;
             }
+
+            @Override
+            public TrustScoreResponse evaluateTrustDynamically(String customerId) {
+                return null;
+            }
         };
 
         ComplianceEventConsumer consumer = new ComplianceEventConsumer(stubService);

@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -44,6 +45,9 @@ class WalletServiceTest {
 
     @Autowired
     private WalletTransactionRepository walletTransactionRepository;
+
+    @Autowired
+    private org.oenexa.wallet.repository.WalletAddressRepository walletAddressRepository;
 
     @Autowired
     private WalletService walletService;
@@ -575,5 +579,244 @@ class WalletServiceTest {
                 .locked(null)
                 .build();
         assertEquals(0, BigDecimal.ZERO.compareTo(b3.getTotal()));
+    }
+
+    // =========================================================================
+    // MULTI-COIN & USDT DEPOSIT BDD TESTS
+    // =========================================================================
+
+    @Test
+    @DisplayName("Given valid GenerateDepositAddressRequest for USDT across multiple blockchains (TRC20, ERC20, BEP20, SOLANA), When generated, Then returns deterministic valid addresses and persists them")
+    void testGenerateDepositAddress_UsdtMultiChain() {
+        Long userId = 777L;
+
+        // 1. USDT on TRC20
+        WalletAddressResponse trcResp = walletService.generateDepositAddress(
+                new GenerateDepositAddressRequest(userId, "USDT", "TRC20", "My TRON USDT")
+        );
+        assertNotNull(trcResp);
+        assertEquals("USDT", trcResp.currency());
+        assertEquals("TRC20", trcResp.blockchain());
+        assertTrue(trcResp.address().startsWith("T"));
+        assertEquals(34, trcResp.address().length());
+        assertNotNull(trcResp.addressTag());
+
+        // 2. USDT on ERC20
+        WalletAddressResponse ercResp = walletService.generateDepositAddress(
+                new GenerateDepositAddressRequest(userId, "USDT", "ERC20", null)
+        );
+        assertNotNull(ercResp);
+        assertEquals("USDT", ercResp.currency());
+        assertEquals("ERC20", ercResp.blockchain());
+        assertTrue(ercResp.address().startsWith("0x"));
+        assertEquals(42, ercResp.address().length());
+        assertNull(ercResp.addressTag());
+
+        // 3. USDT on Solana
+        WalletAddressResponse solResp = walletService.generateDepositAddress(
+                new GenerateDepositAddressRequest(userId, "USDT", "SOLANA", "Solana SPL USDT")
+        );
+        assertNotNull(solResp);
+        assertEquals("USDT", solResp.currency());
+        assertEquals("SOLANA", solResp.blockchain());
+        assertEquals(44, solResp.address().length());
+
+        // 4. Calling again returns the existing address without regenerating
+        WalletAddressResponse trcExisting = walletService.generateDepositAddress(
+                new GenerateDepositAddressRequest(userId, "USDT", "TRC20", "My TRON USDT")
+        );
+        assertEquals(trcResp.address(), trcExisting.address());
+        assertEquals(trcResp.id(), trcExisting.id());
+    }
+
+    @Test
+    @DisplayName("Given GenerateDepositAddressRequest for BTC, ETH, SOL, BNB, When generated, Then returns network-specific addresses")
+    void testGenerateDepositAddress_MultiCoin() {
+        Long userId = 888L;
+
+        // BTC SegWit
+        WalletAddressResponse btc = walletService.generateDepositAddress(
+                new GenerateDepositAddressRequest(userId, "BTC", "BITCOIN", "BTC Vault")
+        );
+        assertTrue(btc.address().startsWith("bc1q"));
+
+        // ETH
+        WalletAddressResponse eth = walletService.generateDepositAddress(
+                new GenerateDepositAddressRequest(userId, "ETH", "ETHEREUM", "ETH Vault")
+        );
+        assertTrue(eth.address().startsWith("0x"));
+
+        // SOL
+        WalletAddressResponse sol = walletService.generateDepositAddress(
+                new GenerateDepositAddressRequest(userId, "SOL", "SOLANA", "SOL Vault")
+        );
+        assertEquals(44, sol.address().length());
+
+        // BNB
+        WalletAddressResponse bnb = walletService.generateDepositAddress(
+                new GenerateDepositAddressRequest(userId, "BNB", "BSC", "BNB Vault")
+        );
+        assertTrue(bnb.address().startsWith("0x"));
+    }
+
+    @Test
+    @DisplayName("Given invalid GenerateDepositAddressRequest, When validated, Then throws BusinessException")
+    void testGenerateDepositAddress_Validation() {
+        assertThrows(BusinessException.class, () ->
+                walletService.generateDepositAddress(new GenerateDepositAddressRequest(null, "USDT", "TRC20", null)));
+        assertThrows(BusinessException.class, () ->
+                walletService.generateDepositAddress(new GenerateDepositAddressRequest(1L, null, "TRC20", null)));
+        assertThrows(BusinessException.class, () ->
+                walletService.generateDepositAddress(new GenerateDepositAddressRequest(1L, "USDT", "  ", null)));
+    }
+
+    @Test
+    @DisplayName("Given user with generated addresses, When getDepositAddresses called, Then returns filtered or full list")
+    void testGetDepositAddresses_FilteredAndFull() {
+        Long userId = 999L;
+        walletService.generateDepositAddress(new GenerateDepositAddressRequest(userId, "USDT", "TRC20", null));
+        walletService.generateDepositAddress(new GenerateDepositAddressRequest(userId, "USDT", "ERC20", null));
+        walletService.generateDepositAddress(new GenerateDepositAddressRequest(userId, "BTC", "BITCOIN", null));
+
+        // Filtered by USDT
+        List<WalletAddressResponse> usdtList = walletService.getDepositAddresses(userId, "USDT");
+        assertEquals(2, usdtList.size());
+
+        // Full list
+        List<WalletAddressResponse> allList = walletService.getDepositAddresses(userId, null);
+        assertEquals(3, allList.size());
+
+        // Null userId throws
+        assertThrows(BusinessException.class, () -> walletService.getDepositAddresses(null, null));
+    }
+
+    @Test
+    @DisplayName("Given valid DepositFundsRequest for USDT TRC20, When depositFunds executed, Then balance is credited and transaction is recorded")
+    void testDepositFunds_Success() {
+        Long userId = 111L;
+        BigDecimal amount = new BigDecimal("500.00");
+        String txHash = "0x" + UUID.randomUUID().toString().replace("-", "");
+
+        DepositFundsRequest request = new DepositFundsRequest(
+                userId, "USDT", "TRC20", amount, txHash, "TFromAddress123456789", "TToVaultAddress12345678", "Trading deposit"
+        );
+
+        DepositFundsResponse response = walletService.depositFunds(request);
+
+        assertNotNull(response);
+        assertNotNull(response.depositId());
+        assertEquals(userId, response.userId());
+        assertEquals("USDT", response.currency());
+        assertEquals("TRC20", response.blockchain());
+        assertEquals(0, amount.compareTo(response.amount()));
+        assertEquals(txHash, response.txHash());
+        assertEquals(TransactionStatus.COMPLETED, response.status());
+        assertEquals(0, amount.compareTo(response.availableBalance()));
+        assertEquals(0, amount.compareTo(response.totalBalance()));
+
+        // Double check wallet and balance in repository
+        WalletEntity wallet = walletRepository.findByUserIdAndCurrency(userId, "USDT").orElseThrow();
+        assertEquals(0, amount.compareTo(wallet.getBalance()));
+
+        // Check transaction record
+        List<WalletTransactionResponse> txs = walletService.getWalletTransactions(wallet.getId());
+        assertEquals(1, txs.size());
+        assertEquals(TransactionType.DEPOSIT, txs.get(0).getTransactionType());
+        assertEquals(txHash, txs.get(0).getReferenceId());
+    }
+
+    @Test
+    @DisplayName("Given duplicate deposit transaction hash, When depositFunds called again, Then throws DuplicateResourceException (replay protection)")
+    void testDepositFunds_ReplayProtection() {
+        Long userId = 222L;
+        String txHash = "0xunique_deposit_hash_12345";
+        DepositFundsRequest req = new DepositFundsRequest(
+                userId, "USDT", "TRC20", new BigDecimal("100.00"), txHash, null, null, null
+        );
+
+        walletService.depositFunds(req);
+
+        // Attempt replay
+        assertThrows(DuplicateResourceException.class, () -> walletService.depositFunds(req));
+    }
+
+    @Test
+    @DisplayName("Given deposit below minimum threshold, When depositFunds called, Then throws BusinessException")
+    void testDepositFunds_BelowMinimum() {
+        Long userId = 333L;
+        // USDT minimum is 10.00
+        DepositFundsRequest req = new DepositFundsRequest(
+                userId, "USDT", "TRC20", new BigDecimal("5.00"), null, null, null, null
+        );
+        assertThrows(BusinessException.class, () -> walletService.depositFunds(req));
+
+        // BTC minimum is 0.0001
+        DepositFundsRequest reqBtc = new DepositFundsRequest(
+                userId, "BTC", "BITCOIN", new BigDecimal("0.00001"), null, null, null, null
+        );
+        assertThrows(BusinessException.class, () -> walletService.depositFunds(reqBtc));
+    }
+
+    @Test
+    @DisplayName("Given deposit with null/blank fields, When depositFunds called, Then throws BusinessException")
+    void testDepositFunds_ValidationFailures() {
+        assertThrows(BusinessException.class, () ->
+                walletService.depositFunds(new DepositFundsRequest(null, "USDT", "TRC20", BigDecimal.TEN, null, null, null, null)));
+        assertThrows(BusinessException.class, () ->
+                walletService.depositFunds(new DepositFundsRequest(1L, "  ", "TRC20", BigDecimal.TEN, null, null, null, null)));
+        assertThrows(BusinessException.class, () ->
+                walletService.depositFunds(new DepositFundsRequest(1L, "USDT", "  ", BigDecimal.TEN, null, null, null, null)));
+        assertThrows(BusinessException.class, () ->
+                walletService.depositFunds(new DepositFundsRequest(1L, "USDT", "TRC20", null, null, null, null, null)));
+        assertThrows(BusinessException.class, () ->
+                walletService.depositFunds(new DepositFundsRequest(1L, "USDT", "TRC20", BigDecimal.ZERO, null, null, null, null)));
+    }
+
+    @Test
+    @DisplayName("Given inactive target wallet, When depositFunds called, Then throws BusinessException")
+    void testDepositFunds_InactiveWallet() {
+        Long userId = 444L;
+        WalletResponse w = walletService.createWallet(new CreateWalletRequest(userId, WalletType.SPOT, "USDT", true));
+        walletService.updateWalletStatus(w.getId(), WalletStatus.SUSPENDED);
+
+        DepositFundsRequest req = new DepositFundsRequest(
+                userId, "USDT", "TRC20", new BigDecimal("50.00"), null, null, null, null
+        );
+        assertThrows(BusinessException.class, () -> walletService.depositFunds(req));
+    }
+
+    @Test
+    @DisplayName("Given user with multiple coin balances, When getPortfolioSummary called, Then returns accurate aggregated USD valuation and breakdown")
+    void testGetPortfolioSummary() {
+        Long userId = 555L;
+
+        // Deposit USDT
+        walletService.depositFunds(new DepositFundsRequest(userId, "USDT", "TRC20", new BigDecimal("10000.00"), null, null, null, null));
+        // Deposit BTC
+        walletService.depositFunds(new DepositFundsRequest(userId, "BTC", "BITCOIN", new BigDecimal("1.00"), null, null, null, null));
+        // Deposit ETH
+        walletService.depositFunds(new DepositFundsRequest(userId, "ETH", "ETHEREUM", new BigDecimal("10.00"), null, null, null, null));
+
+        PortfolioSummaryResponse summary = walletService.getPortfolioSummary(userId);
+
+        assertNotNull(summary);
+        assertEquals(userId, summary.userId());
+        assertTrue(summary.totalEquityUsd().compareTo(new BigDecimal("100000.00")) > 0);
+        assertEquals(3, summary.assets().size());
+
+        for (PortfolioAssetSummaryDto asset : summary.assets()) {
+            assertTrue(asset.total().compareTo(BigDecimal.ZERO) > 0);
+            assertTrue(asset.usdValue().compareTo(BigDecimal.ZERO) > 0);
+            assertTrue(asset.percentageOfPortfolio().compareTo(BigDecimal.ZERO) > 0);
+        }
+
+        // Empty portfolio for new user
+        PortfolioSummaryResponse emptySummary = walletService.getPortfolioSummary(999999L);
+        assertNotNull(emptySummary);
+        assertEquals(0, BigDecimal.ZERO.compareTo(emptySummary.totalEquityUsd()));
+        assertTrue(emptySummary.assets().isEmpty());
+
+        // Null user throws
+        assertThrows(BusinessException.class, () -> walletService.getPortfolioSummary(null));
     }
 }

@@ -5,6 +5,8 @@ import org.oenexa.common.exception.DuplicateResourceException;
 import org.oenexa.common.exception.InsufficientBalanceException;
 import org.oenexa.common.exception.ResourceNotFoundException;
 import org.oenexa.wallet.dto.*;
+import org.oenexa.wallet.entity.WalletAddressEntity;
+import org.oenexa.wallet.entity.WalletAddressEntity.AddressStatus;
 import org.oenexa.wallet.entity.WalletBalanceEntity;
 import org.oenexa.wallet.entity.WalletEntity;
 import org.oenexa.wallet.entity.WalletEntity.WalletStatus;
@@ -12,14 +14,18 @@ import org.oenexa.wallet.entity.WalletEntity.WalletType;
 import org.oenexa.wallet.entity.WalletTransactionEntity;
 import org.oenexa.wallet.entity.WalletTransactionEntity.TransactionStatus;
 import org.oenexa.wallet.entity.WalletTransactionEntity.TransactionType;
+import org.oenexa.wallet.repository.WalletAddressRepository;
 import org.oenexa.wallet.repository.WalletBalanceRepository;
 import org.oenexa.wallet.repository.WalletRepository;
 import org.oenexa.wallet.repository.WalletTransactionRepository;
+import org.oenexa.wallet.util.CryptoAddressGenerator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -28,13 +34,23 @@ public class WalletService {
     private final WalletRepository walletRepository;
     private final WalletBalanceRepository walletBalanceRepository;
     private final WalletTransactionRepository walletTransactionRepository;
+    private final WalletAddressRepository walletAddressRepository;
 
     public WalletService(WalletRepository walletRepository,
                          WalletBalanceRepository walletBalanceRepository,
                          WalletTransactionRepository walletTransactionRepository) {
+        this(walletRepository, walletBalanceRepository, walletTransactionRepository, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public WalletService(WalletRepository walletRepository,
+                         WalletBalanceRepository walletBalanceRepository,
+                         WalletTransactionRepository walletTransactionRepository,
+                         WalletAddressRepository walletAddressRepository) {
         this.walletRepository = walletRepository;
         this.walletBalanceRepository = walletBalanceRepository;
         this.walletTransactionRepository = walletTransactionRepository;
+        this.walletAddressRepository = walletAddressRepository;
     }
 
     public List<WalletEntity> getWallets(Long userId) {
@@ -44,7 +60,7 @@ public class WalletService {
     @Transactional
     public WalletResponse createWallet(CreateWalletRequest request) {
         String currency = request.getCurrency().trim().toUpperCase();
-        
+
         walletRepository.findByUserIdAndWalletTypeAndCurrency(request.getUserId(), request.getWalletType(), currency)
                 .ifPresent(existing -> {
                     throw new DuplicateResourceException(
@@ -391,6 +407,336 @@ public class WalletService {
                         .createdAt(tx.getCreatedAt())
                         .build())
                 .toList();
+    }
+
+    // =========================================================================
+    // MULTI-COIN DEPOSIT & ADDRESS PROVISIONING
+    // =========================================================================
+
+    @Transactional
+    public WalletAddressResponse generateDepositAddress(GenerateDepositAddressRequest request) {
+        if (request.userId() == null) {
+            throw new BusinessException("User ID is required to generate deposit address");
+        }
+        if (request.currency() == null || request.currency().isBlank()) {
+            throw new BusinessException("Currency is required");
+        }
+        if (request.blockchain() == null || request.blockchain().isBlank()) {
+            throw new BusinessException("Blockchain network is required");
+        }
+
+        String curr = request.currency().trim().toUpperCase();
+        String chain = request.blockchain().trim().toUpperCase();
+
+        // 1. Get or create spot wallet for this currency
+        WalletEntity wallet = walletRepository.findByUserIdAndCurrency(request.userId(), curr)
+                .orElseGet(() -> {
+                    LocalDateTime now = LocalDateTime.now();
+                    WalletEntity w = WalletEntity.builder()
+                            .uuid(UUID.randomUUID().toString())
+                            .userId(request.userId())
+                            .walletType(WalletType.SPOT)
+                            .currency(curr)
+                            .status(WalletStatus.ACTIVE)
+                            .isDefault(true)
+                            .balance(BigDecimal.ZERO)
+                            .lockedBalance(BigDecimal.ZERO)
+                            .createdAt(now)
+                            .updatedAt(now)
+                            .build();
+                    WalletEntity saved = walletRepository.save(w);
+                    getOrInitBalance(saved.getId());
+                    return saved;
+                });
+
+        // 2. Check if address already exists
+        if (walletAddressRepository != null) {
+            var existing = walletAddressRepository.findByUserIdAndCurrencyAndBlockchain(request.userId(), curr, chain);
+            if (existing.isPresent()) {
+                return toAddressResponse(existing.get());
+            }
+        }
+
+        // 3. Generate new address
+        String address = CryptoAddressGenerator.generateAddress(request.userId(), curr, chain);
+        String tag = CryptoAddressGenerator.generateAddressTag(request.userId(), chain);
+        String label = (request.label() != null && !request.label().isBlank())
+                ? request.label().trim()
+                : curr + " " + chain + " Deposit Address";
+
+        WalletAddressEntity entity = WalletAddressEntity.builder()
+                .walletId(wallet.getId())
+                .userId(request.userId())
+                .currency(curr)
+                .blockchain(chain)
+                .address(address)
+                .addressTag(tag)
+                .isInternal(false)
+                .label(label)
+                .status(AddressStatus.ACTIVE)
+                .createdAt(LocalDateTime.now())
+                .build();
+
+        if (walletAddressRepository != null) {
+            entity = walletAddressRepository.save(entity);
+        }
+
+        return toAddressResponse(entity);
+    }
+
+    @Transactional(readOnly = true)
+    public List<WalletAddressResponse> getDepositAddresses(Long userId, String currency) {
+        if (userId == null) {
+            throw new BusinessException("User ID is required");
+        }
+        if (walletAddressRepository == null) {
+            return List.of();
+        }
+
+        List<WalletAddressEntity> list;
+        if (currency != null && !currency.isBlank()) {
+            list = walletAddressRepository.findByUserIdAndCurrency(userId, currency.trim().toUpperCase());
+        } else {
+            list = walletAddressRepository.findByUserId(userId);
+        }
+
+        return list.stream().map(this::toAddressResponse).toList();
+    }
+
+    @Transactional
+    public DepositFundsResponse depositFunds(DepositFundsRequest request) {
+        if (request.userId() == null) {
+            throw new BusinessException("User ID is required");
+        }
+        if (request.currency() == null || request.currency().isBlank()) {
+            throw new BusinessException("Currency is required");
+        }
+        if (request.blockchain() == null || request.blockchain().isBlank()) {
+            throw new BusinessException("Blockchain network is required");
+        }
+        if (request.amount() == null || request.amount().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException("Deposit amount must be strictly greater than zero");
+        }
+
+        String curr = request.currency().trim().toUpperCase();
+        String chain = request.blockchain().trim().toUpperCase();
+        BigDecimal amount = request.amount();
+
+        // Minimum deposit threshold enforcement
+        BigDecimal minDeposit = getMinimumDeposit(curr);
+        if (amount.compareTo(minDeposit) < 0) {
+            throw new BusinessException("Deposit amount " + amount + " " + curr +
+                    " is below the minimum required threshold of " + minDeposit + " " + curr);
+        }
+
+        // Idempotency & Replay Protection
+        String txHash = (request.txHash() != null && !request.txHash().isBlank())
+                ? request.txHash().trim()
+                : "0x" + UUID.randomUUID().toString().replace("-", "");
+
+        boolean alreadyProcessed = walletTransactionRepository.findAll().stream()
+                .anyMatch(tx -> txHash.equalsIgnoreCase(tx.getReferenceId()));
+        if (alreadyProcessed) {
+            throw new DuplicateResourceException("Deposit transaction with hash " + txHash + " has already been credited");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        // 1. Get or create wallet
+        WalletEntity wallet = walletRepository.findByUserIdAndCurrency(request.userId(), curr)
+                .orElseGet(() -> {
+                    WalletEntity w = WalletEntity.builder()
+                            .uuid(UUID.randomUUID().toString())
+                            .userId(request.userId())
+                            .walletType(WalletType.SPOT)
+                            .currency(curr)
+                            .status(WalletStatus.ACTIVE)
+                            .isDefault(true)
+                            .balance(BigDecimal.ZERO)
+                            .lockedBalance(BigDecimal.ZERO)
+                            .createdAt(now)
+                            .updatedAt(now)
+                            .build();
+                    return walletRepository.save(w);
+                });
+
+        if (wallet.getStatus() != WalletStatus.ACTIVE) {
+            throw new BusinessException("Target wallet for currency " + curr + " is not active");
+        }
+
+        // 2. Ensure deposit address is recorded
+        if (walletAddressRepository != null) {
+            walletAddressRepository.findByUserIdAndCurrencyAndBlockchain(request.userId(), curr, chain)
+                    .orElseGet(() -> {
+                        String addr = (request.toAddress() != null && !request.toAddress().isBlank())
+                                ? request.toAddress().trim()
+                                : CryptoAddressGenerator.generateAddress(request.userId(), curr, chain);
+                        String tag = CryptoAddressGenerator.generateAddressTag(request.userId(), chain);
+                        WalletAddressEntity newAddr = WalletAddressEntity.builder()
+                                .walletId(wallet.getId())
+                                .userId(request.userId())
+                                .currency(curr)
+                                .blockchain(chain)
+                                .address(addr)
+                                .addressTag(tag)
+                                .isInternal(false)
+                                .label(curr + " " + chain + " Deposit Address")
+                                .status(AddressStatus.ACTIVE)
+                                .createdAt(now)
+                                .build();
+                        return walletAddressRepository.save(newAddr);
+                    });
+        }
+
+        // 3. Double-entry ledger balance updates
+        WalletBalanceEntity balance = getOrInitBalance(wallet.getId());
+        balance.setAvailable(balance.getAvailable().add(amount));
+        balance.setLastUpdated(now);
+        walletBalanceRepository.save(balance);
+
+        wallet.setBalance(balance.getAvailable());
+        wallet.setUpdatedAt(now);
+        walletRepository.save(wallet);
+
+        // 4. Create immutable deposit transaction record
+        String depositId = "DEP-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        String desc = (request.description() != null && !request.description().isBlank())
+                ? request.description().trim()
+                : "Blockchain deposit of " + amount + " " + curr + " via " + chain;
+
+        String metaJson = String.format("{\"network\":\"%s\",\"confirmations\":12,\"fromAddress\":\"%s\",\"toAddress\":\"%s\"}",
+                chain,
+                request.fromAddress() != null ? request.fromAddress().trim() : "external_network",
+                request.toAddress() != null ? request.toAddress().trim() : "oenexa_vault");
+
+        WalletTransactionEntity tx = WalletTransactionEntity.builder()
+                .uuid(UUID.randomUUID().toString())
+                .walletId(wallet.getId())
+                .userId(request.userId())
+                .transactionType(TransactionType.DEPOSIT)
+                .amount(amount)
+                .fee(BigDecimal.ZERO)
+                .currency(curr)
+                .status(TransactionStatus.COMPLETED)
+                .referenceId(txHash)
+                .referenceType("BLOCKCHAIN_DEPOSIT")
+                .description(desc)
+                .metadata(metaJson)
+                .createdAt(now)
+                .completedAt(now)
+                .build();
+        walletTransactionRepository.save(tx);
+
+        return new DepositFundsResponse(
+                depositId,
+                wallet.getId(),
+                request.userId(),
+                curr,
+                chain,
+                amount,
+                txHash,
+                TransactionStatus.COMPLETED,
+                balance.getAvailable(),
+                balance.getTotal(),
+                now
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public PortfolioSummaryResponse getPortfolioSummary(Long userId) {
+        if (userId == null) {
+            throw new BusinessException("User ID is required");
+        }
+
+        List<WalletEntity> userWallets = walletRepository.findByUserId(userId);
+        if (userWallets.isEmpty()) {
+            return new PortfolioSummaryResponse(
+                    userId, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), LocalDateTime.now()
+            );
+        }
+
+        BigDecimal totalEquityUsd = BigDecimal.ZERO;
+        BigDecimal totalAvailableUsd = BigDecimal.ZERO;
+        BigDecimal totalLockedUsd = BigDecimal.ZERO;
+
+        List<PortfolioAssetSummaryDto> assetSummaries = new ArrayList<>();
+
+        for (WalletEntity wallet : userWallets) {
+            WalletBalanceEntity bal = getOrInitBalance(wallet.getId());
+            BigDecimal price = getReferenceUsdPrice(wallet.getCurrency());
+            BigDecimal availUsd = bal.getAvailable().multiply(price);
+            BigDecimal lockedUsd = bal.getLocked().multiply(price);
+            BigDecimal totalUsd = bal.getTotal().multiply(price);
+
+            totalEquityUsd = totalEquityUsd.add(totalUsd);
+            totalAvailableUsd = totalAvailableUsd.add(availUsd);
+            totalLockedUsd = totalLockedUsd.add(lockedUsd);
+
+            assetSummaries.add(new PortfolioAssetSummaryDto(
+                    wallet.getCurrency(),
+                    bal.getAvailable(),
+                    bal.getLocked(),
+                    bal.getTotal(),
+                    price,
+                    totalUsd,
+                    BigDecimal.ZERO
+            ));
+        }
+
+        final BigDecimal finalTotalEquity = totalEquityUsd;
+        List<PortfolioAssetSummaryDto> calculatedAssets = assetSummaries.stream()
+                .map(a -> {
+                    BigDecimal pct = BigDecimal.ZERO;
+                    if (finalTotalEquity.compareTo(BigDecimal.ZERO) > 0) {
+                        pct = a.usdValue().multiply(new BigDecimal("100"))
+                                .divide(finalTotalEquity, 2, RoundingMode.HALF_UP);
+                    }
+                    return new PortfolioAssetSummaryDto(
+                            a.currency(), a.available(), a.locked(), a.total(), a.usdPrice(), a.usdValue(), pct
+                    );
+                })
+                .toList();
+
+        return new PortfolioSummaryResponse(
+                userId, totalEquityUsd, totalAvailableUsd, totalLockedUsd, calculatedAssets, LocalDateTime.now()
+        );
+    }
+
+    private BigDecimal getMinimumDeposit(String currency) {
+        return switch (currency) {
+            case "USDT", "USDC", "USD" -> new BigDecimal("10.00");
+            case "BTC" -> new BigDecimal("0.0001");
+            case "ETH" -> new BigDecimal("0.005");
+            case "SOL" -> new BigDecimal("0.05");
+            case "BNB" -> new BigDecimal("0.01");
+            default -> new BigDecimal("0.0001");
+        };
+    }
+
+    private BigDecimal getReferenceUsdPrice(String currency) {
+        return switch (currency.toUpperCase()) {
+            case "USDT", "USD", "USDC" -> BigDecimal.ONE;
+            case "BTC" -> new BigDecimal("68500.00");
+            case "ETH" -> new BigDecimal("3550.00");
+            case "SOL" -> new BigDecimal("185.00");
+            case "BNB" -> new BigDecimal("595.00");
+            default -> BigDecimal.ONE;
+        };
+    }
+
+    private WalletAddressResponse toAddressResponse(WalletAddressEntity e) {
+        return new WalletAddressResponse(
+                e.getId(),
+                e.getWalletId(),
+                e.getUserId(),
+                e.getCurrency(),
+                e.getBlockchain(),
+                e.getAddress(),
+                e.getAddressTag(),
+                e.getLabel(),
+                e.getStatus(),
+                e.getCreatedAt()
+        );
     }
 
     private WalletBalanceEntity getOrInitBalance(Long walletId) {

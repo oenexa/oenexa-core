@@ -96,4 +96,37 @@ public class WalletController {
     public ResponseEntity<List<WalletEntity>> getWallets(@PathVariable Long userId) {
         return ResponseEntity.ok(walletService.getWallets(userId));
     }
+
+    // =========================================================================
+    // MULTI-COIN DEPOSIT & ADDRESS PROVISIONING ENDPOINTS
+    // =========================================================================
+
+    @PostMapping("/addresses/generate")
+    public ResponseEntity<ApiResponse<WalletAddressResponse>> generateDepositAddress(
+            @Valid @RequestBody GenerateDepositAddressRequest request) {
+        WalletAddressResponse response = walletService.generateDepositAddress(request);
+        return ResponseEntity.ok(ApiResponse.success("Deposit address generated successfully", response));
+    }
+
+    @GetMapping("/addresses/{userId}")
+    public ResponseEntity<ApiResponse<List<WalletAddressResponse>>> getDepositAddresses(
+            @PathVariable Long userId,
+            @RequestParam(required = false) String currency) {
+        List<WalletAddressResponse> responses = walletService.getDepositAddresses(userId, currency);
+        return ResponseEntity.ok(ApiResponse.success("Deposit addresses retrieved successfully", responses));
+    }
+
+    @PostMapping("/deposit")
+    public ResponseEntity<ApiResponse<DepositFundsResponse>> depositFunds(
+            @Valid @RequestBody DepositFundsRequest request) {
+        DepositFundsResponse response = walletService.depositFunds(request);
+        return ResponseEntity.ok(ApiResponse.success("Funds deposited and credited successfully", response));
+    }
+
+    @GetMapping("/user/{userId}/portfolio")
+    public ResponseEntity<ApiResponse<PortfolioSummaryResponse>> getPortfolioSummary(
+            @PathVariable Long userId) {
+        PortfolioSummaryResponse response = walletService.getPortfolioSummary(userId);
+        return ResponseEntity.ok(ApiResponse.success("Portfolio summary retrieved successfully", response));
+    }
 }

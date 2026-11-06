@@ -819,4 +819,251 @@ class WalletServiceTest {
         // Null user throws
         assertThrows(BusinessException.class, () -> walletService.getPortfolioSummary(null));
     }
+
+    @Test
+    @DisplayName("Given user with sufficient USDT, When withdrawFunds executed for TRC20, Then debits available balance, records withdrawal transaction, and broadcasts tx")
+    void testWithdrawFunds_UsdtTrc20_Success() {
+        Long userId = 701L;
+        walletService.depositFunds(new DepositFundsRequest(userId, "USDT", "TRC20", new BigDecimal("500.00"), null, null, null, null));
+
+        String tronDest = "TNDpEeVqC2p4hSjD5rZ8tKv9wL3mN7xY1a"; // 34 chars, starts with T
+        WithdrawFundsRequest withdrawReq = new WithdrawFundsRequest(
+                userId, "USDT", "TRC20", new BigDecimal("100.00"), tronDest, "123456", "Trader profit withdrawal"
+        );
+
+        WithdrawFundsResponse response = walletService.withdrawFunds(withdrawReq);
+
+        assertNotNull(response);
+        assertNotNull(response.withdrawalId());
+        assertEquals(userId, response.userId());
+        assertEquals("USDT", response.currency());
+        assertEquals("TRC20", response.blockchain());
+        assertEquals(0, new BigDecimal("100.00").compareTo(response.grossAmount()));
+        assertEquals(0, new BigDecimal("1.00").compareTo(response.networkFee()));
+        assertEquals(0, new BigDecimal("99.00").compareTo(response.netAmount()));
+        assertEquals(tronDest, response.destinationAddress());
+        assertEquals("123456", response.addressTag());
+        assertNotNull(response.txHash());
+        assertEquals(TransactionStatus.COMPLETED, response.status());
+        assertEquals(0, new BigDecimal("400.00").compareTo(response.remainingBalance()));
+
+        // Verify balance in wallet
+        List<WalletEntity> wallets = walletService.getWallets(userId);
+        WalletEntity usdtWallet = wallets.stream().filter(w -> "USDT".equals(w.getCurrency())).findFirst().orElseThrow();
+        assertEquals(0, new BigDecimal("400.00").compareTo(usdtWallet.getBalance()));
+    }
+
+    @Test
+    @DisplayName("Given user with BTC balance, When withdrawFunds executed for Native SegWit, Then fee and net amount calculated correctly")
+    void testWithdrawFunds_BtcSegwit_Success() {
+        Long userId = 702L;
+        walletService.depositFunds(new DepositFundsRequest(userId, "BTC", "BITCOIN", new BigDecimal("0.05"), null, null, null, null));
+
+        // bc1q followed by 38 bech32 chars = 42 chars
+        String btcDest = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
+        WithdrawFundsRequest withdrawReq = new WithdrawFundsRequest(
+                userId, "BTC", "BITCOIN", new BigDecimal("0.01"), btcDest, null, "Cold storage sweep"
+        );
+
+        WithdrawFundsResponse response = walletService.withdrawFunds(withdrawReq);
+
+        assertNotNull(response);
+        assertEquals("BTC", response.currency());
+        assertEquals("BITCOIN", response.blockchain());
+        assertEquals(0, new BigDecimal("0.01").compareTo(response.grossAmount()));
+        assertEquals(0, new BigDecimal("0.0002").compareTo(response.networkFee()));
+        assertEquals(0, new BigDecimal("0.0098").compareTo(response.netAmount()));
+        assertEquals(0, new BigDecimal("0.04").compareTo(response.remainingBalance()));
+    }
+
+    @Test
+    @DisplayName("Given user with ETH balance, When withdrawFunds executed for Ethereum ERC20, Then debits balance correctly")
+    void testWithdrawFunds_Eth_Success() {
+        Long userId = 703L;
+        walletService.depositFunds(new DepositFundsRequest(userId, "ETH", "ETHEREUM", new BigDecimal("2.0"), null, null, null, null));
+
+        String ethDest = "0x71C8451C3D43314432857511783142693953E3D1";
+        WithdrawFundsRequest withdrawReq = new WithdrawFundsRequest(
+                userId, "ETH", "ETHEREUM", new BigDecimal("0.5"), ethDest, null, "DeFi withdrawal"
+        );
+
+        WithdrawFundsResponse response = walletService.withdrawFunds(withdrawReq);
+
+        assertNotNull(response);
+        assertEquals("ETH", response.currency());
+        assertEquals(0, new BigDecimal("0.5").compareTo(response.grossAmount()));
+        assertEquals(0, new BigDecimal("0.0025").compareTo(response.networkFee()));
+        assertEquals(0, new BigDecimal("0.4975").compareTo(response.netAmount()));
+    }
+
+    @Test
+    @DisplayName("Given user with SOL balance, When withdrawFunds executed for Solana, Then debits balance correctly")
+    void testWithdrawFunds_Sol_Success() {
+        Long userId = 704L;
+        walletService.depositFunds(new DepositFundsRequest(userId, "SOL", "SOLANA", new BigDecimal("10.0"), null, null, null, null));
+
+        String solDest = "4Nd1mBQvMJqJkWsNu6pT59s33uG1L5rK39mN7xY1a8B2"; // 44 chars Base58
+        WithdrawFundsRequest withdrawReq = new WithdrawFundsRequest(
+                userId, "SOL", "SOLANA", new BigDecimal("2.0"), solDest, null, "Solana withdrawal"
+        );
+
+        WithdrawFundsResponse response = walletService.withdrawFunds(withdrawReq);
+
+        assertNotNull(response);
+        assertEquals("SOL", response.currency());
+        assertEquals(0, new BigDecimal("2.0").compareTo(response.grossAmount()));
+        assertEquals(0, new BigDecimal("0.008").compareTo(response.networkFee()));
+        assertEquals(0, new BigDecimal("1.992").compareTo(response.netAmount()));
+    }
+
+    @Test
+    @DisplayName("Given invalid destination address format, When withdrawFunds executed, Then throws BusinessException")
+    void testWithdrawFunds_InvalidAddressValidation() {
+        Long userId = 705L;
+        walletService.depositFunds(new DepositFundsRequest(userId, "USDT", "TRC20", new BigDecimal("100.00"), null, null, null, null));
+
+        // Bad Tron address (starts with 0x instead of T)
+        assertThrows(BusinessException.class, () -> walletService.withdrawFunds(
+                new WithdrawFundsRequest(userId, "USDT", "TRC20", new BigDecimal("50.00"), "0x1234567890123456789012345678901234567890", null, null)
+        ));
+
+        // Bad EVM address (not 42 chars or not hex)
+        assertThrows(BusinessException.class, () -> walletService.withdrawFunds(
+                new WithdrawFundsRequest(userId, "ETH", "ETHEREUM", new BigDecimal("50.00"), "0xInvalidHexCharZZZZ", null, null)
+        ));
+
+        // Bad Bitcoin address
+        assertThrows(BusinessException.class, () -> walletService.withdrawFunds(
+                new WithdrawFundsRequest(userId, "BTC", "BITCOIN", new BigDecimal("50.00"), "not_a_btc_addr", null, null)
+        ));
+
+        // Bad Solana address (contains invalid base58 characters like 0 or O)
+        assertThrows(BusinessException.class, () -> walletService.withdrawFunds(
+                new WithdrawFundsRequest(userId, "SOL", "SOLANA", new BigDecimal("50.00"), "0OIl_invalid_base58_char_set_too_short", null, null)
+        ));
+    }
+
+    @Test
+    @DisplayName("Given withdrawal amount below minimum or below network fee, When withdrawFunds called, Then throws BusinessException")
+    void testWithdrawFunds_MinAmountAndFeeViolations() {
+        Long userId = 706L;
+        walletService.depositFunds(new DepositFundsRequest(userId, "USDT", "TRC20", new BigDecimal("100.00"), null, null, null, null));
+        String tronDest = "TNDpEeVqC2p4hSjD5rZ8tKv9wL3mN7xY1a";
+
+        // Below minimum withdrawal (min is 10.00 for USDT TRC20)
+        assertThrows(BusinessException.class, () -> walletService.withdrawFunds(
+                new WithdrawFundsRequest(userId, "USDT", "TRC20", new BigDecimal("5.00"), tronDest, null, null)
+        ));
+
+        // Amount <= network fee
+        assertThrows(BusinessException.class, () -> walletService.withdrawFunds(
+                new WithdrawFundsRequest(userId, "USDT", "TRC20", new BigDecimal("1.00"), tronDest, null, null)
+        ));
+    }
+
+    @Test
+    @DisplayName("Given insufficient available balance, When withdrawFunds called, Then throws InsufficientBalanceException")
+    void testWithdrawFunds_InsufficientBalance() {
+        Long userId = 707L;
+        walletService.depositFunds(new DepositFundsRequest(userId, "USDT", "TRC20", new BigDecimal("20.00"), null, null, null, null));
+        String tronDest = "TNDpEeVqC2p4hSjD5rZ8tKv9wL3mN7xY1a";
+
+        assertThrows(InsufficientBalanceException.class, () -> walletService.withdrawFunds(
+                new WithdrawFundsRequest(userId, "USDT", "TRC20", new BigDecimal("500.00"), tronDest, null, null)
+        ));
+    }
+
+    @Test
+    @DisplayName("Given null/missing parameters, When withdrawFunds called, Then throws BusinessException")
+    void testWithdrawFunds_NullAndBlankValidations() {
+        assertThrows(BusinessException.class, () -> walletService.withdrawFunds(null));
+        assertThrows(BusinessException.class, () -> walletService.withdrawFunds(
+                new WithdrawFundsRequest(null, "USDT", "TRC20", BigDecimal.TEN, "TNDpEeVqC2p4hSjD5rZ8tKv9wL3mN7xY1a", null, null)
+        ));
+        assertThrows(BusinessException.class, () -> walletService.withdrawFunds(
+                new WithdrawFundsRequest(1L, "  ", "TRC20", BigDecimal.TEN, "TNDpEeVqC2p4hSjD5rZ8tKv9wL3mN7xY1a", null, null)
+        ));
+        assertThrows(BusinessException.class, () -> walletService.withdrawFunds(
+                new WithdrawFundsRequest(1L, "USDT", "  ", BigDecimal.TEN, "TNDpEeVqC2p4hSjD5rZ8tKv9wL3mN7xY1a", null, null)
+        ));
+        assertThrows(BusinessException.class, () -> walletService.withdrawFunds(
+                new WithdrawFundsRequest(1L, "USDT", "TRC20", null, "TNDpEeVqC2p4hSjD5rZ8tKv9wL3mN7xY1a", null, null)
+        ));
+        assertThrows(BusinessException.class, () -> walletService.withdrawFunds(
+                new WithdrawFundsRequest(1L, "USDT", "TRC20", BigDecimal.ZERO, "TNDpEeVqC2p4hSjD5rZ8tKv9wL3mN7xY1a", null, null)
+        ));
+        assertThrows(BusinessException.class, () -> walletService.withdrawFunds(
+                new WithdrawFundsRequest(1L, "USDT", "TRC20", BigDecimal.TEN, "   ", null, null)
+        ));
+    }
+
+    @Test
+    @DisplayName("Given withdrawal fee query, When getWithdrawalFees executed, Then returns institutional fee schedule")
+    void testGetWithdrawalFees() {
+        // Query for USDT
+        List<NetworkFeeDto> usdtFees = walletService.getWithdrawalFees("USDT");
+        assertNotNull(usdtFees);
+        assertFalse(usdtFees.isEmpty());
+        assertTrue(usdtFees.stream().allMatch(f -> "USDT".equalsIgnoreCase(f.currency())));
+
+        // Query for all
+        List<NetworkFeeDto> allFees = walletService.getWithdrawalFees(null);
+        assertNotNull(allFees);
+        assertTrue(allFees.size() >= 8);
+
+        // Blank currency query
+        List<NetworkFeeDto> blankFees = walletService.getWithdrawalFees("   ");
+        assertEquals(allFees.size(), blankFees.size());
+    }
+
+    @Test
+    @DisplayName("Given CryptoAddressGenerator, When validating formats, Then correctly classifies valid and invalid addresses")
+    void testCryptoAddressGenerator_Validation() {
+        // Tron
+        assertTrue(org.oenexa.wallet.util.CryptoAddressGenerator.isValidAddress("TNDpEeVqC2p4hSjD5rZ8tKv9wL3mN7xY1a", "TRC20"));
+        assertFalse(org.oenexa.wallet.util.CryptoAddressGenerator.isValidAddress("ANDpEeVqC2p4hSjD5rZ8tKv9wL3mN7xY1a", "TRC20")); // doesn't start with T
+        assertFalse(org.oenexa.wallet.util.CryptoAddressGenerator.isValidAddress("TNDpEe", "TRC20")); // too short
+
+        // EVM
+        assertTrue(org.oenexa.wallet.util.CryptoAddressGenerator.isValidAddress("0x71C8451C3D43314432857511783142693953E3D1", "ERC20"));
+        assertTrue(org.oenexa.wallet.util.CryptoAddressGenerator.isValidAddress("0x71c8451c3d43314432857511783142693953e3d1", "BEP20"));
+        assertFalse(org.oenexa.wallet.util.CryptoAddressGenerator.isValidAddress("0x71C845", "ERC20")); // too short
+        assertFalse(org.oenexa.wallet.util.CryptoAddressGenerator.isValidAddress("71C8451C3D43314432857511783142693953E3D100", "ERC20")); // missing 0x
+
+        // Bitcoin
+        assertTrue(org.oenexa.wallet.util.CryptoAddressGenerator.isValidAddress("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq", "BITCOIN"));
+        assertTrue(org.oenexa.wallet.util.CryptoAddressGenerator.isValidAddress("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa", "BITCOIN"));
+        assertFalse(org.oenexa.wallet.util.CryptoAddressGenerator.isValidAddress("bc1qshort", "BITCOIN"));
+        assertFalse(org.oenexa.wallet.util.CryptoAddressGenerator.isValidAddress("9InvalidBtcAddress", "BITCOIN"));
+
+        // Solana
+        assertTrue(org.oenexa.wallet.util.CryptoAddressGenerator.isValidAddress("4Nd1mBQvMJqJkWsNu6pT59s33uG1L5rK39mN7xY1a8B2", "SOLANA"));
+        assertFalse(org.oenexa.wallet.util.CryptoAddressGenerator.isValidAddress("short_sol", "SOLANA"));
+
+        // Null / blank checks
+        assertFalse(org.oenexa.wallet.util.CryptoAddressGenerator.isValidAddress(null, "TRC20"));
+        assertFalse(org.oenexa.wallet.util.CryptoAddressGenerator.isValidAddress("TNDpEeVqC2p4hSjD5rZ8tKv9wL3mN7xY1a", null));
+        assertFalse(org.oenexa.wallet.util.CryptoAddressGenerator.isValidAddress("", ""));
+    }
+
+    @Test
+    @DisplayName("Given FakeWalletEventPublisher, When actions executed in isolated service, Then events are recorded deterministically")
+    void testWalletEventPublisher_DeterministicFakes() {
+        org.oenexa.wallet.kafka.FakeWalletEventPublisher fakePublisher = new org.oenexa.wallet.kafka.FakeWalletEventPublisher();
+        WalletService isolatedService = new WalletService(
+                walletRepository, walletBalanceRepository, walletTransactionRepository, walletAddressRepository, fakePublisher
+        );
+
+        Long userId = 888L;
+        // 1. Generate address
+        isolatedService.generateDepositAddress(new GenerateDepositAddressRequest(userId, "USDT", "TRC20", null));
+        // 2. Deposit
+        isolatedService.depositFunds(new DepositFundsRequest(userId, "USDT", "TRC20", new BigDecimal("100.00"), null, null, null, null));
+        // 3. Withdraw
+        isolatedService.withdrawFunds(new WithdrawFundsRequest(userId, "USDT", "TRC20", new BigDecimal("25.00"), "TNDpEeVqC2p4hSjD5rZ8tKv9wL3mN7xY1a", null, null));
+
+        assertEquals(3, fakePublisher.getPublishedEvents().size());
+        fakePublisher.clear();
+        assertEquals(0, fakePublisher.getPublishedEvents().size());
+    }
 }

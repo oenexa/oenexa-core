@@ -81,12 +81,21 @@ public final class EventTopics {
     public static final String TOPIC_GATEKEEPER_EVENTS = "gatekeeper-events";
 
     public static final String WALLET_CREATED = "wallet.created";
+    public static final String WALLET_ASSIGNED = "wallet.assigned";
+    public static final String WALLET_ACTIVATED = "wallet.activated";
     public static final String WALLET_RISK_UPDATED = "wallet.risk.updated";
     public static final String WALLET_DEPOSIT_COMPLETED = "wallet.deposit.completed";
     public static final String WALLET_WITHDRAWAL_INITIATED = "wallet.withdrawal.initiated";
     public static final String WALLET_WITHDRAWAL_COMPLETED = "wallet.withdrawal.completed";
     public static final String WALLET_ADDRESS_GENERATED = "wallet.address.generated";
     public static final String TOPIC_WALLET_EVENTS = "wallet-events";
+
+    // Custody & Hot/Cold Architecture Topics (Phase 5)
+    public static final String CUSTODY_VAULT_CREATED = "custody.vault.created";
+    public static final String CUSTODY_SWEEP_INITIATED = "custody.sweep.initiated";
+    public static final String CUSTODY_SWEEP_COMPLETED = "custody.sweep.completed";
+    public static final String CUSTODY_REBALANCED = "custody.rebalanced";
+    public static final String TOPIC_CUSTODY_EVENTS = "custody-events";
 
     public static final String TRANSACTION_CREATED = "transaction.created";
     public static final String TRANSACTION_SCREENED = "transaction.screened";

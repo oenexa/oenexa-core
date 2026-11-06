@@ -25,6 +25,10 @@ spring:
           uri: lb://oenexa-kyc-service
           predicates:
             - Path=/api/v1/kyc/**
+        - id: asset-service
+          uri: lb://oenexa-asset-service
+          predicates:
+            - Path=/api/v1/assets/**,/api/v1/admin/assets/**
         - id: wallet-service
           uri: lb://oenexa-wallet-service
           predicates:

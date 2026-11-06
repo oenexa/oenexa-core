@@ -15,6 +15,7 @@ include("oenexa-api-gateway")
 include("oenexa-identity-service")
 include("oenexa-user-service")
 include("oenexa-kyc-service")
+include("oenexa-asset-service")
 
 // ── Financial Services (Phase 2: Financial Core) ──
 include("oenexa-wallet-service")

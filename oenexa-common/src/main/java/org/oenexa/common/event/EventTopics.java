@@ -96,6 +96,14 @@ public final class EventTopics {
     public static final String ACCOUNT_SUSPENDED = "account.suspended";
     public static final String ACCOUNT_CLOSED = "account.closed";
 
+    // Asset Management System Topics (Phase 3)
+    public static final String ASSET_CREATED = "asset.created";
+    public static final String ASSET_UPDATED = "asset.updated";
+    public static final String ASSET_NETWORK_CONFIGURED = "asset.network.configured";
+    public static final String ASSET_FEES_CONFIGURED = "asset.fees.configured";
+    public static final String ASSET_STATUS_CHANGED = "asset.status.changed";
+    public static final String TOPIC_ASSET_EVENTS = "asset-events";
+
     // Enterprise Kafka Topic Channels
     public static final String TOPIC_IDENTITY_EVENTS = "identity-events";
     public static final String TOPIC_KYC_EVENTS = "kyc-events";

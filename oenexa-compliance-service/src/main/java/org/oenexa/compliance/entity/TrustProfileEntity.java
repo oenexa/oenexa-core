@@ -49,6 +49,15 @@ public class TrustProfileEntity extends AuditableEntity {
     @Column(name = "compliance_score")
     private int complianceScore = 500;
 
+    @Column(name = "blockchain_risk_score")
+    private int blockchainRiskScore = 0;
+
+    @Column(name = "kyb_score")
+    private int kybScore = 1000;
+
+    @Column(name = "account_vintage_days")
+    private int accountVintageDays = 30;
+
     @Column(name = "audit_signature", length = 128)
     private String auditSignature;
 }

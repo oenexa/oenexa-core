@@ -74,6 +74,11 @@ public final class EventTopics {
 
     public static final String RISK_UPDATED = "risk.updated";
     public static final String TRUST_UPDATED = "trust.updated";
+    public static final String TRUST_EVALUATED = "compliance.trust.evaluated";
+    public static final String GATEKEEPER_EVALUATED = "compliance.gatekeeper.evaluated";
+    public static final String GATEKEEPER_ACCESS_PERMITTED = "compliance.gatekeeper.access_permitted";
+    public static final String GATEKEEPER_ACCESS_DENIED = "compliance.gatekeeper.access_denied";
+    public static final String TOPIC_GATEKEEPER_EVENTS = "gatekeeper-events";
 
     public static final String WALLET_CREATED = "wallet.created";
     public static final String WALLET_RISK_UPDATED = "wallet.risk.updated";

@@ -27,5 +27,27 @@ public record TrustScoreRequest(
     int behavioralScore,
 
     @Min(0) @Max(1000)
-    int complianceScore
-) {}
+    int complianceScore,
+
+    @Min(0) @Max(1000)
+    int blockchainRiskScore,
+
+    @Min(0) @Max(1000)
+    int kybScore,
+
+    @Min(0)
+    int accountVintageDays
+) {
+    public TrustScoreRequest(
+        String customerId,
+        int identityScore,
+        int deviceScore,
+        int fraudScore,
+        int riskScore,
+        int amlScore,
+        int behavioralScore,
+        int complianceScore
+    ) {
+        this(customerId, identityScore, deviceScore, fraudScore, riskScore, amlScore, behavioralScore, complianceScore, 0, 1000, 30);
+    }
+}

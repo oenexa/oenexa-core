@@ -3,6 +3,7 @@ package org.oenexa.wallet.exception;
 import jakarta.servlet.http.HttpServletRequest;
 import org.oenexa.common.dto.ErrorResponse;
 import org.oenexa.common.dto.ValidationError;
+import org.oenexa.common.exception.BusinessException;
 import org.oenexa.common.exception.DuplicateResourceException;
 import org.oenexa.common.exception.InsufficientBalanceException;
 import org.oenexa.common.exception.ResourceNotFoundException;
@@ -92,6 +93,22 @@ public class GlobalWalletExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorResponse> handleIllegalArgument(
             IllegalArgumentException ex,
+            HttpServletRequest request) {
+
+        ErrorResponse errorResponse = ErrorResponse.builder()
+                .status(HttpStatus.BAD_REQUEST.value())
+                .error(HttpStatus.BAD_REQUEST.getReasonPhrase())
+                .message(ex.getMessage())
+                .path(request.getRequestURI())
+                .timestamp(LocalDateTime.now())
+                .build();
+
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
+    }
+
+    @ExceptionHandler(BusinessException.class)
+    public ResponseEntity<ErrorResponse> handleBusinessException(
+            BusinessException ex,
             HttpServletRequest request) {
 
         ErrorResponse errorResponse = ErrorResponse.builder()

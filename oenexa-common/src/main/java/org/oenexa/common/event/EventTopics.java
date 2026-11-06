@@ -82,6 +82,11 @@ public final class EventTopics {
 
     public static final String WALLET_CREATED = "wallet.created";
     public static final String WALLET_RISK_UPDATED = "wallet.risk.updated";
+    public static final String WALLET_DEPOSIT_COMPLETED = "wallet.deposit.completed";
+    public static final String WALLET_WITHDRAWAL_INITIATED = "wallet.withdrawal.initiated";
+    public static final String WALLET_WITHDRAWAL_COMPLETED = "wallet.withdrawal.completed";
+    public static final String WALLET_ADDRESS_GENERATED = "wallet.address.generated";
+    public static final String TOPIC_WALLET_EVENTS = "wallet-events";
 
     public static final String TRANSACTION_CREATED = "transaction.created";
     public static final String TRANSACTION_SCREENED = "transaction.screened";
@@ -90,6 +95,14 @@ public final class EventTopics {
     public static final String ACCOUNT_ACTIVATED = "account.activated";
     public static final String ACCOUNT_SUSPENDED = "account.suspended";
     public static final String ACCOUNT_CLOSED = "account.closed";
+
+    // Asset Management System Topics (Phase 3)
+    public static final String ASSET_CREATED = "asset.created";
+    public static final String ASSET_UPDATED = "asset.updated";
+    public static final String ASSET_NETWORK_CONFIGURED = "asset.network.configured";
+    public static final String ASSET_FEES_CONFIGURED = "asset.fees.configured";
+    public static final String ASSET_STATUS_CHANGED = "asset.status.changed";
+    public static final String TOPIC_ASSET_EVENTS = "asset-events";
 
     // Enterprise Kafka Topic Channels
     public static final String TOPIC_IDENTITY_EVENTS = "identity-events";

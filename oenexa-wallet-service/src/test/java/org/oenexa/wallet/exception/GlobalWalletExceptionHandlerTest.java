@@ -105,4 +105,19 @@ class GlobalWalletExceptionHandlerTest {
         assertEquals(400, response.getBody().getStatus());
         assertEquals("Illegal argument provided", response.getBody().getMessage());
     }
+
+    @Test
+    @DisplayName("Given BusinessException, When handled, Then returns HTTP 400 with ErrorResponse")
+    void testHandleBusinessException() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRequestURI("/api/v1/wallets/withdraw");
+
+        org.oenexa.common.exception.BusinessException ex = new org.oenexa.common.exception.BusinessException("Invalid destination address");
+        ResponseEntity<ErrorResponse> response = handler.handleBusinessException(ex, request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertEquals(400, response.getBody().getStatus());
+        assertEquals("Invalid destination address", response.getBody().getMessage());
+    }
 }

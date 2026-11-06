@@ -1,5 +1,7 @@
 package org.oenexa.wallet.service;
 
+import org.oenexa.common.event.EventTopics;
+import org.oenexa.common.event.PlatformEvent;
 import org.oenexa.common.exception.BusinessException;
 import org.oenexa.common.exception.DuplicateResourceException;
 import org.oenexa.common.exception.InsufficientBalanceException;
@@ -14,6 +16,7 @@ import org.oenexa.wallet.entity.WalletEntity.WalletType;
 import org.oenexa.wallet.entity.WalletTransactionEntity;
 import org.oenexa.wallet.entity.WalletTransactionEntity.TransactionStatus;
 import org.oenexa.wallet.entity.WalletTransactionEntity.TransactionType;
+import org.oenexa.wallet.kafka.WalletEventPublisher;
 import org.oenexa.wallet.repository.WalletAddressRepository;
 import org.oenexa.wallet.repository.WalletBalanceRepository;
 import org.oenexa.wallet.repository.WalletRepository;
@@ -35,22 +38,32 @@ public class WalletService {
     private final WalletBalanceRepository walletBalanceRepository;
     private final WalletTransactionRepository walletTransactionRepository;
     private final WalletAddressRepository walletAddressRepository;
+    private final WalletEventPublisher walletEventPublisher;
 
     public WalletService(WalletRepository walletRepository,
                          WalletBalanceRepository walletBalanceRepository,
                          WalletTransactionRepository walletTransactionRepository) {
-        this(walletRepository, walletBalanceRepository, walletTransactionRepository, null);
+        this(walletRepository, walletBalanceRepository, walletTransactionRepository, null, null);
+    }
+
+    public WalletService(WalletRepository walletRepository,
+                         WalletBalanceRepository walletBalanceRepository,
+                         WalletTransactionRepository walletTransactionRepository,
+                         WalletAddressRepository walletAddressRepository) {
+        this(walletRepository, walletBalanceRepository, walletTransactionRepository, walletAddressRepository, null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
     public WalletService(WalletRepository walletRepository,
                          WalletBalanceRepository walletBalanceRepository,
                          WalletTransactionRepository walletTransactionRepository,
-                         WalletAddressRepository walletAddressRepository) {
+                         WalletAddressRepository walletAddressRepository,
+                         @org.springframework.beans.factory.annotation.Autowired(required = false) WalletEventPublisher walletEventPublisher) {
         this.walletRepository = walletRepository;
         this.walletBalanceRepository = walletBalanceRepository;
         this.walletTransactionRepository = walletTransactionRepository;
         this.walletAddressRepository = walletAddressRepository;
+        this.walletEventPublisher = walletEventPublisher;
     }
 
     public List<WalletEntity> getWallets(Long userId) {
@@ -481,7 +494,16 @@ public class WalletService {
             entity = walletAddressRepository.save(entity);
         }
 
-        return toAddressResponse(entity);
+        WalletAddressResponse response = toAddressResponse(entity);
+        if (walletEventPublisher != null) {
+            walletEventPublisher.publishWalletEvent(
+                    EventTopics.WALLET_ADDRESS_GENERATED,
+                    PlatformEvent.create("oenexa-wallet-service", String.valueOf(request.userId()),
+                            UUID.randomUUID().toString(), EventTopics.WALLET_ADDRESS_GENERATED, response)
+            );
+        }
+
+        return response;
     }
 
     @Transactional(readOnly = true)
@@ -627,7 +649,7 @@ public class WalletService {
                 .build();
         walletTransactionRepository.save(tx);
 
-        return new DepositFundsResponse(
+        DepositFundsResponse response = new DepositFundsResponse(
                 depositId,
                 wallet.getId(),
                 request.userId(),
@@ -640,6 +662,16 @@ public class WalletService {
                 balance.getTotal(),
                 now
         );
+
+        if (walletEventPublisher != null) {
+            walletEventPublisher.publishWalletEvent(
+                    EventTopics.WALLET_DEPOSIT_COMPLETED,
+                    PlatformEvent.create("oenexa-wallet-service", String.valueOf(request.userId()),
+                            txHash, EventTopics.WALLET_DEPOSIT_COMPLETED, response)
+            );
+        }
+
+        return response;
     }
 
     @Transactional(readOnly = true)
@@ -767,5 +799,182 @@ public class WalletService {
                 .createdAt(wallet.getCreatedAt())
                 .updatedAt(wallet.getUpdatedAt())
                 .build();
+    }
+
+    @Transactional
+    public WithdrawFundsResponse withdrawFunds(WithdrawFundsRequest request) {
+        if (request == null) {
+            throw new BusinessException("Withdrawal request cannot be null");
+        }
+        if (request.userId() == null) {
+            throw new BusinessException("User ID is required");
+        }
+        if (request.currency() == null || request.currency().isBlank()) {
+            throw new BusinessException("Currency is required");
+        }
+        if (request.blockchain() == null || request.blockchain().isBlank()) {
+            throw new BusinessException("Blockchain network is required");
+        }
+        if (request.amount() == null || request.amount().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException("Amount must be greater than zero");
+        }
+        if (request.destinationAddress() == null || request.destinationAddress().isBlank()) {
+            throw new BusinessException("Destination address is required");
+        }
+
+        String curr = request.currency().trim().toUpperCase();
+        String chain = request.blockchain().trim().toUpperCase();
+        String destAddress = request.destinationAddress().trim();
+
+        // 1. Destination address validation
+        if (!CryptoAddressGenerator.isValidAddress(destAddress, chain)) {
+            throw new BusinessException("Invalid destination address '" + destAddress + "' for blockchain " + chain);
+        }
+
+        // 2. Fee & minimum withdrawal validation
+        NetworkFeeDto feeSchedule = resolveFeeSchedule(curr, chain);
+        BigDecimal minWithdrawal = feeSchedule.minWithdrawal();
+        BigDecimal networkFee = feeSchedule.fee();
+
+        if (request.amount().compareTo(minWithdrawal) < 0) {
+            throw new BusinessException(String.format("Withdrawal amount %s is below minimum required %s for %s on %s",
+                    request.amount(), minWithdrawal, curr, chain));
+        }
+
+        if (request.amount().compareTo(networkFee) <= 0) {
+            throw new BusinessException("Withdrawal amount " + request.amount() +
+                    " must be strictly greater than network fee " + networkFee);
+        }
+
+        BigDecimal netAmount = request.amount().subtract(networkFee);
+
+        // 3. Locate active SPOT wallet
+        WalletEntity wallet = walletRepository.findByUserIdAndWalletTypeAndCurrency(
+                request.userId(), WalletType.SPOT, curr)
+                .or(() -> walletRepository.findByUserIdAndCurrency(request.userId(), curr))
+                .orElseThrow(() -> new ResourceNotFoundException("Active wallet not found for user " +
+                        request.userId() + " and currency " + curr));
+
+        if (wallet.getStatus() != WalletStatus.ACTIVE) {
+            throw new BusinessException("Wallet is not active (status: " + wallet.getStatus() + ")");
+        }
+
+        // 4. Double-entry ledger balance check & debit
+        WalletBalanceEntity balance = getOrInitBalance(wallet.getId());
+        if (balance.getAvailable().compareTo(request.amount()) < 0) {
+            throw new InsufficientBalanceException("Insufficient available balance. Required: " +
+                    request.amount() + ", Available: " + balance.getAvailable());
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        balance.setAvailable(balance.getAvailable().subtract(request.amount()));
+        balance.setLastUpdated(now);
+        walletBalanceRepository.save(balance);
+
+        wallet.setBalance(balance.getAvailable());
+        wallet.setUpdatedAt(now);
+        walletRepository.save(wallet);
+
+        // 5. Generate cryptographic txHash & create immutable transaction record
+        String txHash = CryptoAddressGenerator.generateTxHash("0x");
+        String withdrawalId = "WTH-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        String desc = (request.description() != null && !request.description().isBlank())
+                ? request.description().trim()
+                : "Blockchain withdrawal of " + request.amount() + " " + curr + " (Net: " + netAmount + ") to " + destAddress;
+
+        String metaJson = String.format("{\"network\":\"%s\",\"fee\":%s,\"netAmount\":%s,\"toAddress\":\"%s\",\"tag\":\"%s\"}",
+                chain, networkFee.toPlainString(), netAmount.toPlainString(), destAddress,
+                request.addressTag() != null ? request.addressTag().trim() : "");
+
+        WalletTransactionEntity tx = WalletTransactionEntity.builder()
+                .uuid(UUID.randomUUID().toString())
+                .walletId(wallet.getId())
+                .userId(request.userId())
+                .transactionType(TransactionType.WITHDRAWAL)
+                .amount(request.amount())
+                .fee(networkFee)
+                .currency(curr)
+                .status(TransactionStatus.COMPLETED)
+                .referenceId(txHash)
+                .referenceType("BLOCKCHAIN_WITHDRAWAL")
+                .description(desc)
+                .metadata(metaJson)
+                .createdAt(now)
+                .completedAt(now)
+                .build();
+        walletTransactionRepository.save(tx);
+
+        WithdrawFundsResponse response = new WithdrawFundsResponse(
+                withdrawalId,
+                wallet.getId(),
+                request.userId(),
+                curr,
+                chain,
+                request.amount(),
+                networkFee,
+                netAmount,
+                destAddress,
+                request.addressTag(),
+                txHash,
+                TransactionStatus.COMPLETED,
+                balance.getAvailable(),
+                now
+        );
+
+        // 6. Emit event
+        if (walletEventPublisher != null) {
+            walletEventPublisher.publishWalletEvent(
+                    EventTopics.WALLET_WITHDRAWAL_COMPLETED,
+                    PlatformEvent.create("oenexa-wallet-service", String.valueOf(request.userId()),
+                            txHash, EventTopics.WALLET_WITHDRAWAL_COMPLETED, response)
+            );
+        }
+
+        return response;
+    }
+
+    public List<NetworkFeeDto> getWithdrawalFees(String currency) {
+        List<NetworkFeeDto> all = getAllNetworkFees();
+        if (currency == null || currency.isBlank()) {
+            return all;
+        }
+        String curr = currency.trim().toUpperCase();
+        return all.stream()
+                .filter(f -> f.currency().equalsIgnoreCase(curr))
+                .toList();
+    }
+
+    public List<NetworkFeeDto> getAllNetworkFees() {
+        return List.of(
+                // USDT Multi-Chain
+                new NetworkFeeDto("USDT", "TRC20", "TRON (TRC20)", new BigDecimal("1.00"), new BigDecimal("10.00"), 12, false),
+                new NetworkFeeDto("USDT", "ERC20", "Ethereum (ERC20)", new BigDecimal("12.00"), new BigDecimal("30.00"), 12, false),
+                new NetworkFeeDto("USDT", "BEP20", "BNB Smart Chain (BEP20)", new BigDecimal("0.80"), new BigDecimal("10.00"), 15, false),
+                new NetworkFeeDto("USDT", "SOLANA", "Solana SPL", new BigDecimal("1.00"), new BigDecimal("10.00"), 32, false),
+
+                // Bitcoin
+                new NetworkFeeDto("BTC", "BITCOIN", "Bitcoin Native SegWit", new BigDecimal("0.0002"), new BigDecimal("0.0008"), 2, false),
+
+                // Ethereum Multi-Network
+                new NetworkFeeDto("ETH", "ETHEREUM", "Ethereum (ERC20)", new BigDecimal("0.0025"), new BigDecimal("0.01"), 12, false),
+                new NetworkFeeDto("ETH", "ARBITRUM", "Arbitrum One", new BigDecimal("0.00025"), new BigDecimal("0.003"), 12, false),
+                new NetworkFeeDto("ETH", "OPTIMISM", "OP Mainnet", new BigDecimal("0.00025"), new BigDecimal("0.003"), 12, false),
+
+                // Solana
+                new NetworkFeeDto("SOL", "SOLANA", "Solana Native", new BigDecimal("0.008"), new BigDecimal("0.05"), 32, false),
+
+                // BNB Chain
+                new NetworkFeeDto("BNB", "BSC", "BNB Smart Chain", new BigDecimal("0.001"), new BigDecimal("0.02"), 15, false)
+        );
+    }
+
+    private NetworkFeeDto resolveFeeSchedule(String currency, String blockchain) {
+        String curr = currency.toUpperCase();
+        String chain = blockchain.toUpperCase();
+        return getAllNetworkFees().stream()
+                .filter(f -> f.currency().equalsIgnoreCase(curr) &&
+                        (chain.contains(f.blockchain()) || f.blockchain().contains(chain)))
+                .findFirst()
+                .orElse(new NetworkFeeDto(curr, chain, chain, new BigDecimal("0.0001"), new BigDecimal("0.001"), 12, false));
     }
 }

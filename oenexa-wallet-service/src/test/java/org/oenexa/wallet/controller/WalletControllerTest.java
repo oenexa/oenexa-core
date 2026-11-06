@@ -454,4 +454,115 @@ class WalletControllerTest {
         assertTrue(apiResp.isSuccess());
         assertFalse(apiResp.getData().isEmpty());
     }
+
+    @Test
+    @DisplayName("Given valid GenerateDepositAddressRequest, When POST /api/v1/wallets/addresses/generate, Then returns HTTP 200 with address response")
+    void testGenerateDepositAddress_Endpoint_Success() throws Exception {
+        String token = getAuthToken("addr-gen-test@test.com");
+        User user = userRepository.findByEmail("addr-gen-test@test.com").orElseThrow();
+
+        GenerateDepositAddressRequest reqBody = new GenerateDepositAddressRequest(
+                user.getId(), "USDT", "TRC20", "My Tron Vault"
+        );
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + "/api/v1/wallets/addresses/generate"))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(reqBody)))
+                .build();
+
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, resp.statusCode());
+
+        ApiResponse<WalletAddressResponse> apiResp = objectMapper.readValue(
+                resp.body(),
+                new TypeReference<ApiResponse<WalletAddressResponse>>() {});
+        assertTrue(apiResp.isSuccess());
+        assertNotNull(apiResp.getData());
+        assertEquals("USDT", apiResp.getData().currency());
+        assertEquals("TRC20", apiResp.getData().blockchain());
+        assertTrue(apiResp.getData().address().startsWith("T"));
+    }
+
+    @Test
+    @DisplayName("Given generated addresses, When GET /api/v1/wallets/addresses/{userId}, Then returns list of addresses")
+    void testGetDepositAddresses_Endpoint_Success() throws Exception {
+        String token = getAuthToken("addr-list-test@test.com");
+        User user = userRepository.findByEmail("addr-list-test@test.com").orElseThrow();
+
+        walletService.generateDepositAddress(new GenerateDepositAddressRequest(user.getId(), "USDT", "TRC20", null));
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + "/api/v1/wallets/addresses/" + user.getId() + "?currency=USDT"))
+                .header("Authorization", "Bearer " + token)
+                .GET()
+                .build();
+
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, resp.statusCode());
+
+        ApiResponse<List<WalletAddressResponse>> apiResp = objectMapper.readValue(
+                resp.body(),
+                new TypeReference<ApiResponse<List<WalletAddressResponse>>>() {});
+        assertTrue(apiResp.isSuccess());
+        assertEquals(1, apiResp.getData().size());
+    }
+
+    @Test
+    @DisplayName("Given valid DepositFundsRequest, When POST /api/v1/wallets/deposit, Then returns HTTP 200 with credited response")
+    void testDepositFunds_Endpoint_Success() throws Exception {
+        String token = getAuthToken("deposit-test@test.com");
+        User user = userRepository.findByEmail("deposit-test@test.com").orElseThrow();
+
+        DepositFundsRequest reqBody = new DepositFundsRequest(
+                user.getId(), "USDT", "TRC20", new BigDecimal("1000.00"), "0xtx_integration_test_123",
+                "TExternalSender12345", "TInternalVault12345", "Live trading deposit"
+        );
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + "/api/v1/wallets/deposit"))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(reqBody)))
+                .build();
+
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, resp.statusCode());
+
+        ApiResponse<DepositFundsResponse> apiResp = objectMapper.readValue(
+                resp.body(),
+                new TypeReference<ApiResponse<DepositFundsResponse>>() {});
+        assertTrue(apiResp.isSuccess());
+        assertNotNull(apiResp.getData().depositId());
+        assertEquals("USDT", apiResp.getData().currency());
+        assertEquals(0, new BigDecimal("1000.00").compareTo(apiResp.getData().amount()));
+        assertEquals(0, new BigDecimal("1000.00").compareTo(apiResp.getData().availableBalance()));
+    }
+
+    @Test
+    @DisplayName("Given user with assets, When GET /api/v1/wallets/user/{userId}/portfolio, Then returns aggregated USD portfolio")
+    void testGetPortfolioSummary_Endpoint_Success() throws Exception {
+        String token = getAuthToken("portfolio-test@test.com");
+        User user = userRepository.findByEmail("portfolio-test@test.com").orElseThrow();
+
+        walletService.depositFunds(new DepositFundsRequest(user.getId(), "USDT", "TRC20", new BigDecimal("2500.00"), null, null, null, null));
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + "/api/v1/wallets/user/" + user.getId() + "/portfolio"))
+                .header("Authorization", "Bearer " + token)
+                .GET()
+                .build();
+
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, resp.statusCode());
+
+        ApiResponse<PortfolioSummaryResponse> apiResp = objectMapper.readValue(
+                resp.body(),
+                new TypeReference<ApiResponse<PortfolioSummaryResponse>>() {});
+        assertTrue(apiResp.isSuccess());
+        assertEquals(user.getId(), apiResp.getData().userId());
+        assertTrue(apiResp.getData().totalEquityUsd().compareTo(BigDecimal.ZERO) > 0);
+        assertFalse(apiResp.getData().assets().isEmpty());
+    }
 }

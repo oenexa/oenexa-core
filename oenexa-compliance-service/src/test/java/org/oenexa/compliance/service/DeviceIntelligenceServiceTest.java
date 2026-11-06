@@ -411,7 +411,7 @@ class DeviceIntelligenceServiceTest {
     }
 
     // Zero-Mock In-Memory Fake Repository
-    static class FakeDeviceIntelligenceRepository implements DeviceIntelligenceRepository {
+    public static class FakeDeviceIntelligenceRepository implements DeviceIntelligenceRepository {
         private final Map<Long, DeviceIntelligenceEntity> storage = new HashMap<>();
         boolean autoSetDates = true;
 

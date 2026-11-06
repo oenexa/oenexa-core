@@ -28,6 +28,13 @@ public class TrustEngineController {
         return ResponseEntity.ok(ApiResponse.success("Trust score evaluated successfully", response));
     }
 
+    @PostMapping("/evaluate-dynamic/{customerId}")
+    public ResponseEntity<ApiResponse<TrustScoreResponse>> evaluateTrustDynamically(
+            @PathVariable String customerId) {
+        TrustScoreResponse response = trustEngineService.evaluateTrustDynamically(customerId);
+        return ResponseEntity.ok(ApiResponse.success("Dynamic trust score evaluated successfully", response));
+    }
+
     @GetMapping("/{customerId}")
     public ResponseEntity<ApiResponse<TrustScoreResponse>> getTrustProfile(
             @PathVariable String customerId) {

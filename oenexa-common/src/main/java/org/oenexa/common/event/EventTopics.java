@@ -64,6 +64,14 @@ public final class EventTopics {
     public static final String FRAUD_ACTION_TRIGGERED = "compliance.fraud.action_triggered";
     public static final String TOPIC_FRAUD_EVENTS = "fraud-events";
 
+    // Case Management & Regulatory Investigation Events
+    public static final String COMPLIANCE_CASE_CREATED = "compliance.case.created";
+    public static final String COMPLIANCE_CASE_STATUS_CHANGED = "compliance.case.status_changed";
+    public static final String COMPLIANCE_CASE_ESCALATED = "compliance.case.escalated";
+    public static final String COMPLIANCE_CASE_EVIDENCE_ATTACHED = "compliance.case.evidence_attached";
+    public static final String COMPLIANCE_CASE_CLOSED = "compliance.case.closed";
+    public static final String TOPIC_CASE_EVENTS = "case-events";
+
     public static final String RISK_UPDATED = "risk.updated";
     public static final String TRUST_UPDATED = "trust.updated";
 
@@ -73,9 +81,6 @@ public final class EventTopics {
     public static final String TRANSACTION_CREATED = "transaction.created";
     public static final String TRANSACTION_SCREENED = "transaction.screened";
     public static final String TRANSACTION_BLOCKED = "transaction.blocked";
-
-    public static final String COMPLIANCE_CASE_CREATED = "compliance.case.created";
-    public static final String COMPLIANCE_CASE_CLOSED = "compliance.case.closed";
 
     public static final String ACCOUNT_ACTIVATED = "account.activated";
     public static final String ACCOUNT_SUSPENDED = "account.suspended";

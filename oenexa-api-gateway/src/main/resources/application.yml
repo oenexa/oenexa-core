@@ -49,10 +49,26 @@ spring:
           uri: lb://oenexa-wallet-service
           predicates:
             - Path=/api/v1/wallets/**,/api/v1/transfers/**,/api/v1/admin/custody/**
+        - id: oms-service
+          uri: lb://oenexa-oms-service
+          predicates:
+            - Path=/api/v1/orders/**
+        - id: settlement-service
+          uri: lb://oenexa-settlement-service
+          predicates:
+            - Path=/api/v1/settlement/**
+        - id: portfolio-service
+          uri: lb://oenexa-portfolio-service
+          predicates:
+            - Path=/api/v1/portfolio/**
+        - id: withdrawal-service
+          uri: lb://oenexa-withdrawal-service
+          predicates:
+            - Path=/api/v1/withdrawals/**
         - id: trading-service
           uri: lb://oenexa-trading-service
           predicates:
-            - Path=/api/v1/orders/**,/api/v1/trades/**,/api/v1/margin/**,/api/v1/futures/**
+            - Path=/api/v1/trades/**,/api/v1/margin/**,/api/v1/futures/**
         - id: payment-service
           uri: lb://oenexa-payment-service
           predicates:

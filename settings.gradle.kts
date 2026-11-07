@@ -29,6 +29,10 @@ include("oenexa-banking-service")
 include("oenexa-market-data-service")
 include("oenexa-exchange-integration-service")
 include("oenexa-liquidity-service")
+include("oenexa-oms-service")
+include("oenexa-settlement-service")
+include("oenexa-portfolio-service")
+include("oenexa-withdrawal-service")
 
 // ── Security, Risk & Compliance Platform ──
 include("oenexa-security-service")

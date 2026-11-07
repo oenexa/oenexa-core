@@ -108,6 +108,44 @@ services:
       - mysql
       - kafka
 
+  # ── Exchange Integration Service (7 Tier-1 Exchanges: Binance, Coinbase, Kraken, OKX, etc.) ──
+  exchange-integration-service:
+    image: ghcr.io/oenexa/oenexa-core/exchange-integration-service:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.exchange
+    container_name: oenexa-core-exchange
+    restart: unless-stopped
+    ports:
+      - "8097:8097"
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/oenexa_exchange_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf-8&useSSL=false
+      - SPRING_DATASOURCE_USERNAME=oenexa
+      - SPRING_DATASOURCE_PASSWORD=oenexa_password
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+    depends_on:
+      - mysql
+      - kafka
+
+  # ── Liquidity Aggregation & Smart Order Routing Engine (SOR) ──
+  liquidity-service:
+    image: ghcr.io/oenexa/oenexa-core/liquidity-service:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.liquidity
+    container_name: oenexa-core-liquidity
+    restart: unless-stopped
+    ports:
+      - "8098:8098"
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - EXCHANGE_SERVICE_URL=http://exchange-integration-service:8097
+    depends_on:
+      - kafka
+      - exchange-integration-service
+
   # ── Wallet Service (7 Wallet Types, Balances, Ledgers) ──
   wallet-service:
     image: ghcr.io/oenexa/oenexa-core/wallet-service:latest

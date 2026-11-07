@@ -33,6 +33,10 @@ spring:
           uri: lb://oenexa-ledger-service
           predicates:
             - Path=/api/v1/ledger/**,/api/v1/admin/ledger/**
+        - id: blockchain-monitoring-service
+          uri: lb://oenexa-blockchain-monitoring-service
+          predicates:
+            - Path=/api/v1/monitoring/**,/api/v1/deposits/**
         - id: wallet-service
           uri: lb://oenexa-wallet-service
           predicates:

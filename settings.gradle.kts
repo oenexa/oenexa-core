@@ -20,6 +20,7 @@ include("oenexa-asset-service")
 // ── Financial Services (Phase 2: Financial Core) ──
 include("oenexa-wallet-service")
 include("oenexa-ledger-service")
+include("oenexa-blockchain-monitoring-service")
 include("oenexa-payment-service")
 include("oenexa-banking-service")
 

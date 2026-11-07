@@ -97,6 +97,16 @@ public final class EventTopics {
     public static final String CUSTODY_REBALANCED = "custody.rebalanced";
     public static final String TOPIC_CUSTODY_EVENTS = "custody-events";
 
+    // Phase 7 & 8: Blockchain Monitoring & Deposit Processing Topics
+    public static final String DEPOSIT_DETECTED = "deposit.detected";
+    public static final String DEPOSIT_PENDING = "deposit.pending";
+    public static final String DEPOSIT_CONFIRMED = "deposit.confirmed";
+    public static final String DEPOSIT_FAILED = "deposit.failed";
+    public static final String BALANCE_UPDATED = "balance.updated";
+    public static final String BLOCK_DETECTED = "blockchain.block.detected";
+    public static final String TOPIC_DEPOSIT_EVENTS = "deposit-events";
+    public static final String TOPIC_BLOCKCHAIN_EVENTS = "blockchain-events";
+
     // Internal Ledger Accounting Topics (Phase 6)
     public static final String DEPOSIT_CREDIT = "deposit.credit";
     public static final String TRADE_TRANSFER = "trade.transfer";

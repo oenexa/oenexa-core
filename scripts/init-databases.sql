@@ -7,6 +7,7 @@ CREATE DATABASE IF NOT EXISTS identity_db   CHARACTER SET utf8mb4 COLLATE utf8mb
 CREATE DATABASE IF NOT EXISTS user_db       CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE IF NOT EXISTS kyc_db        CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE IF NOT EXISTS asset_db      CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE IF NOT EXISTS ledger_db     CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE IF NOT EXISTS wallet_db     CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE IF NOT EXISTS trading_db    CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE IF NOT EXISTS payment_db    CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -23,6 +24,7 @@ GRANT ALL PRIVILEGES ON identity_db.* TO 'oenexa'@'%';
 GRANT ALL PRIVILEGES ON user_db.* TO 'oenexa'@'%';
 GRANT ALL PRIVILEGES ON kyc_db.* TO 'oenexa'@'%';
 GRANT ALL PRIVILEGES ON asset_db.* TO 'oenexa'@'%';
+GRANT ALL PRIVILEGES ON ledger_db.* TO 'oenexa'@'%';
 GRANT ALL PRIVILEGES ON wallet_db.* TO 'oenexa'@'%';
 GRANT ALL PRIVILEGES ON trading_db.* TO 'oenexa'@'%';
 GRANT ALL PRIVILEGES ON payment_db.* TO 'oenexa'@'%';

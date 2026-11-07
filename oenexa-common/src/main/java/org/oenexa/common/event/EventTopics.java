@@ -97,6 +97,16 @@ public final class EventTopics {
     public static final String CUSTODY_REBALANCED = "custody.rebalanced";
     public static final String TOPIC_CUSTODY_EVENTS = "custody-events";
 
+    // Internal Ledger Accounting Topics (Phase 6)
+    public static final String DEPOSIT_CREDIT = "deposit.credit";
+    public static final String TRADE_TRANSFER = "trade.transfer";
+    public static final String WITHDRAWAL_DEBIT = "withdrawal.debit";
+    public static final String LEDGER_ACCOUNT_CREATED = "ledger.account.created";
+    public static final String LEDGER_JOURNAL_POSTED = "ledger.journal.posted";
+    public static final String LEDGER_BALANCE_LOCKED = "ledger.balance.locked";
+    public static final String LEDGER_BALANCE_UNLOCKED = "ledger.balance.unlocked";
+    public static final String TOPIC_LEDGER_EVENTS = "ledger-events";
+
     public static final String TRANSACTION_CREATED = "transaction.created";
     public static final String TRANSACTION_SCREENED = "transaction.screened";
     public static final String TRANSACTION_BLOCKED = "transaction.blocked";

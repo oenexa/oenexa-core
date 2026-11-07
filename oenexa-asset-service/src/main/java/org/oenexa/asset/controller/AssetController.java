@@ -3,6 +3,7 @@ package org.oenexa.asset.controller;
 import lombok.RequiredArgsConstructor;
 import org.oenexa.asset.dto.AssetNetworkResponse;
 import org.oenexa.asset.dto.AssetResponse;
+import org.oenexa.asset.dto.CoinDetailResponse;
 import org.oenexa.asset.dto.FeeScheduleResponse;
 import org.oenexa.asset.service.AssetService;
 import org.springframework.http.ResponseEntity;
@@ -27,6 +28,16 @@ public class AssetController {
     @GetMapping("/active")
     public ResponseEntity<List<AssetResponse>> getActiveAssets() {
         return ResponseEntity.ok(assetService.getActiveTradingAssets());
+    }
+
+    @GetMapping("/coins")
+    public ResponseEntity<List<CoinDetailResponse>> getListedCoins() {
+        return ResponseEntity.ok(assetService.getListedCoins());
+    }
+
+    @GetMapping("/coins/{symbol}")
+    public ResponseEntity<CoinDetailResponse> getCoinDetail(@PathVariable String symbol) {
+        return ResponseEntity.ok(assetService.getCoinDetail(symbol));
     }
 
     @GetMapping("/{symbol}")

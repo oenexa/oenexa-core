@@ -4,7 +4,9 @@ import jakarta.validation.Valid;
 import org.oenexa.common.dto.ApiResponse;
 import org.oenexa.wallet.dto.*;
 import org.oenexa.wallet.entity.WalletEntity;
+import org.oenexa.wallet.service.UserWalletProvisioningService;
 import org.oenexa.wallet.service.WalletService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -16,9 +18,17 @@ import java.util.List;
 public class WalletController {
 
     private final WalletService walletService;
+    private final UserWalletProvisioningService userWalletProvisioningService;
 
     public WalletController(WalletService walletService) {
+        this(walletService, null);
+    }
+
+    @Autowired
+    public WalletController(WalletService walletService,
+                            @Autowired(required = false) UserWalletProvisioningService userWalletProvisioningService) {
         this.walletService = walletService;
+        this.userWalletProvisioningService = userWalletProvisioningService;
     }
 
     @PostMapping
@@ -98,8 +108,28 @@ public class WalletController {
     }
 
     // =========================================================================
-    // MULTI-COIN DEPOSIT & ADDRESS PROVISIONING ENDPOINTS
+    // MULTI-COIN DEPOSIT & ADDRESS PROVISIONING ENDPOINTS (PHASE 4)
     // =========================================================================
+
+    @PostMapping("/provision/{userId}")
+    public ResponseEntity<ApiResponse<UserWalletProvisionResponse>> provisionUserWallets(
+            @PathVariable Long userId) {
+        if (userWalletProvisioningService == null) {
+            throw new IllegalStateException("UserWalletProvisioningService is not configured");
+        }
+        UserWalletProvisionResponse response = userWalletProvisioningService.provisionUserWallets(userId);
+        return ResponseEntity.ok(ApiResponse.success("Multi-coin user wallets provisioned successfully", response));
+    }
+
+    @GetMapping("/user/{userId}/addresses")
+    public ResponseEntity<ApiResponse<List<UserWalletSummaryDto>>> getUserAddresses(
+            @PathVariable Long userId) {
+        if (userWalletProvisioningService == null) {
+            throw new IllegalStateException("UserWalletProvisioningService is not configured");
+        }
+        List<UserWalletSummaryDto> list = userWalletProvisioningService.getUserAddresses(userId);
+        return ResponseEntity.ok(ApiResponse.success("User deposit addresses retrieved successfully", list));
+    }
 
     @PostMapping("/addresses/generate")
     public ResponseEntity<ApiResponse<WalletAddressResponse>> generateDepositAddress(

@@ -1,0 +1,159 @@
+package org.oenexa.wallet.service;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.oenexa.common.event.EventTopics;
+import org.oenexa.wallet.dto.CustodySweepRequest;
+import org.oenexa.wallet.dto.CustodySweepResponse;
+import org.oenexa.wallet.dto.CustodyVaultResponse;
+import org.oenexa.wallet.dto.RebalanceCustodyResponse;
+import org.oenexa.wallet.entity.CustodyVaultEntity;
+import org.oenexa.wallet.entity.CustodyVaultEntity.VaultStatus;
+import org.oenexa.wallet.entity.CustodyVaultEntity.VaultType;
+import org.oenexa.wallet.kafka.FakeWalletEventPublisher;
+import org.oenexa.wallet.repository.CustodySweepRepository;
+import org.oenexa.wallet.repository.CustodyVaultRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@ActiveProfiles("test")
+@Transactional
+@DisplayName("HotColdCustodyService Institutional Zero-Mock Tests")
+class HotColdCustodyServiceTest {
+
+    @Autowired
+    private CustodyVaultRepository custodyVaultRepository;
+
+    @Autowired
+    private CustodySweepRepository custodySweepRepository;
+
+    private FakeWalletEventPublisher fakeEventPublisher;
+    private HotColdCustodyService custodyService;
+
+    @BeforeEach
+    void setUp() {
+        fakeEventPublisher = new FakeWalletEventPublisher();
+        custodyService = new HotColdCustodyService(
+                custodyVaultRepository,
+                custodySweepRepository,
+                fakeEventPublisher
+        );
+        custodyService.initDefaultVaultsIfEmpty();
+    }
+
+    @Test
+    @DisplayName("Should retrieve pre-seeded vaults across 15 premier assets")
+    void testGetAllVaults() {
+        List<CustodyVaultResponse> vaults = custodyService.getAllVaults();
+        assertNotNull(vaults);
+        assertFalse(vaults.isEmpty(), "Pre-seeded vaults must be loaded from Flyway migration");
+
+        // Verify BTC and USDT Cold and Hot vaults exist
+        assertTrue(vaults.stream().anyMatch(v -> "BTC".equals(v.currency()) && "COLD".equals(v.vaultType())));
+        assertTrue(vaults.stream().anyMatch(v -> "BTC".equals(v.currency()) && "HOT".equals(v.vaultType())));
+        assertTrue(vaults.stream().anyMatch(v -> "USDT".equals(v.currency()) && "COLD".equals(v.vaultType())));
+        assertTrue(vaults.stream().anyMatch(v -> "USDT".equals(v.currency()) && "HOT".equals(v.vaultType())));
+    }
+
+    @Test
+    @DisplayName("Should retrieve vaults filtered by currency")
+    void testGetVaultsByCurrency() {
+        List<CustodyVaultResponse> ethVaults = custodyService.getVaultsByCurrency("ETH");
+        assertNotNull(ethVaults);
+        assertFalse(ethVaults.isEmpty());
+        assertTrue(ethVaults.stream().allMatch(v -> "ETH".equals(v.currency())));
+    }
+
+    @Test
+    @DisplayName("Should execute custody sweep and update balances immutably")
+    void testExecuteSweep() {
+        // Find existing Hot BTC Vault
+        CustodyVaultEntity hotVault = custodyVaultRepository
+                .findByVaultTypeAndCurrencyAndBlockchain(VaultType.HOT, "BTC", "Bitcoin")
+                .orElseThrow();
+        BigDecimal initialHotBal = hotVault.getBalance();
+
+        CustodyVaultEntity coldVault = custodyVaultRepository
+                .findByVaultTypeAndCurrencyAndBlockchain(VaultType.COLD, "BTC", "Bitcoin")
+                .orElseThrow();
+        BigDecimal initialColdBal = coldVault.getBalance();
+
+        BigDecimal sweepAmount = new BigDecimal("2.500000000000000000");
+
+        CustodySweepRequest request = CustodySweepRequest.builder()
+                .sourceAddress(hotVault.getAddress())
+                .sourceType("HOT_WALLET")
+                .destinationType("COLD")
+                .currency("BTC")
+                .blockchain("Bitcoin")
+                .amount(sweepAmount)
+                .build();
+
+        // When
+        CustodySweepResponse response = custodyService.executeSweep(request);
+
+        // Then
+        assertNotNull(response);
+        assertNotNull(response.sweepUuid());
+        assertEquals("CONFIRMED", response.status());
+        assertEquals(sweepAmount, response.amount());
+        assertNotNull(response.txHash());
+
+        // Verify database updates
+        CustodyVaultEntity updatedHot = custodyVaultRepository.findById(hotVault.getId()).orElseThrow();
+        CustodyVaultEntity updatedCold = custodyVaultRepository.findById(coldVault.getId()).orElseThrow();
+
+        assertEquals(initialHotBal.subtract(sweepAmount), updatedHot.getBalance());
+        assertEquals(initialColdBal.add(sweepAmount), updatedCold.getBalance());
+
+        // Verify Kafka event
+        assertTrue(fakeEventPublisher.getPublishedEvents().stream()
+                .anyMatch(e -> EventTopics.CUSTODY_SWEEP_COMPLETED.equals(e.eventType())));
+    }
+
+    @Test
+    @DisplayName("Should analyze and enforce 95% Cold / 5% Hot threshold policy")
+    void testRebalanceCustody_WhenBalanced() {
+        // For pre-seeded BTC (950 cold, 50 hot => exactly 95%/5%)
+        RebalanceCustodyResponse response = custodyService.rebalanceCustody("BTC");
+        assertNotNull(response);
+        assertEquals("BTC", response.currency());
+        assertEquals(new BigDecimal("0.9500"), response.coldRatio());
+        assertEquals(new BigDecimal("0.0500"), response.hotRatio());
+        assertFalse(response.rebalanceRequired(), "Pre-seeded 95/5 balances should not require rebalancing");
+    }
+
+    @Test
+    @DisplayName("Should sweep excess hot liquidity to cold storage when hot ratio exceeds 5%")
+    void testRebalanceCustody_WhenHotExcess() {
+        // Artificially increase hot vault balance to 200 BTC (cold 950, total 1150 => hot ~17.4%)
+        CustodyVaultEntity hotVault = custodyVaultRepository
+                .findByVaultTypeAndCurrencyAndBlockchain(VaultType.HOT, "BTC", "Bitcoin")
+                .orElseThrow();
+        hotVault.setBalance(new BigDecimal("200.000000000000000000"));
+        custodyVaultRepository.save(hotVault);
+
+        // When
+        RebalanceCustodyResponse response = custodyService.rebalanceCustody("BTC");
+
+        // Then
+        assertTrue(response.rebalanceRequired());
+        assertFalse(response.sweepsTriggered().isEmpty());
+        assertTrue(response.actionTaken().contains("Swept excess liquidity"));
+
+        // Verify new ratio is approximately 95/5
+        CustodyVaultEntity finalHot = custodyVaultRepository.findById(hotVault.getId()).orElseThrow();
+        BigDecimal total = finalHot.getBalance().add(custodyVaultRepository.findByVaultTypeAndCurrencyAndBlockchain(VaultType.COLD, "BTC", "Bitcoin").orElseThrow().getBalance());
+        BigDecimal finalHotRatio = finalHot.getBalance().divide(total, 2, java.math.RoundingMode.HALF_UP);
+        assertEquals(new BigDecimal("0.05"), finalHotRatio);
+    }
+}

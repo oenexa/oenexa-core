@@ -29,10 +29,14 @@ spring:
           uri: lb://oenexa-asset-service
           predicates:
             - Path=/api/v1/assets/**,/api/v1/admin/assets/**
+        - id: ledger-service
+          uri: lb://oenexa-ledger-service
+          predicates:
+            - Path=/api/v1/ledger/**,/api/v1/admin/ledger/**
         - id: wallet-service
           uri: lb://oenexa-wallet-service
           predicates:
-            - Path=/api/v1/wallets/**,/api/v1/transfers/**
+            - Path=/api/v1/wallets/**,/api/v1/transfers/**,/api/v1/admin/custody/**
         - id: trading-service
           uri: lb://oenexa-trading-service
           predicates:

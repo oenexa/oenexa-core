@@ -17,6 +17,10 @@ public class AssetResponse {
     private String name;
     private Integer decimals;
     private String iconUrl;
+    private String websiteUrl;
+    private String launchDate;
+    private String description;
+    private String coingeckoId;
     private AssetStatus depositStatus;
     private AssetStatus withdrawalStatus;
     private AssetStatus tradingStatus;

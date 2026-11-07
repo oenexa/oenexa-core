@@ -36,6 +36,18 @@ public class AssetEntity {
     @Column(name = "icon_url", length = 512)
     private String iconUrl;
 
+    @Column(name = "website_url", length = 255)
+    private String websiteUrl;
+
+    @Column(name = "launch_date", length = 30)
+    private String launchDate;
+
+    @Column(name = "description", columnDefinition = "TEXT")
+    private String description;
+
+    @Column(name = "coingecko_id", length = 50)
+    private String coingeckoId;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "deposit_status", nullable = false, length = 20)
     @Builder.Default

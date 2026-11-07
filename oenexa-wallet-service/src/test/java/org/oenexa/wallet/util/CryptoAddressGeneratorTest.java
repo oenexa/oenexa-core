@@ -1,0 +1,138 @@
+package org.oenexa.wallet.util;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@DisplayName("CryptoAddressGenerator Multi-Coin Unit Tests")
+class CryptoAddressGeneratorTest {
+
+    private static final Long TEST_USER_ID = 100001L;
+
+    @Test
+    @DisplayName("Should generate valid Bitcoin Native SegWit address starting with bc1q")
+    void testBitcoinAddressGeneration() {
+        String btcAddr = CryptoAddressGenerator.generateAddress(TEST_USER_ID, "BTC", "Bitcoin");
+        assertNotNull(btcAddr);
+        assertTrue(btcAddr.startsWith("bc1q"), "Bitcoin SegWit address must start with bc1q");
+        assertEquals(42, btcAddr.length());
+        assertTrue(CryptoAddressGenerator.isValidAddress(btcAddr, "Bitcoin"));
+    }
+
+    @Test
+    @DisplayName("Should generate valid Ethereum EVM address starting with 0x")
+    void testEthereumAddressGeneration() {
+        String ethAddr = CryptoAddressGenerator.generateAddress(TEST_USER_ID, "ETH", "Ethereum");
+        assertNotNull(ethAddr);
+        assertTrue(ethAddr.startsWith("0x"));
+        assertEquals(42, ethAddr.length());
+        assertTrue(CryptoAddressGenerator.isValidAddress(ethAddr, "Ethereum"));
+    }
+
+    @Test
+    @DisplayName("Should generate valid TRON address starting with T and 34 chars")
+    void testTronAddressGeneration() {
+        String trxAddr = CryptoAddressGenerator.generateAddress(TEST_USER_ID, "TRX", "Tron");
+        assertNotNull(trxAddr);
+        assertTrue(trxAddr.startsWith("T"));
+        assertEquals(34, trxAddr.length());
+        assertTrue(CryptoAddressGenerator.isValidAddress(trxAddr, "Tron"));
+
+        String usdtTrc20 = CryptoAddressGenerator.generateAddress(TEST_USER_ID, "USDT", "TRC20");
+        assertTrue(usdtTrc20.startsWith("T"));
+        assertEquals(34, usdtTrc20.length());
+        assertTrue(CryptoAddressGenerator.isValidAddress(usdtTrc20, "TRON"));
+    }
+
+    @Test
+    @DisplayName("Should generate valid Solana Base58 address with 44 chars")
+    void testSolanaAddressGeneration() {
+        String solAddr = CryptoAddressGenerator.generateAddress(TEST_USER_ID, "SOL", "Solana");
+        assertNotNull(solAddr);
+        assertEquals(44, solAddr.length());
+        assertTrue(CryptoAddressGenerator.isValidAddress(solAddr, "Solana"));
+    }
+
+    @Test
+    @DisplayName("Should generate valid Ripple XRP address starting with r and destination tag")
+    void testRippleAddressGeneration() {
+        String xrpAddr = CryptoAddressGenerator.generateAddress(TEST_USER_ID, "XRP", "Ripple");
+        assertNotNull(xrpAddr);
+        assertTrue(xrpAddr.startsWith("r"), "Ripple address must start with r");
+        assertEquals(34, xrpAddr.length());
+        assertTrue(CryptoAddressGenerator.isValidAddress(xrpAddr, "Ripple"));
+
+        String tag = CryptoAddressGenerator.generateAddressTag(TEST_USER_ID, "Ripple");
+        assertNotNull(tag);
+        assertEquals(6, tag.length());
+        assertTrue(tag.matches("\\d{6}"), "Tag must be 6 digits");
+    }
+
+    @Test
+    @DisplayName("Should generate valid Dogecoin address starting with D")
+    void testDogecoinAddressGeneration() {
+        String dogeAddr = CryptoAddressGenerator.generateAddress(TEST_USER_ID, "DOGE", "Dogecoin");
+        assertNotNull(dogeAddr);
+        assertTrue(dogeAddr.startsWith("D"), "Dogecoin address must start with D");
+        assertEquals(34, dogeAddr.length());
+        assertTrue(CryptoAddressGenerator.isValidAddress(dogeAddr, "Dogecoin"));
+    }
+
+    @Test
+    @DisplayName("Should generate valid Cardano Shelley address starting with addr1")
+    void testCardanoAddressGeneration() {
+        String adaAddr = CryptoAddressGenerator.generateAddress(TEST_USER_ID, "ADA", "Cardano");
+        assertNotNull(adaAddr);
+        assertTrue(adaAddr.startsWith("addr1"), "Cardano address must start with addr1");
+        assertEquals(59, adaAddr.length());
+        assertTrue(CryptoAddressGenerator.isValidAddress(adaAddr, "Cardano"));
+    }
+
+    @Test
+    @DisplayName("Should generate valid Polkadot address starting with 1")
+    void testPolkadotAddressGeneration() {
+        String dotAddr = CryptoAddressGenerator.generateAddress(TEST_USER_ID, "DOT", "Polkadot");
+        assertNotNull(dotAddr);
+        assertTrue(dotAddr.startsWith("1"), "Polkadot address must start with 1");
+        assertEquals(47, dotAddr.length());
+        assertTrue(CryptoAddressGenerator.isValidAddress(dotAddr, "Polkadot"));
+    }
+
+    @Test
+    @DisplayName("Should generate valid Cosmos Hub address starting with cosmos1 and memo tag")
+    void testCosmosAddressGeneration() {
+        String atomAddr = CryptoAddressGenerator.generateAddress(TEST_USER_ID, "ATOM", "Cosmos");
+        assertNotNull(atomAddr);
+        assertTrue(atomAddr.startsWith("cosmos1"), "Cosmos address must start with cosmos1");
+        assertEquals(45, atomAddr.length());
+        assertTrue(CryptoAddressGenerator.isValidAddress(atomAddr, "Cosmos"));
+
+        String memo = CryptoAddressGenerator.generateAddressTag(TEST_USER_ID, "Cosmos");
+        assertNotNull(memo);
+        assertEquals(6, memo.length());
+        assertTrue(memo.matches("\\d{6}"), "Memo tag must be 6 digits");
+    }
+
+    @Test
+    @DisplayName("Should generate deterministic addresses for the same user and currency")
+    void testDeterministicAddressGeneration() {
+        String addr1 = CryptoAddressGenerator.generateAddress(TEST_USER_ID, "BTC", "Bitcoin");
+        String addr2 = CryptoAddressGenerator.generateAddress(TEST_USER_ID, "BTC", "Bitcoin");
+        assertEquals(addr1, addr2, "Address generation must be strictly deterministic");
+
+        String diffUserAddr = CryptoAddressGenerator.generateAddress(999999L, "BTC", "Bitcoin");
+        assertNotEquals(addr1, diffUserAddr, "Different user must produce different address");
+    }
+
+    @Test
+    @DisplayName("Should validate invalid addresses correctly")
+    void testInvalidAddressValidation() {
+        assertFalse(CryptoAddressGenerator.isValidAddress("not_an_address", "Ethereum"));
+        assertFalse(CryptoAddressGenerator.isValidAddress("0x123", "Ethereum")); // too short
+        assertFalse(CryptoAddressGenerator.isValidAddress("T123", "Tron")); // too short
+        assertFalse(CryptoAddressGenerator.isValidAddress("bc1qinvalid!", "Bitcoin")); // invalid char
+        assertFalse(CryptoAddressGenerator.isValidAddress(null, "Ethereum"));
+        assertFalse(CryptoAddressGenerator.isValidAddress("0x71C8fb8613330f89Fb6222b10D0b1274F56E7801", ""));
+    }
+}

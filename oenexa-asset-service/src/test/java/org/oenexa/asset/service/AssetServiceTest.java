@@ -261,4 +261,70 @@ class AssetServiceTest {
         assertThrows(NetworkNotFoundException.class,
                 () -> assetService.validateDepositSupported("ADA", "ETHEREUM", new BigDecimal("10.0")));
     }
+
+    @Test
+    @DisplayName("Successfully retrieve all 15 listed coins enriched with deep metadata and live market pricing")
+    void testGetListedCoinsEnrichedWithDeepMetadataAndLiveMarketStats() {
+        List<CoinDetailResponse> coins = assetService.getListedCoins();
+        assertNotNull(coins);
+        assertEquals(15, coins.size());
+
+        CoinDetailResponse btc = coins.stream().filter(c -> c.getSymbol().equals("BTC")).findFirst().orElse(null);
+        assertNotNull(btc);
+        assertEquals("Bitcoin", btc.getName());
+        assertEquals("https://bitcoin.org", btc.getWebsiteUrl());
+        assertEquals("2009-01-03", btc.getLaunchDate());
+        assertEquals("bitcoin", btc.getCoingeckoId());
+        assertTrue(btc.getIconUrl().contains("coingecko.com"));
+        assertTrue(btc.getCurrentPriceUsd().compareTo(BigDecimal.ZERO) > 0);
+        assertTrue(btc.getMarketCapUsd().compareTo(BigDecimal.ZERO) > 0);
+        assertEquals(2, btc.getNetworks().size());
+
+        CoinDetailResponse eth = coins.stream().filter(c -> c.getSymbol().equals("ETH")).findFirst().orElse(null);
+        assertNotNull(eth);
+        assertEquals("Ethereum", eth.getName());
+        assertEquals("https://ethereum.org", eth.getWebsiteUrl());
+        assertEquals("2015-07-30", eth.getLaunchDate());
+        assertEquals(4, eth.getNetworks().size());
+
+        CoinDetailResponse usdt = coins.stream().filter(c -> c.getSymbol().equals("USDT")).findFirst().orElse(null);
+        assertNotNull(usdt);
+        assertEquals("Tether USD", usdt.getName());
+        assertEquals("https://tether.to", usdt.getWebsiteUrl());
+        assertEquals("2014-10-06", usdt.getLaunchDate());
+        assertEquals(5, usdt.getNetworks().size());
+    }
+
+    @Test
+    @DisplayName("Successfully retrieve individual coin detail with official website, genesis date, and deep description")
+    void testGetCoinDetail() {
+        CoinDetailResponse sol = assetService.getCoinDetail("SOL");
+        assertNotNull(sol);
+        assertEquals("SOL", sol.getSymbol());
+        assertEquals("Solana", sol.getName());
+        assertEquals("https://solana.com", sol.getWebsiteUrl());
+        assertEquals("2020-03-20", sol.getLaunchDate());
+        assertTrue(sol.getDescription().contains("Solana"));
+        assertTrue(sol.getCurrentPriceUsd().compareTo(BigDecimal.ZERO) > 0);
+        assertFalse(sol.getNetworks().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Create asset with custom website, launch date, description, and coingecko ID")
+    void testCreateAssetWithDeepMetadata() {
+        CreateAssetRequest req = CreateAssetRequest.builder()
+                .symbol("AVAX")
+                .name("Avalanche")
+                .decimals(18)
+                .websiteUrl("https://www.avax.network")
+                .launchDate("2020-09-21")
+                .coingeckoId("avalanche-2")
+                .description("Avalanche is a smart contracts platform.")
+                .build();
+        AssetResponse res = assetService.createAsset(req);
+        assertEquals("https://www.avax.network", res.getWebsiteUrl());
+        assertEquals("2020-09-21", res.getLaunchDate());
+        assertEquals("avalanche-2", res.getCoingeckoId());
+        assertEquals("Avalanche is a smart contracts platform.", res.getDescription());
+    }
 }

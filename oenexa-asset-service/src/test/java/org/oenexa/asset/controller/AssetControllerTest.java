@@ -7,6 +7,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.oenexa.asset.dto.AssetNetworkResponse;
 import org.oenexa.asset.dto.AssetResponse;
+import org.oenexa.asset.dto.CoinDetailResponse;
 import org.oenexa.asset.dto.ConfigureNetworkRequest;
 import org.oenexa.asset.dto.CreateAssetRequest;
 import org.oenexa.asset.repository.AssetNetworkRepository;
@@ -155,5 +156,44 @@ class AssetControllerTest {
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
         assertEquals(400, response.statusCode());
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/assets/coins - list all listed coins with deep metadata and live market data")
+    void testGetListedCoinsEndpoint() throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(getBaseUrl() + "/coins"))
+                .GET()
+                .build();
+
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+
+        assertEquals(200, response.statusCode());
+        List<CoinDetailResponse> coins = objectMapper.readValue(response.body(), new TypeReference<List<CoinDetailResponse>>() {});
+        assertNotNull(coins);
+        assertFalse(coins.isEmpty());
+
+        CoinDetailResponse btc = coins.stream().filter(c -> "BTC".equals(c.getSymbol())).findFirst().orElse(null);
+        assertNotNull(btc);
+        assertEquals("Bitcoin", btc.getName());
+        assertNotNull(btc.getCurrentPriceUsd());
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/assets/coins/BTC - get coin detail with website, launch date, and logo")
+    void testGetCoinDetailEndpoint() throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(getBaseUrl() + "/coins/BTC"))
+                .GET()
+                .build();
+
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+
+        assertEquals(200, response.statusCode());
+        CoinDetailResponse coin = objectMapper.readValue(response.body(), CoinDetailResponse.class);
+        assertEquals("BTC", coin.getSymbol());
+        assertEquals("Bitcoin", coin.getName());
+        assertNotNull(coin.getCurrentPriceUsd());
+        assertNotNull(coin.getNetworks());
     }
 }

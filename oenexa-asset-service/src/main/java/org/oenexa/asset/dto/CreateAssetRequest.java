@@ -26,6 +26,14 @@ public class CreateAssetRequest {
 
     private String iconUrl;
 
+    private String websiteUrl;
+
+    private String launchDate;
+
+    private String description;
+
+    private String coingeckoId;
+
     @DecimalMin(value = "0.0", inclusive = true)
     private BigDecimal minDeposit;
 

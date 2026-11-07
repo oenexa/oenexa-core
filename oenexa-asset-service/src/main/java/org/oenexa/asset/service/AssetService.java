@@ -24,6 +24,10 @@ public interface AssetService {
     List<AssetNetworkResponse> getNetworksBySymbol(String symbol);
     List<FeeScheduleResponse> getFeeSchedulesBySymbol(String symbol);
 
+    List<CoinDetailResponse> getListedCoins();
+    CoinDetailResponse getCoinDetail(String symbol);
+    void seedDefaultAssetsIfEmpty();
+
     void validateDepositSupported(String symbol, String blockchain, BigDecimal amount);
     void validateWithdrawalSupported(String symbol, String blockchain, BigDecimal amount);
 }

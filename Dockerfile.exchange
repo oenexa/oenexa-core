@@ -1,0 +1,10 @@
+FROM eclipse-temurin:25-jdk-alpine AS builder
+WORKDIR /workspace
+COPY . .
+RUN ./gradlew :oenexa-exchange-integration-service:bootJar --no-daemon
+
+FROM eclipse-temurin:25-jre-alpine
+WORKDIR /app
+COPY --from=builder /workspace/oenexa-exchange-integration-service/build/libs/*.jar app.jar
+EXPOSE 8097
+ENTRYPOINT ["java", "-jar", "app.jar"]

@@ -27,6 +27,8 @@ include("oenexa-banking-service")
 // ── Trading Services (Phase 3: Trading Platform) ──
 // oenexa-trading-service and oenexa-matching-engine are built in Go
 include("oenexa-market-data-service")
+include("oenexa-exchange-integration-service")
+include("oenexa-liquidity-service")
 
 // ── Security, Risk & Compliance Platform ──
 include("oenexa-security-service")

@@ -107,6 +107,23 @@ public final class EventTopics {
     public static final String TOPIC_DEPOSIT_EVENTS = "deposit-events";
     public static final String TOPIC_BLOCKCHAIN_EVENTS = "blockchain-events";
 
+    // Phase 9, 10 & 11: Exchange Connectors, Market Data & Liquidity Routing Topics
+    public static final String EXCHANGE_CONNECTED = "exchange.connected";
+    public static final String EXCHANGE_DISCONNECTED = "exchange.disconnected";
+    public static final String EXCHANGE_ORDER_PLACED = "exchange.order.placed";
+    public static final String EXCHANGE_ORDER_FILLED = "exchange.order.filled";
+    public static final String EXCHANGE_ORDER_CANCELLED = "exchange.order.cancelled";
+    public static final String TOPIC_EXCHANGE_EVENTS = "exchange-events";
+
+    public static final String MARKET_TICKER_UPDATED = "market.ticker.updated";
+    public static final String MARKET_ORDERBOOK_UPDATED = "market.orderbook.updated";
+    public static final String TOPIC_MARKET_DATA_EVENTS = "market-data-events";
+
+    public static final String LIQUIDITY_ORDER_ROUTED = "liquidity.order.routed";
+    public static final String LIQUIDITY_ORDER_SPLIT = "liquidity.order.split";
+    public static final String LIQUIDITY_ORDER_EXECUTED = "liquidity.order.executed";
+    public static final String TOPIC_LIQUIDITY_EVENTS = "liquidity-events";
+
     // Internal Ledger Accounting Topics (Phase 6)
     public static final String DEPOSIT_CREDIT = "deposit.credit";
     public static final String TRADE_TRANSFER = "trade.transfer";

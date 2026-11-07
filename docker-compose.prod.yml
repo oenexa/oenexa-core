@@ -146,6 +146,87 @@ services:
       - kafka
       - exchange-integration-service
 
+  # ── Order Management System (OMS - Parent/Child Orders, State Machine & SOR Fills) ──
+  oms-service:
+    image: ghcr.io/oenexa/oenexa-core/oms-service:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.oms
+    container_name: oenexa-core-oms
+    restart: unless-stopped
+    ports:
+      - "8101:8101"
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/oenexa_oms_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf-8&useSSL=false
+      - SPRING_DATASOURCE_USERNAME=oenexa
+      - SPRING_DATASOURCE_PASSWORD=oenexa_password
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+    depends_on:
+      - mysql
+      - kafka
+      - liquidity-service
+
+  # ── Settlement Service (Trade Settlement, Maker/Taker Fees & Venue Clearing) ──
+  settlement-service:
+    image: ghcr.io/oenexa/oenexa-core/settlement-service:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.settlement
+    container_name: oenexa-core-settlement
+    restart: unless-stopped
+    ports:
+      - "8102:8102"
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/oenexa_settlement_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf-8&useSSL=false
+      - SPRING_DATASOURCE_USERNAME=oenexa
+      - SPRING_DATASOURCE_PASSWORD=oenexa_password
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+    depends_on:
+      - mysql
+      - kafka
+
+  # ── Portfolio Service (Real-Time PnL, FIFO Cost Basis, Asset Allocation) ──
+  portfolio-service:
+    image: ghcr.io/oenexa/oenexa-core/portfolio-service:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.portfolio
+    container_name: oenexa-core-portfolio
+    restart: unless-stopped
+    ports:
+      - "8104:8104"
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/oenexa_portfolio_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf-8&useSSL=false
+      - SPRING_DATASOURCE_USERNAME=oenexa
+      - SPRING_DATASOURCE_PASSWORD=oenexa_password
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+    depends_on:
+      - mysql
+      - kafka
+
+  # ── Withdrawal Service (Multi-Stage 2FA, Whitelist & Compliance Gated System) ──
+  withdrawal-service:
+    image: ghcr.io/oenexa/oenexa-core/withdrawal-service:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.withdrawal
+    container_name: oenexa-core-withdrawal
+    restart: unless-stopped
+    ports:
+      - "8105:8105"
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/oenexa_withdrawal_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf-8&useSSL=false
+      - SPRING_DATASOURCE_USERNAME=oenexa
+      - SPRING_DATASOURCE_PASSWORD=oenexa_password
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+    depends_on:
+      - mysql
+      - kafka
+
   # ── Wallet Service (7 Wallet Types, Balances, Ledgers) ──
   wallet-service:
     image: ghcr.io/oenexa/oenexa-core/wallet-service:latest

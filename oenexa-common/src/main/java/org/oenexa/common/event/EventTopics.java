@@ -124,6 +124,32 @@ public final class EventTopics {
     public static final String LIQUIDITY_ORDER_EXECUTED = "liquidity.order.executed";
     public static final String TOPIC_LIQUIDITY_EVENTS = "liquidity-events";
 
+    // Phase 12 & 14: Order Management System (OMS) & Multi-Exchange Settlement Topics
+    public static final String OMS_ORDER_CREATED = "order.created";
+    public static final String OMS_ORDER_ROUTED = "order.routed";
+    public static final String OMS_ORDER_PARTIALLY_FILLED = "order.partially_filled";
+    public static final String OMS_ORDER_FILLED = "order.filled";
+    public static final String OMS_ORDER_CANCELLED = "order.cancelled";
+    public static final String OMS_ORDER_FAILED = "order.failed";
+    public static final String TOPIC_OMS_ORDER_EVENTS = "oms-order-events";
+
+    public static final String SETTLEMENT_STARTED = "settlement.started";
+    public static final String SETTLEMENT_COMPLETED = "settlement.completed";
+    public static final String TOPIC_SETTLEMENT_EVENTS = "settlement-events";
+
+    // Phase 15: Portfolio Management Topics
+    public static final String PORTFOLIO_UPDATED = "portfolio.updated";
+    public static final String PORTFOLIO_POSITION_CHANGED = "portfolio.position.changed";
+    public static final String TOPIC_PORTFOLIO_EVENTS = "portfolio-events";
+
+    // Phase 16: Multi-Stage Gated Withdrawal Topics
+    public static final String WITHDRAWAL_REQUESTED = "withdrawal.requested";
+    public static final String WITHDRAWAL_APPROVED = "withdrawal.approved";
+    public static final String WITHDRAWAL_BROADCASTED = "withdrawal.broadcasted";
+    public static final String WITHDRAWAL_CONFIRMED = "withdrawal.confirmed";
+    public static final String WITHDRAWAL_REJECTED = "withdrawal.rejected";
+    public static final String TOPIC_WITHDRAWAL_EVENTS = "withdrawal-events";
+
     // Internal Ledger Accounting Topics (Phase 6)
     public static final String DEPOSIT_CREDIT = "deposit.credit";
     public static final String TRADE_TRANSFER = "trade.transfer";

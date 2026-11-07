@@ -88,6 +88,26 @@ services:
       - mysql
       - kafka
 
+  # ── Blockchain Monitoring Service (Multi-Node RPC Scanners & Deposit Processing) ──
+  blockchain-monitoring-service:
+    image: ghcr.io/oenexa/oenexa-core/blockchain-monitoring-service:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.monitoring
+    container_name: oenexa-core-monitoring
+    restart: unless-stopped
+    ports:
+      - "8088:8088"
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/oenexa_monitoring?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf-8&useSSL=false
+      - SPRING_DATASOURCE_USERNAME=oenexa
+      - SPRING_DATASOURCE_PASSWORD=oenexa_password
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+    depends_on:
+      - mysql
+      - kafka
+
   # ── Wallet Service (7 Wallet Types, Balances, Ledgers) ──
   wallet-service:
     image: ghcr.io/oenexa/oenexa-core/wallet-service:latest

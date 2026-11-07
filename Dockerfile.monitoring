@@ -1,0 +1,9 @@
+FROM eclipse-temurin:25-jre-alpine
+
+WORKDIR /app
+
+COPY oenexa-blockchain-monitoring-service/build/libs/oenexa-blockchain-monitoring-service-*.jar app.jar
+
+EXPOSE 8088
+
+ENTRYPOINT ["java", "-jar", "app.jar"]

@@ -1,0 +1,179 @@
+package org.oenexa.monitoring.service;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.oenexa.monitoring.dto.DepositTrackingResponse;
+import org.oenexa.monitoring.dto.DetectedTransactionDto;
+import org.oenexa.monitoring.dto.RegisterMonitoredAddressRequest;
+import org.oenexa.monitoring.entity.DepositStatus;
+import org.oenexa.monitoring.entity.MonitoredAddressEntity;
+import org.oenexa.monitoring.kafka.FakeDepositEventPublisher;
+import org.oenexa.monitoring.repository.BlockchainDepositRepository;
+import org.oenexa.monitoring.repository.MonitoredAddressRepository;
+import org.oenexa.monitoring.repository.MonitoredChainRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest
+@ActiveProfiles("test")
+@Transactional
+@DisplayName("Deposit Processing Service Test Suite")
+class DepositProcessingServiceTest {
+
+    @Autowired
+    private DepositProcessingService depositService;
+
+    @Autowired
+    private BlockchainMonitoringService monitoringService;
+
+    @Autowired
+    private MonitoredAddressRepository addressRepository;
+
+    @Autowired
+    private BlockchainDepositRepository depositRepository;
+
+    @Autowired
+    private MonitoredChainRepository chainRepository;
+
+    @Autowired
+    private FakeDepositEventPublisher fakePublisher;
+
+    @BeforeEach
+    void setUp() {
+        depositRepository.deleteAll();
+        addressRepository.deleteAll();
+        fakePublisher.clear();
+    }
+
+    @Test
+    @DisplayName("Register user deposit address and retrieve by userId")
+    void testRegisterAddress() {
+        depositService.registerAddress(RegisterMonitoredAddressRequest.builder()
+                .userId(100001L)
+                .walletId(10L)
+                .blockchain("BITCOIN")
+                .currency("BTC")
+                .address("bc1q9xsamplebtcaddress123456789")
+                .build());
+
+        List<MonitoredAddressEntity> addrs = depositService.getUserAddresses(100001L);
+        assertEquals(1, addrs.size());
+        assertEquals("bc1q9xsamplebtcaddress123456789", addrs.get(0).getAddress());
+        assertEquals("BITCOIN", addrs.get(0).getBlockchain());
+        assertEquals("BTC", addrs.get(0).getCurrency());
+    }
+
+    @Test
+    @DisplayName("Ignore detected transaction if destination address is not an Oenexa user address")
+    void testIgnoreUnmonitoredTransaction() {
+        DetectedTransactionDto tx = DetectedTransactionDto.builder()
+                .txHash("0xexternal-random-tx")
+                .blockchain("ETHEREUM")
+                .currency("ETH")
+                .amount(new BigDecimal("5.0"))
+                .destinationAddress("0xRandomExternalAddressNotInSystem")
+                .blockNumber(20000000L)
+                .build();
+
+        DepositTrackingResponse res = depositService.processDetectedTransaction(tx);
+        assertNull(res);
+        assertTrue(depositRepository.findAll().isEmpty());
+        assertTrue(fakePublisher.getDetectedEvents().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Complete deposit lifecycle: DETECTED -> PENDING (1/12) -> CONFIRMED (12/12) -> Event Published")
+    void testDepositFullLifecycle() {
+        String userEthAddress = "0xmytestuserethereumdepositaddress";
+        depositService.registerAddress(RegisterMonitoredAddressRequest.builder()
+                .userId(100002L)
+                .walletId(22L)
+                .blockchain("ETHEREUM")
+                .currency("ETH")
+                .address(userEthAddress)
+                .build());
+
+        DetectedTransactionDto tx = DetectedTransactionDto.builder()
+                .txHash("0xeth-deposit-tx-12345")
+                .blockchain("ETHEREUM")
+                .currency("ETH")
+                .amount(new BigDecimal("2.500000000000000000"))
+                .senderAddress("0xsenderwallet")
+                .destinationAddress(userEthAddress)
+                .blockNumber(20000000L)
+                .blockHash("0xblockhash20000000")
+                .isSuccess(true)
+                .build();
+
+        // 1. Process initial detection
+        DepositTrackingResponse initial = depositService.processDetectedTransaction(tx);
+        assertNotNull(initial);
+        assertEquals("0xeth-deposit-tx-12345", initial.getTxHash());
+        assertEquals(DepositStatus.PENDING, initial.getStatus());
+        assertEquals(1, initial.getConfirmationCount());
+        assertEquals(12, initial.getRequiredConfirmations());
+        assertEquals(100002L, initial.getUserId());
+
+        // Verify events published: 1 detected, 1 pending
+        assertEquals(1, fakePublisher.getDetectedEvents().size());
+        assertEquals(1, fakePublisher.getPendingEvents().size());
+        assertTrue(fakePublisher.getConfirmedEvents().isEmpty());
+
+        // 2. Simulate intermediate block (6 confirmations out of 12)
+        DepositTrackingResponse intermediate = depositService.updateDepositConfirmations("0xeth-deposit-tx-12345", 20000005L);
+        assertEquals(6, intermediate.getConfirmationCount());
+        assertEquals(DepositStatus.PENDING, intermediate.getStatus());
+
+        // 3. Simulate arrival of block 20000012 (13 confirmations >= 12 threshold)
+        DepositTrackingResponse confirmed = depositService.updateDepositConfirmations("0xeth-deposit-tx-12345", 20000012L);
+        assertEquals(13, confirmed.getConfirmationCount());
+        assertEquals(DepositStatus.CONFIRMED, confirmed.getStatus());
+        assertNotNull(confirmed.getConfirmedAt());
+
+        // Verify confirmed event published
+        assertEquals(1, fakePublisher.getConfirmedEvents().size());
+    }
+
+    @Test
+    @DisplayName("Single confirmation chain (Cosmos/Ripple) confirms immediately on detection")
+    void testImmediateConfirmation() {
+        String xrpAddress = "rUserDestinationXrpAddress12345";
+        depositService.registerAddress(RegisterMonitoredAddressRequest.builder()
+                .userId(100003L)
+                .walletId(33L)
+                .blockchain("RIPPLE")
+                .currency("XRP")
+                .address(xrpAddress)
+                .memoTag("123456789")
+                .build());
+
+        DetectedTransactionDto tx = DetectedTransactionDto.builder()
+                .txHash("xrp-tx-99999")
+                .blockchain("RIPPLE")
+                .currency("XRP")
+                .amount(new BigDecimal("1000.000000"))
+                .destinationAddress(xrpAddress)
+                .memoTag("123456789")
+                .blockNumber(88000001L)
+                .isSuccess(true)
+                .build();
+
+        DepositTrackingResponse res = depositService.processDetectedTransaction(tx);
+        assertNotNull(res);
+        assertEquals(DepositStatus.CONFIRMED, res.getStatus());
+        assertEquals(1, res.getConfirmationCount());
+        assertEquals(1, res.getRequiredConfirmations());
+        assertNotNull(res.getConfirmedAt());
+
+        assertEquals(1, fakePublisher.getDetectedEvents().size());
+        assertEquals(1, fakePublisher.getConfirmedEvents().size());
+    }
+}

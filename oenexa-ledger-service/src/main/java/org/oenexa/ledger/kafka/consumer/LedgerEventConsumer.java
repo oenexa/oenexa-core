@@ -29,7 +29,7 @@ public class LedgerEventConsumer {
         this.objectMapper = objectMapper != null ? objectMapper : new ObjectMapper();
     }
 
-    @KafkaListener(topics = {EventTopics.WALLET_DEPOSIT_COMPLETED, "wallet.deposit.completed"},
+    @KafkaListener(topics = {EventTopics.WALLET_DEPOSIT_COMPLETED, "wallet.deposit.completed", EventTopics.DEPOSIT_CONFIRMED, "deposit.confirmed"},
                    groupId = "oenexa-ledger-deposit-group")
     public void handleDepositCompleted(String message) {
         log.info("Received deposit completed event for ledger accounting: {}", message);

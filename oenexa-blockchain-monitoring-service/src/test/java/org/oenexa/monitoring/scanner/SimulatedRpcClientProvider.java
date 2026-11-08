@@ -30,6 +30,25 @@ public class SimulatedRpcClientProvider implements RpcClientProvider {
     }
 
     private void initDefaultFixtures() {
+        // OENEXA oen_blockHeight
+        setResponse("oen_blockHeight", "{\"result\": 10500}");
+        // OENEXA oen_blockByHeight
+        setResponse("oen_blockByHeight", """
+            {
+              "result": {
+                "hash": "0xoenexablockhash1234567890abcdef1234567890abcdef1234567890abcdef",
+                "height": 10500,
+                "transactions": [
+                  {
+                    "hash": "0xoenexatxhash111122223333444455556666777788889999aaaabbbbccccddddeeee",
+                    "from": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "to": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "amount": 25000000000
+                  }
+                ]
+              }
+            }
+        """);
         // Bitcoin getblockcount
         setResponse("getblockcount", "{\"result\": 840005}");
         // Bitcoin getblockhash

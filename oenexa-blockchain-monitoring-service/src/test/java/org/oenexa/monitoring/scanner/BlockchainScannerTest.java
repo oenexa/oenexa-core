@@ -18,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class BlockchainScannerTest {
 
     @Autowired
+    private OenexaNodeScanner oenexaScanner;
+    @Autowired
     private BitcoinNodeScanner bitcoinScanner;
 
     @Autowired
@@ -105,5 +107,26 @@ class BlockchainScannerTest {
         assertEquals("SOL", tx.getCurrency());
         assertEquals(new BigDecimal("5.000000000"), tx.getAmount());
         assertEquals("SolTestUserDestinationAddress11111111111", tx.getDestinationAddress());
+    }
+
+    @Test
+    @DisplayName("OENEXA L1 Scanner - Get latest block and decode native OEN transfer with 9 decimals")
+    void testOenexaScanner() {
+        assertTrue(oenexaScanner.supports("OENEXA"));
+        assertTrue(oenexaScanner.supports("OEN"));
+        assertTrue(oenexaScanner.supports("OENEXA_PQC"));
+
+        Long blockNum = oenexaScanner.getLatestBlockNumber("http://127.0.0.1:8545");
+        assertNotNull(blockNum);
+        assertEquals(10500L, blockNum);
+
+        List<DetectedTransactionDto> txs = oenexaScanner.scanBlock("OENEXA", "http://127.0.0.1:8545", 10500L);
+        assertFalse(txs.isEmpty());
+        DetectedTransactionDto tx = txs.get(0);
+        assertEquals("0xoenexatxhash111122223333444455556666777788889999aaaabbbbccccddddeeee", tx.getTxHash());
+        assertEquals("OENEXA", tx.getBlockchain());
+        assertEquals("OEN", tx.getCurrency());
+        assertEquals(new BigDecimal("25.000000000"), tx.getAmount());
+        assertEquals("0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", tx.getDestinationAddress());
     }
 }

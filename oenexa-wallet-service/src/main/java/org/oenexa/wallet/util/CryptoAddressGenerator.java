@@ -33,7 +33,9 @@ public final class CryptoAddressGenerator {
                 userId, curr, chain);
         byte[] hash = sha256(input.getBytes(StandardCharsets.UTF_8));
 
-        if (chain.contains("XRP") || chain.contains("RIPPLE") || curr.equals("XRP")) {
+        if (chain.contains("OENEXA") || chain.contains("OEN") || curr.equals("OEN")) {
+            return generateOenexaNativeAddress(hash);
+        } else if (chain.contains("XRP") || chain.contains("RIPPLE") || curr.equals("XRP")) {
             return generateRippleAddress(hash);
         } else if (chain.contains("DOGE") || chain.contains("DOGECOIN") || curr.equals("DOGE")) {
             return generateDogecoinAddress(hash);
@@ -79,7 +81,21 @@ public final class CryptoAddressGenerator {
         String addr = address.trim();
         String chain = blockchain.toUpperCase();
 
-        if (chain.contains("XRP") || chain.contains("RIPPLE")) {
+        if (chain.contains("OENEXA") || chain.contains("OEN")) {
+            if (!addr.startsWith("0x") && !addr.startsWith("0X")) {
+                return false;
+            }
+            if (addr.length() != 66 && addr.length() != 42) {
+                return false;
+            }
+            String hex = addr.substring(2);
+            for (char c : hex.toCharArray()) {
+                if (Character.digit(c, 16) == -1) {
+                    return false;
+                }
+            }
+            return true;
+        } else if (chain.contains("XRP") || chain.contains("RIPPLE")) {
             if (!addr.startsWith("r") || addr.length() < 25 || addr.length() > 35) {
                 return false;
             }
@@ -159,6 +175,14 @@ public final class CryptoAddressGenerator {
             }
         }
         return true;
+    }
+
+    private static String generateOenexaNativeAddress(byte[] hash) {
+        StringBuilder sb = new StringBuilder("0x");
+        for (byte b : hash) {
+            sb.append(String.format("%02x", b));
+        }
+        return sb.toString();
     }
 
     private static String generateEvmAddress(byte[] hash) {

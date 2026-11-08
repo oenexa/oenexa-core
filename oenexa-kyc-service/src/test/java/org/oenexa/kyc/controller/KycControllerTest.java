@@ -271,4 +271,78 @@ public class KycControllerTest {
         assertThat(response.getBody().isSuccess()).isTrue();
         assertThat(response.getBody().getData()).hasSize(5);
     }
+
+    @Test
+    @DisplayName("When getRealKycOverview is invoked, Then return 200 OK with overview structure")
+    void testGetRealKycOverview() {
+        ResponseEntity<ApiResponse<RealKycOverviewDto>> response = kycController.getRealKycOverview(null);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().isSuccess()).isTrue();
+        assertThat(response.getBody().getData().userId()).isEqualTo(testUserId);
+    }
+
+    @Test
+    @DisplayName("When submitTier1 is invoked, Then return 200 OK with TIER_1_BASIC")
+    void testSubmitTier1Endpoint() {
+        RealTier1SubmissionRequest request = new RealTier1SubmissionRequest(
+                "Jane", "Doe", "Jane Doe", java.time.LocalDate.of(1996, 7, 20), "FEMALE",
+                "US", "200 Broadway", "New York", "NY", "10001", "US", "SSN-JANE-1", "TAX-JANE"
+        );
+
+        ResponseEntity<ApiResponse<RealKycOverviewDto>> response = kycController.submitTier1(null, request);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(response.getBody().getData().currentTier()).isEqualTo(KycTier.TIER_1_BASIC);
+        assertThat(response.getBody().getData().tier1Completed()).isTrue();
+    }
+
+    @Test
+    @DisplayName("When submitTier2 is invoked, Then return 200 OK and auto-evaluate to TIER_2_VERIFIED")
+    void testSubmitTier2Endpoint() {
+        RealTier1SubmissionRequest req1 = new RealTier1SubmissionRequest(
+                "Bob", "Builder", "Bob Builder", java.time.LocalDate.of(1990, 4, 10), "MALE",
+                "US", "300 Elm St", "Austin", "TX", "73301", "US", "SSN-BOB", null
+        );
+        kycController.submitTier1(null, req1);
+
+        RealTier2SubmissionRequest req2 = new RealTier2SubmissionRequest(
+                "PASSPORT", "US-BOB-99", "US", java.time.LocalDate.now().plusYears(4),
+                "https://storage.oenexa.com/kyc/bob-front.jpg", null,
+                "https://storage.oenexa.com/kyc/bob-selfie.jpg", 95, 94, null
+        );
+
+        ResponseEntity<ApiResponse<RealKycOverviewDto>> response = kycController.submitTier2(null, req2);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(response.getBody().getData().currentTier()).isEqualTo(KycTier.TIER_2_VERIFIED);
+        assertThat(response.getBody().getData().status()).isEqualTo(KycStatus.VERIFIED);
+    }
+
+    @Test
+    @DisplayName("When submitTier3 is invoked, Then return 200 OK and upgrade to TIER_3_ENHANCED")
+    void testSubmitTier3Endpoint() {
+        RealTier1SubmissionRequest req1 = new RealTier1SubmissionRequest(
+                "Diana", "Prince", "Diana Prince", java.time.LocalDate.of(1985, 11, 2), "FEMALE",
+                "US", "Gateway City", "Gateway", "CA", "90210", "US", "SSN-DIANA", null
+        );
+        kycController.submitTier1(null, req1);
+
+        RealTier2SubmissionRequest req2 = new RealTier2SubmissionRequest(
+                "NATIONAL_ID", "ID-DIANA-1", "US", java.time.LocalDate.now().plusYears(3),
+                "front.png", "back.png", "selfie.png", 96, 95, null
+        );
+        kycController.submitTier2(null, req2);
+
+        RealTier3SubmissionRequest req3 = new RealTier3SubmissionRequest(
+                "BANK_STATEMENT", "https://storage.oenexa.com/kyc/bank-statement.pdf",
+                java.time.LocalDate.now().minusDays(20), "Gateway City"
+        );
+
+        ResponseEntity<ApiResponse<RealKycOverviewDto>> response = kycController.submitTier3(null, req3);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(response.getBody().getData().currentTier()).isEqualTo(KycTier.TIER_3_ENHANCED);
+    }
 }

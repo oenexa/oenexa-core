@@ -45,6 +45,53 @@ public class KycController {
         return ResponseEntity.ok(ApiResponse.success("Enterprise KYC profile status retrieved", profile));
     }
 
+    // ─────────────────────────────────────────────────────────────────────────
+    // Real-World Scenario Tier Verification Endpoints
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @GetMapping("/overview")
+    public ResponseEntity<ApiResponse<RealKycOverviewDto>> getRealKycOverview(
+            @RequestParam(value = "userId", required = false) UUID targetUserId
+    ) {
+        UUID userId = targetUserId != null ? targetUserId : SecurityUtils.getCurrentUserId();
+        RealKycOverviewDto overview = kycService.getRealKycOverview(userId);
+        return ResponseEntity.ok(ApiResponse.success("Real scenario KYC overview retrieved", overview));
+    }
+
+    @PostMapping("/verify/tier1")
+    public ResponseEntity<ApiResponse<RealKycOverviewDto>> submitTier1(
+            @RequestParam(value = "userId", required = false) UUID targetUserId,
+            @Validated @RequestBody RealTier1SubmissionRequest request
+    ) {
+        UUID userId = targetUserId != null ? targetUserId : SecurityUtils.getCurrentUserId();
+        RealKycOverviewDto overview = kycService.submitTier1(userId, request);
+        return ResponseEntity.ok(ApiResponse.success("Tier 1 Basic Identity verification completed", overview));
+    }
+
+    @PostMapping("/verify/tier2")
+    public ResponseEntity<ApiResponse<RealKycOverviewDto>> submitTier2(
+            @RequestParam(value = "userId", required = false) UUID targetUserId,
+            @Validated @RequestBody RealTier2SubmissionRequest request
+    ) {
+        UUID userId = targetUserId != null ? targetUserId : SecurityUtils.getCurrentUserId();
+        RealKycOverviewDto overview = kycService.submitTier2(userId, request);
+        return ResponseEntity.ok(ApiResponse.success("Tier 2 Government ID and Biometric verification evaluated", overview));
+    }
+
+    @PostMapping("/verify/tier3")
+    public ResponseEntity<ApiResponse<RealKycOverviewDto>> submitTier3(
+            @RequestParam(value = "userId", required = false) UUID targetUserId,
+            @Validated @RequestBody RealTier3SubmissionRequest request
+    ) {
+        UUID userId = targetUserId != null ? targetUserId : SecurityUtils.getCurrentUserId();
+        RealKycOverviewDto overview = kycService.submitTier3(userId, request);
+        return ResponseEntity.ok(ApiResponse.success("Tier 3 Proof of Address verification completed", overview));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Standard Enterprise Endpoints
+    // ─────────────────────────────────────────────────────────────────────────
+
     @PostMapping
     public ResponseEntity<ApiResponse<EnterpriseKycProfileDto>> initializeKyc(
             @RequestBody(required = false) KycStartRequest request

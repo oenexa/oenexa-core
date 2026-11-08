@@ -7,6 +7,7 @@ import org.oenexa.common.constant.KycLevel;
 import org.oenexa.common.entity.AuditableEntity;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 @Entity
@@ -88,6 +89,82 @@ public class KycProfileEntity extends AuditableEntity {
 
     @Column(name = "tax_id")
     private String taxId;
+
+    @Column(name = "first_name")
+    private String firstName;
+
+    @Column(name = "last_name")
+    private String lastName;
+
+    @Column(name = "full_legal_name")
+    private String fullLegalName;
+
+    @Column(name = "date_of_birth")
+    private LocalDate dateOfBirth;
+
+    @Column(name = "gender")
+    private String gender;
+
+    @Column(name = "id_type")
+    private String idType;
+
+    @Column(name = "id_document_number")
+    private String idDocumentNumber;
+
+    @Column(name = "id_issuing_country")
+    private String idIssuingCountry;
+
+    @Column(name = "id_expiration_date")
+    private LocalDate idExpirationDate;
+
+    @Column(name = "id_front_image_url", length = 500)
+    private String idFrontImageUrl;
+
+    @Column(name = "id_back_image_url", length = 500)
+    private String idBackImageUrl;
+
+    @Column(name = "selfie_image_url", length = 500)
+    private String selfieImageUrl;
+
+    @Column(name = "liveness_score")
+    private Integer livenessScore = 0;
+
+    @Column(name = "face_match_score")
+    private Integer faceMatchScore = 0;
+
+    @Column(name = "anti_spoofing_passed")
+    private Boolean antiSpoofingPassed = false;
+
+    @Column(name = "address_proof_url", length = 500)
+    private String addressProofUrl;
+
+    @Column(name = "address_proof_type")
+    private String addressProofType;
+
+    @Column(name = "sanctions_cleared")
+    private Boolean sanctionsCleared = false;
+
+    @Column(name = "pep_cleared")
+    private Boolean pepCleared = false;
+
+    @Column(name = "mrz_data")
+    private String mrzData;
+
+    @Column(name = "ocr_confidence")
+    private Integer ocrConfidence = 0;
+
+    public String resolveLegalName() {
+        if (fullLegalName != null && !fullLegalName.trim().isEmpty()) {
+            return fullLegalName.trim();
+        }
+        if (firstName != null && !firstName.trim().isEmpty()) {
+            return (firstName + " " + (lastName != null ? lastName : "")).trim();
+        }
+        if (idNumber != null && !idNumber.trim().isEmpty()) {
+            return idNumber.trim();
+        }
+        return userId != null ? userId.toString() : "UNKNOWN";
+    }
 
     public KycProfileEntity() {
         super();

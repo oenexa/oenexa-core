@@ -7,5 +7,6 @@ public enum ChainType {
     SOLANA,
     XRP_LEDGER,
     SUBSTRATE,
-    COSMOS
+    COSMOS,
+    OENEXA_PQC
 }

@@ -267,7 +267,15 @@ class AssetServiceTest {
     void testGetListedCoinsEnrichedWithDeepMetadataAndLiveMarketStats() {
         List<CoinDetailResponse> coins = assetService.getListedCoins();
         assertNotNull(coins);
-        assertEquals(15, coins.size());
+        assertEquals(16, coins.size());
+
+        CoinDetailResponse oen = coins.stream().filter(c -> c.getSymbol().equals("OEN")).findFirst().orElse(null);
+        assertNotNull(oen);
+        assertEquals("Oenexa", oen.getName());
+        assertEquals("https://oenexa.com", oen.getWebsiteUrl());
+        assertEquals("2026-10-01", oen.getLaunchDate());
+        assertEquals(2, oen.getNetworks().size());
+        assertTrue(oen.getCurrentPriceUsd().compareTo(BigDecimal.ZERO) > 0);
 
         CoinDetailResponse btc = coins.stream().filter(c -> c.getSymbol().equals("BTC")).findFirst().orElse(null);
         assertNotNull(btc);
@@ -298,6 +306,13 @@ class AssetServiceTest {
     @Test
     @DisplayName("Successfully retrieve individual coin detail with official website, genesis date, and deep description")
     void testGetCoinDetail() {
+        CoinDetailResponse oenDetail = assetService.getCoinDetail("OEN");
+        assertNotNull(oenDetail);
+        assertEquals("OEN", oenDetail.getSymbol());
+        assertEquals("Oenexa", oenDetail.getName());
+        assertEquals("https://oenexa.com", oenDetail.getWebsiteUrl());
+        assertTrue(oenDetail.getDescription().contains("Layer-1 post-quantum"));
+
         CoinDetailResponse sol = assetService.getCoinDetail("SOL");
         assertNotNull(sol);
         assertEquals("SOL", sol.getSymbol());

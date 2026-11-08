@@ -363,6 +363,15 @@ public class AssetServiceImpl implements AssetService {
 
         log.info("Seeding all 15 premier crypto assets with official CDN logos, websites, genesis dates, and networks...");
 
+        seedCoin("OEN", "Oenexa", 9, "https://oenexa.com/logo.png",
+                "https://oenexa.com", "2026-10-01", "oenexa",
+                "OENEXA (OEN) is the native Layer-1 post-quantum blockchain coin of the OENEXA ecosystem. Operating with NIST Post-Quantum Cryptography (ML-DSA-65 and ML-KEM-768), PBFT consensus with sub-second finality, pure-Go WASM runtime (wazero), dual-pool privacy (transparent t-addr and shielded z-addr), and powering the Oenexa Cortex green AI data center compute grid.",
+                new BigDecimal("1.0"), new BigDecimal("1.0"), new BigDecimal("500000.0"), true,
+                List.of(
+                        new NetworkSeed("OENEXA", "OENEXA L1 Native (ML-DSA-65)", null, 9, new BigDecimal("1.0"), new BigDecimal("1.0"), new BigDecimal("0.01"), 1, false),
+                        new NetworkSeed("OENEXA_SHIELDED", "OENEXA Shielded Pool (z-addr)", null, 9, new BigDecimal("5.0"), new BigDecimal("5.0"), new BigDecimal("0.05"), 1, false)
+                ));
+
         seedCoin("BTC", "Bitcoin", 8, "https://coin-images.coingecko.com/coins/images/1/large/bitcoin.png",
                 "https://bitcoin.org", "2009-01-03", "bitcoin",
                 "Bitcoin is the world's first decentralized digital currency created by Satoshi Nakamoto in 2009. Powered by Proof-of-Work (PoW) consensus with a fixed supply cap of 21 million BTC, it serves as the premier global store of value and foundational digital reserve asset.",

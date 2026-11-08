@@ -33,6 +33,7 @@ public class CoinMarketDataServiceImpl implements CoinMarketDataService {
 
     // Circulating supplies for institutional market cap calculation
     private static final Map<String, BigDecimal> CIRCULATING_SUPPLIES = Map.ofEntries(
+            Map.entry("OEN", new BigDecimal("10000000")),
             Map.entry("BTC", new BigDecimal("19780000")),
             Map.entry("ETH", new BigDecimal("120400000")),
             Map.entry("USDT", new BigDecimal("118000000000")),
@@ -52,6 +53,7 @@ public class CoinMarketDataServiceImpl implements CoinMarketDataService {
 
     // Total supplies
     private static final Map<String, BigDecimal> TOTAL_SUPPLIES = Map.ofEntries(
+            Map.entry("OEN", new BigDecimal("100000000")),
             Map.entry("BTC", new BigDecimal("21000000")),
             Map.entry("ETH", new BigDecimal("120400000")),
             Map.entry("USDT", new BigDecimal("118000000000")),
@@ -71,6 +73,12 @@ public class CoinMarketDataServiceImpl implements CoinMarketDataService {
 
     // Institutional benchmark fallbacks ensuring 100% offline and test resilience
     private static final Map<String, CoinMarketStats> BENCHMARK_FALLBACKS = Map.ofEntries(
+            Map.entry("OEN", CoinMarketStats.builder()
+                    .price(new BigDecimal("12.50")).change24h(new BigDecimal("8.45"))
+                    .high24h(new BigDecimal("13.20")).low24h(new BigDecimal("11.80"))
+                    .volume24h(new BigDecimal("45000000")).marketCap(new BigDecimal("125000000"))
+                    .circulatingSupply(new BigDecimal("10000000")).totalSupply(new BigDecimal("100000000"))
+                    .maxSupply(new BigDecimal("100000000")).build()),
             Map.entry("BTC", CoinMarketStats.builder()
                     .price(new BigDecimal("68500.00")).change24h(new BigDecimal("2.45"))
                     .high24h(new BigDecimal("69200.00")).low24h(new BigDecimal("66800.00"))

@@ -100,6 +100,17 @@ class CryptoAddressGeneratorTest {
     }
 
     @Test
+    @DisplayName("Should generate valid OENEXA Layer-1 Post-Quantum address starting with 0x and 66 chars")
+    void testOenexaAddressGeneration() {
+        String oenAddr = CryptoAddressGenerator.generateAddress(TEST_USER_ID, "OEN", "OENEXA");
+        assertNotNull(oenAddr);
+        assertTrue(oenAddr.startsWith("0x"), "Oenexa address must start with 0x");
+        assertEquals(66, oenAddr.length(), "Oenexa 32-byte PQC address must be 66 characters");
+        assertTrue(CryptoAddressGenerator.isValidAddress(oenAddr, "OENEXA"));
+        assertTrue(CryptoAddressGenerator.isValidAddress(oenAddr, "OEN"));
+    }
+
+    @Test
     @DisplayName("Should generate valid Cosmos Hub address starting with cosmos1 and memo tag")
     void testCosmosAddressGeneration() {
         String atomAddr = CryptoAddressGenerator.generateAddress(TEST_USER_ID, "ATOM", "Cosmos");

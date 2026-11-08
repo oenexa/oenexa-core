@@ -129,6 +129,7 @@ public class BlockchainMonitoringServiceImpl implements BlockchainMonitoringServ
 
         log.info("Initializing monitored blockchain nodes with confirmation thresholds...");
         List<MonitoredChainEntity> defaults = List.of(
+                MonitoredChainEntity.builder().blockchain("OENEXA").chainType(ChainType.OENEXA_PQC).networkName("Oenexa L1 Mainnet").confirmationThreshold(1).rpcUrl("http://127.0.0.1:8545").build(),
                 MonitoredChainEntity.builder().blockchain("BITCOIN").chainType(ChainType.UTXO).networkName("Bitcoin Mainnet").confirmationThreshold(2).rpcUrl("https://rpc.ankr.com/btc").build(),
                 MonitoredChainEntity.builder().blockchain("ETHEREUM").chainType(ChainType.EVM).networkName("Ethereum Mainnet").confirmationThreshold(12).rpcUrl("https://rpc.ankr.com/eth").build(),
                 MonitoredChainEntity.builder().blockchain("BSC").chainType(ChainType.EVM).networkName("BNB Smart Chain").confirmationThreshold(15).rpcUrl("https://rpc.ankr.com/bsc").build(),

@@ -22,4 +22,10 @@ public interface KycService {
     EnterpriseKycProfileDto reviewKyc(UUID userId, KycReviewDtoRequest request);
     EnterpriseKycProfileDto getEnterpriseKycStatus(UUID userId);
     ExplainableDecisionDto evaluateCustomerKyc(UUID userId, String countryCode, String productType, String channel, boolean isTorOrVpn, double ownershipPercentage);
+
+    // Real-World Scenario Tier Verification Endpoints
+    RealKycOverviewDto getRealKycOverview(UUID userId);
+    RealKycOverviewDto submitTier1(UUID userId, RealTier1SubmissionRequest request);
+    RealKycOverviewDto submitTier2(UUID userId, RealTier2SubmissionRequest request);
+    RealKycOverviewDto submitTier3(UUID userId, RealTier3SubmissionRequest request);
 }

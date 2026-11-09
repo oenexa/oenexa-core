@@ -53,57 +53,57 @@ OENEXA follows a **Domain-Driven Design (DDD)** approach with **microservices ar
 ### High-Level Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────────────────┐
-│                           CLIENT LAYER                                  │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐              │
-│  │ Web App  │  │Mobile App│  │ API Client│  │Admin Panel│              │
-│  │(React 19)│  │(RN)      │  │(REST/WS) │  │(React)   │              │
-│  └────┬─────┘  └────┬─────┘  └────┬─────┘  └────┬─────┘              │
-└───────┼──────────────┼──────────────┼──────────────┼────────────────────┘
-        │              │              │              │
-        └──────────────┼──────────────┼──────────────┘
+┌────────────────────────────────────────────────────────────────────────┐
+│                           CLIENT LAYER                                 │
+│  ┌──────────┐  ┌───────────┐  ┌──────────┐  ┌───────────┐              │
+│  │ Web App  │  │Mobile App │  │API Client│  │Admin Panel│              │
+│  │(React 19)│  │  (RN)     │  │(REST/WS) │  │(React)    │              │
+│  └────┬─────┘  └─────┬─────┘  └─────┬────┘  └─────┬─────┘              │
+└───────┼──────────────┼──────────────┼─────────────┼────────────────────┘
+        │              │              │             │
+        └──────────────┼──────────────┼─────────────┘
                        │              │
                        ▼              ▼
-┌─────────────────────────────────────────────────────────────────────────┐
-│                    API GATEWAY LAYER (:8080)                            │
+┌──────────────────────────────────────────────────────────────────────┐
+│                    API GATEWAY LAYER (:8080)                         │
 │  ┌───────────┐ ┌───────────┐ ┌───────────┐ ┌───────────┐             │
 │  │Rate Limit │ │JWT Verify │ │  Routing  │ │Circuit Brk│             │
 │  └───────────┘ └───────────┘ └───────────┘ └───────────┘             │
-└─────────────────────────────┬───────────────────────────────────────────┘
+└─────────────────────────────┬────────────────────────────────────────┘
                               │
                               ▼
-┌─────────────────────────────────────────────────────────────────────────┐
-│                     MICROSERVICES LAYER                                  │
-│                                                                         │
+┌──────────────────────────────────────────────────────────────────────┐
+│                     MICROSERVICES LAYER                              │
+│                                                                      │
 │  ┌─────────────┐ ┌────────────┐ ┌───────────┐ ┌───────────────┐      │
 │  │  Identity   │ │    User    │ │    KYC    │ │    Wallet     │      │
 │  │  :8081      │ │   :8082    │ │   :8083   │ │    :8084      │      │
 │  └─────────────┘ └────────────┘ └───────────┘ └───────────────┘      │
-│                                                                         │
+│                                                                      │
 │  ┌─────────────┐ ┌────────────┐ ┌───────────┐ ┌───────────────┐      │
 │  │  Trading    │ │  Matching  │ │  Payment  │ │   Security    │      │
 │  │  :8085      │ │  :8086     │ │   :8087   │ │    :8088      │      │
 │  └─────────────┘ └────────────┘ └───────────┘ └───────────────┘      │
-│                                                                         │
+│                                                                      │
 │  ┌─────────────┐ ┌────────────┐ ┌───────────┐ ┌───────────────┐      │
 │  │Notification │ │ Reporting  │ │   Audit   │ │ Market Data   │      │
 │  │  :8089      │ │  :8090     │ │   :8091   │ │    :8092      │      │
 │  └─────────────┘ └────────────┘ └───────────┘ └───────────────┘      │
-│                                                                         │
+│                                                                      │
 │  ┌─────────────┐ ┌────────────┐ ┌───────────┐ ┌───────────────┐      │
 │  │   Admin     │ │Risk Engine │ │ Analytics │ │   Banking     │      │
 │  │   :8093     │ │   :8094    │ │   :8095   │ │    :8096      │      │
 │  └─────────────┘ └────────────┘ └───────────┘ └───────────────┘      │
-└─────────────────────────────┬───────────────────────────────────────────┘
+└─────────────────────────────┬────────────────────────────────────────┘
                               │
                               ▼
-┌─────────────────────────────────────────────────────────────────────────┐
-│                        DATA LAYER                                       │
+┌──────────────────────────────────────────────────────────────────────┐
+│                        DATA LAYER                                    │
 │  ┌───────────┐ ┌───────────┐ ┌───────────┐ ┌───────────┐             │
 │  │ MySQL 9+  │ │ Redis 8+  │ │  Kafka 4+ │ │Elastic 9+ │             │
 │  │(10 DBs)   │ │(Cache/Sess│ │(Events)   │ │(Search)   │             │
 │  └───────────┘ └───────────┘ └───────────┘ └───────────┘             │
-└─────────────────────────────────────────────────────────────────────────┘
+└──────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
@@ -537,19 +537,19 @@ Code Push → PR → CI Pipeline → Merge → CD Pipeline → Deploy
 
 ### PHASE 1: FOUNDATION (Months 1–4) — [STATUS: 100% COMPLETE ✅]
 
-| Step | Task                                  | Module(s)                             | Duration   | Status           | Verification Record                                                         |
-|------|---------------------------------------|---------------------------------------|------------|------------------|-----------------------------------------------------------------------------|
-| 1    | Create multi-module Gradle project    | Root                                  | Week 1     | **COMPLETED** ✅ | 19 modules registered in settings.gradle.kts, Java 25 toolchain             |
-| 2    | Configure shared libraries            | oenexa-common, oenexa-security-common | Week 1–2   | **COMPLETED** ✅ | 100% JaCoCo coverage (CryptoUtils, ValidationUtils, JwtTokenProvider, etc.) |
-| 3    | Set up Docker Compose infrastructure  | Infrastructure                        | Week 2     | **COMPLETED** ✅ | docker-compose.yml + scripts/init-databases.sql (10 databases)              |
-| 4    | Set up CI/CD pipelines                | .github/workflows                     | Week 2     | **COMPLETED** ✅ | ackend-ci.yml with Java 25 & Go 1.26 verification                           |
-| 5    | Implement API Gateway                 | oenexa-api-gateway                    | Week 3–4   | **COMPLETED** ✅ | 100% JaCoCo coverage, reactive JWT filter, downstream context               |
-| 6    | Build Identity Service (registration) | oenexa-identity-service               | Week 5–8   | **COMPLETED** ✅ | 100% JaCoCo coverage (1116/1116 instructions, 100/100 branches), real scenario email & phone OTP lifecycle, Kafka user.registered event dispatch |
+| Step | Task                                  | Module(s)                             | Duration   | Status           | Verification Record                                                                                                                                                 |
+|------|---------------------------------------|---------------------------------------|------------|------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| 1    | Create multi-module Gradle project    | Root                                  | Week 1     | **COMPLETED** ✅ | 19 modules registered in settings.gradle.kts, Java 25 toolchain                                                                                                     |
+| 2    | Configure shared libraries            | oenexa-common, oenexa-security-common | Week 1–2   | **COMPLETED** ✅ | 100% JaCoCo coverage (CryptoUtils, ValidationUtils, JwtTokenProvider, etc.)                                                                                         |
+| 3    | Set up Docker Compose infrastructure  | Infrastructure                        | Week 2     | **COMPLETED** ✅ | docker-compose.yml + scripts/init-databases.sql (10 databases)                                                                                                      |
+| 4    | Set up CI/CD pipelines                | .github/workflows                     | Week 2     | **COMPLETED** ✅ | ackend-ci.yml with Java 25 & Go 1.26 verification                                                                                                                   |
+| 5    | Implement API Gateway                 | oenexa-api-gateway                    | Week 3–4   | **COMPLETED** ✅ | 100% JaCoCo coverage, reactive JWT filter, downstream context                                                                                                       |
+| 6    | Build Identity Service (registration) | oenexa-identity-service               | Week 5–8   | **COMPLETED** ✅ | 100% JaCoCo coverage (1116/1116 instructions, 100/100 branches), real scenario email & phone OTP lifecycle, Kafka user.registered event dispatch                    |
 | 7    | Build Identity Service (login, MFA)   | oenexa-identity-service               | Week 9–10  | **COMPLETED** ✅ | 100% JaCoCo coverage, brute force lockout (5 attempts / 30 mins), login audit, session tracking, TOTP MFA challenge, token refresh, Kafka user.login event dispatch |
-| 8    | Build User Service                    | oenexa-user-service                   | Week 11–12 | **COMPLETED** ✅ | 100% JaCoCo coverage, Cucumber BDD tests, profile management                |
-| 9    | Build KYC Service                     | oenexa-kyc-service                    | Week 13–16 | **COMPLETED** ✅ | 100% JaCoCo coverage, document verification, AML screening                  |
-| 10   | Build Notification Service (basic)    | oenexa-notification-service           | Week 13–14 | **COMPLETED** ✅ | 100% JaCoCo coverage, email/SMS event listeners                             |
-| 11   | Build Audit Service (basic)           | oenexa-audit-service                  | Week 15–16 | **COMPLETED** ✅ | 100% JaCoCo coverage, event consumer & audit log recording                  |
+| 8    | Build User Service                    | oenexa-user-service                   | Week 11–12 | **COMPLETED** ✅ | 100% JaCoCo coverage, Cucumber BDD tests, profile management                                                                                                        |
+| 9    | Build KYC Service                     | oenexa-kyc-service                    | Week 13–16 | **COMPLETED** ✅ | 100% JaCoCo coverage, document verification, AML screening                                                                                                          |
+| 10   | Build Notification Service (basic)    | oenexa-notification-service           | Week 13–14 | **COMPLETED** ✅ | 100% JaCoCo coverage, email/SMS event listeners                                                                                                                     |
+| 11   | Build Audit Service (basic)           | oenexa-audit-service                  | Week 15–16 | **COMPLETED** ✅ | 100% JaCoCo coverage, event consumer & audit log recording                                                                                                          |
 
 **Phase 1 Exit Criteria:**
 - ✅ User registration with email + phone verification (Verified in oenexa-identity-service)
@@ -561,14 +561,14 @@ Code Push → PR → CI Pipeline → Merge → CD Pipeline → Deploy
 
 ### PHASE 2: FINANCIAL CORE (Months 5–8) — [STATUS: IN PROGRESS 🔄]
 
-| Step | Task                                  | Module(s)              | Duration   | Status             | Verification Record                              |
-|------|---------------------------------------|------------------------|------------|--------------------|--------------------------------------------------|
+| Step | Task                                  | Module(s)              | Duration   | Status           | Verification Record                                                                                               |
+|------|---------------------------------------|------------------------|------------|------------------|-------------------------------------------------------------------------------------------------------------------|
 | 12   | Build Wallet Service (7 wallet types) | oenexa-wallet-service  | Week 17–22 | **COMPLETED** ✅ | 100% JaCoCo coverage (886/886 instructions, 10/10 branches), 7 wallet types, CRUD, balance linking, state machine |
-| 13   | Implement deposit/withdrawal          | oenexa-wallet-service  | Week 19–22 | **PENDING** ⏳     | To follow Step 12                                |
-| 14   | Implement P2P transfers               | oenexa-wallet-service  | Week 21–24 | **PENDING** ⏳     | To follow Step 13                                |
-| 15   | Build Payment Service                 | oenexa-payment-service | Week 25–28 | **PENDING** ⏳     | Baseline tested (100% coverage)                  |
-| 16   | Build Banking Service (ledger)        | oenexa-banking-service | Week 29–32 | **PENDING** ⏳     | Baseline tested (100% coverage)                  |
-| 17   | Implement fee engine                  | oenexa-payment-service | Week 31–32 | **PENDING** ⏳     | To follow Step 15                                |
+| 13   | Implement deposit/withdrawal          | oenexa-wallet-service  | Week 19–22 | **PENDING** ⏳   | To follow Step 12                                                                                                 |
+| 14   | Implement P2P transfers               | oenexa-wallet-service  | Week 21–24 | **PENDING** ⏳   | To follow Step 13                                                                                                 |
+| 15   | Build Payment Service                 | oenexa-payment-service | Week 25–28 | **PENDING** ⏳   | Baseline tested (100% coverage)                                                                                   |
+| 16   | Build Banking Service (ledger)        | oenexa-banking-service | Week 29–32 | **PENDING** ⏳   | Baseline tested (100% coverage)                                                                                   |
+| 17   | Implement fee engine                  | oenexa-payment-service | Week 31–32 | **PENDING** ⏳   | To follow Step 15                                                                                                 |
 
 **Phase 2 Exit Criteria:**
 - ⏳ All 7 wallet types functional

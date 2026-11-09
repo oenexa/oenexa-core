@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,17 +20,27 @@ func init() {
 }
 
 type MockOrderProducer struct {
-	publishErr error
-	calls      int
+	publishErr       error
+	cancelErr        error
+	createCalls      int
+	cancelCalls      int
+	lastCancelID     string
+	lastCancelUserID int64
 }
 
 func (m *MockOrderProducer) PublishOrderCreated(orderID string, userID int64, asset string, side string, size float64, price float64) error {
-	m.calls++
+	m.createCalls++
 	return m.publishErr
 }
 
+func (m *MockOrderProducer) PublishOrderCancelled(orderID string, userID int64, asset string) error {
+	m.cancelCalls++
+	m.lastCancelID = orderID
+	m.lastCancelUserID = userID
+	return m.cancelErr
+}
+
 func TestHealthEndpoint_GivenRunningService_WhenHealthChecked_ThenReturnsStatusUp(t *testing.T) {
-	// Given: initialized router and HTTP test recorder
 	wsHub := NewWSHub()
 	producer := &MockOrderProducer{}
 	router := NewRouter(producer, wsHub)
@@ -38,10 +49,8 @@ func TestHealthEndpoint_GivenRunningService_WhenHealthChecked_ThenReturnsStatusU
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequest("GET", "/health", nil)
 
-	// When: health endpoint is requested
 	engine.ServeHTTP(w, req)
 
-	// Then: HTTP 200 with status UP is returned
 	if w.Code != http.StatusOK {
 		t.Fatalf("Expected status 200, got %d", w.Code)
 	}
@@ -56,7 +65,6 @@ func TestHealthEndpoint_GivenRunningService_WhenHealthChecked_ThenReturnsStatusU
 }
 
 func TestCreateOrder_GivenInvalidPayloads_WhenSubmitted_ThenReturns400BadRequest(t *testing.T) {
-	// Given: router configured with validation test cases
 	wsHub := NewWSHub()
 	producer := &MockOrderProducer{}
 	router := NewRouter(producer, wsHub)
@@ -87,19 +95,21 @@ func TestCreateOrder_GivenInvalidPayloads_WhenSubmitted_ThenReturns400BadRequest
 			payload:    `{"userId": 1, "asset": "BTC-USD", "side": "BUY", "size": 1.0, "price": 0.0}`,
 			expectCode: http.StatusBadRequest,
 		},
+		{
+			name:       "Invalid side",
+			payload:    `{"userId": 1, "asset": "BTC-USD", "side": "HOLD", "size": 1.0, "price": 50000.0}`,
+			expectCode: http.StatusBadRequest,
+		},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			// Given: invalid payload
 			w := httptest.NewRecorder()
 			req, _ := http.NewRequest("POST", "/api/v1/trading/orders", bytes.NewBufferString(tc.payload))
 			req.Header.Set("Content-Type", "application/json")
 
-			// When: order creation endpoint is called
 			engine.ServeHTTP(w, req)
 
-			// Then: HTTP 400 Bad Request is returned
 			if w.Code != tc.expectCode {
 				t.Errorf("Test %s: expected status %d, got %d", tc.name, tc.expectCode, w.Code)
 			}
@@ -108,7 +118,6 @@ func TestCreateOrder_GivenInvalidPayloads_WhenSubmitted_ThenReturns400BadRequest
 }
 
 func TestCreateOrder_GivenValidOrderRequest_WhenSubmitted_ThenAcceptsOrderAndPublishesEvent(t *testing.T) {
-	// Given: initialized router with mock producer and valid order payload
 	wsHub := NewWSHub()
 	producer := &MockOrderProducer{}
 	router := NewRouter(producer, wsHub)
@@ -127,10 +136,8 @@ func TestCreateOrder_GivenValidOrderRequest_WhenSubmitted_ThenAcceptsOrderAndPub
 	req, _ := http.NewRequest("POST", "/api/v1/trading/orders", bytes.NewBuffer(body))
 	req.Header.Set("Content-Type", "application/json")
 
-	// When: valid order is posted
 	engine.ServeHTTP(w, req)
 
-	// Then: HTTP 202 Accepted returned and order event published to Kafka
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("Expected status 202 Accepted, got %d. Body: %s", w.Code, w.Body.String())
 	}
@@ -139,16 +146,94 @@ func TestCreateOrder_GivenValidOrderRequest_WhenSubmitted_ThenAcceptsOrderAndPub
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("Failed to parse response: %v", err)
 	}
-	if resp["orderId"] == nil || resp["orderId"] == "" {
-		t.Errorf("Expected valid orderId in response")
+	orderID, ok := resp["orderId"].(string)
+	if !ok || orderID == "" || !strings.HasPrefix(orderID, "ord_42_") {
+		t.Errorf("Expected valid orderId prefix 'ord_42_', got '%s'", orderID)
 	}
-	if producer.calls != 1 {
-		t.Errorf("Expected 1 call to producer, got %d", producer.calls)
+	if producer.createCalls != 1 {
+		t.Errorf("Expected 1 call to producer, got %d", producer.createCalls)
+	}
+}
+
+func TestCreateOrder_GivenIdempotencyKey_WhenSubmitted_ThenDerivesDeterministicOrderID(t *testing.T) {
+	wsHub := NewWSHub()
+	producer := &MockOrderProducer{}
+	router := NewRouter(producer, wsHub)
+	engine := router.SetupRoutes()
+
+	orderReq := OrderRequest{
+		UserID: 42,
+		Asset:  "BTC-USD",
+		Side:   "SELL",
+		Size:   1.0,
+		Price:  50000.0,
+	}
+	body, _ := json.Marshal(orderReq)
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("POST", "/api/v1/trading/orders", bytes.NewBuffer(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Idempotency-Key", "idemp-client-key-12345")
+
+	engine.ServeHTTP(w, req)
+
+	if w.Code != http.StatusAccepted {
+		t.Fatalf("Expected status 202 Accepted, got %d", w.Code)
+	}
+
+	var resp map[string]interface{}
+	_ = json.Unmarshal(w.Body.Bytes(), &resp)
+	expectedID := "ord_42_idemp-client-key-12345"
+	if resp["orderId"] != expectedID {
+		t.Errorf("Expected orderId '%s', got '%v'", expectedID, resp["orderId"])
+	}
+}
+
+func TestCancelOrder_GivenValidOrderID_WhenDeleteCalled_ThenPublishesCancellation(t *testing.T) {
+	wsHub := NewWSHub()
+	producer := &MockOrderProducer{}
+	router := NewRouter(producer, wsHub)
+	engine := router.SetupRoutes()
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("DELETE", "/api/v1/trading/orders/ord_test_999?userId=42&asset=BTC-USD", nil)
+
+	engine.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("Expected status 200 OK, got %d", w.Code)
+	}
+
+	var resp map[string]interface{}
+	_ = json.Unmarshal(w.Body.Bytes(), &resp)
+	if resp["status"] != "CANCEL_SUBMITTED" {
+		t.Errorf("Expected status CANCEL_SUBMITTED, got %v", resp["status"])
+	}
+	if producer.cancelCalls != 1 {
+		t.Errorf("Expected 1 cancel call, got %d", producer.cancelCalls)
+	}
+	if producer.lastCancelID != "ord_test_999" || producer.lastCancelUserID != 42 {
+		t.Errorf("Unexpected cancel params recorded: id=%s, user=%d", producer.lastCancelID, producer.lastCancelUserID)
+	}
+}
+
+func TestCancelOrder_GivenFailingProducer_WhenDeleteCalled_ThenReturns500(t *testing.T) {
+	wsHub := NewWSHub()
+	producer := &MockOrderProducer{cancelErr: errors.New("kafka error")}
+	router := NewRouter(producer, wsHub)
+	engine := router.SetupRoutes()
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("DELETE", "/api/v1/trading/orders/ord_test_fail", nil)
+
+	engine.ServeHTTP(w, req)
+
+	if w.Code != http.StatusInternalServerError {
+		t.Errorf("Expected status 500, got %d", w.Code)
 	}
 }
 
 func TestCreateOrder_GivenFailingProducer_WhenOrderSubmitted_ThenReturns500InternalServerError(t *testing.T) {
-	// Given: mock producer configured with Kafka failure
 	wsHub := NewWSHub()
 	producer := &MockOrderProducer{publishErr: errors.New("kafka connection failure")}
 
@@ -168,17 +253,14 @@ func TestCreateOrder_GivenFailingProducer_WhenOrderSubmitted_ThenReturns500Inter
 	req, _ := http.NewRequest("POST", "/api/v1/trading/orders", bytes.NewBuffer(body))
 	req.Header.Set("Content-Type", "application/json")
 
-	// When: order is submitted
 	engine.ServeHTTP(w, req)
 
-	// Then: HTTP 500 Internal Server Error returned
 	if w.Code != http.StatusInternalServerError {
 		t.Errorf("Expected status 500, got %d", w.Code)
 	}
 }
 
 func TestWSHub_GivenConnectedClient_WhenDataBroadcast_ThenDeliversPayloadAndHandlesDisconnect(t *testing.T) {
-	// Given: running WebSocket hub and test server
 	wsHub := NewWSHub()
 	go wsHub.Run()
 
@@ -193,7 +275,6 @@ func TestWSHub_GivenConnectedClient_WhenDataBroadcast_ThenDeliversPayloadAndHand
 	u.Scheme = "ws"
 	u.Path = "/ws"
 
-	// Given: connected WebSocket client
 	wsConn, _, err := websocket.DefaultDialer.Dial(u.String(), nil)
 	if err != nil {
 		t.Fatalf("Failed to dial websocket: %v", err)
@@ -201,10 +282,8 @@ func TestWSHub_GivenConnectedClient_WhenDataBroadcast_ThenDeliversPayloadAndHand
 
 	time.Sleep(50 * time.Millisecond)
 
-	// When: market data is broadcast
 	wsHub.BroadcastData("trade", "BTC-USD", map[string]interface{}{"price": 50000.0, "size": 0.5})
 
-	// Then: message received by client
 	_ = wsConn.SetReadDeadline(time.Now().Add(2 * time.Second))
 	msgType, message, err := wsConn.ReadMessage()
 	if err != nil {
@@ -222,7 +301,6 @@ func TestWSHub_GivenConnectedClient_WhenDataBroadcast_ThenDeliversPayloadAndHand
 		t.Errorf("Unexpected MarketData: %+v", md)
 	}
 
-	// When: client writes message and disconnects
 	err = wsConn.WriteMessage(websocket.TextMessage, []byte("ping"))
 	if err != nil {
 		t.Errorf("Failed to write to WS: %v", err)
@@ -230,22 +308,18 @@ func TestWSHub_GivenConnectedClient_WhenDataBroadcast_ThenDeliversPayloadAndHand
 
 	_ = wsConn.Close()
 	time.Sleep(50 * time.Millisecond)
-	// Then: client unregistered cleanly
 }
 
 func TestWS_GivenNonWebsocketRequest_WhenAccessingWsRoute_ThenReturns400UpgradeError(t *testing.T) {
-	// Given: router with WebSocket endpoint
 	wsHub := NewWSHub()
 	producer := &MockOrderProducer{}
 	router := NewRouter(producer, wsHub)
 	engine := router.SetupRoutes()
 
-	// When: standard HTTP GET requested without WS upgrade headers
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequest("GET", "/ws", nil)
 	engine.ServeHTTP(w, req)
 
-	// Then: HTTP 400 Bad Request returned
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("Expected status 400 for invalid upgrade, got %d", w.Code)
 	}

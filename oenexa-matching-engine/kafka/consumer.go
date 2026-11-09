@@ -4,10 +4,29 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	"strings"
 
 	"github.com/oenexa/matching-engine/orderbook"
 	"github.com/segmentio/kafka-go"
 )
+
+type OrderEventType string
+
+const (
+	EventOrderCreated   OrderEventType = "ORDER_CREATED"
+	EventOrderCancelled OrderEventType = "ORDER_CANCELLED"
+)
+
+type OrderEventPayload struct {
+	EventType OrderEventType `json:"eventType,omitempty"`
+	OrderID   string         `json:"orderId"`
+	UserID    int64          `json:"userId"`
+	Asset     string         `json:"asset"`
+	Side      string         `json:"side"`
+	Size      float64        `json:"size"`
+	Price     float64        `json:"price"`
+	Timestamp int64          `json:"timestamp"`
+}
 
 type EventConsumer struct {
 	reader   *kafka.Reader
@@ -35,30 +54,45 @@ func (c *EventConsumer) Start() {
 			continue
 		}
 
-		var event map[string]interface{}
-		if err := json.Unmarshal(m.Value, &event); err != nil {
-			log.Printf("Failed to unmarshal event: %v\n", err)
+		var payload OrderEventPayload
+		if err := json.Unmarshal(m.Value, &payload); err != nil {
+			log.Printf("Failed to unmarshal event payload: %v\n", err)
 			continue
 		}
 
-		log.Printf("Matching Engine received order: %v\n", event)
+		log.Printf("Matching Engine received event: %+v\n", payload)
 
-		sideStr := event["side"].(string)
-		var side orderbook.Side
-		if sideStr == "BUY" {
-			side = orderbook.Buy
-		} else {
+		// Check for cancellation event
+		if payload.EventType == EventOrderCancelled || strings.ToUpper(payload.Side) == "CANCEL" {
+			found, removedOrder := c.ob.CancelOrder(payload.OrderID)
+			if found && removedOrder != nil {
+				log.Printf("Order %s cancelled successfully from order book", payload.OrderID)
+				_ = c.producer.PublishOrderCancelled(payload.OrderID, removedOrder.UserID, removedOrder.Asset)
+			} else {
+				log.Printf("Order %s not found in order book for cancellation", payload.OrderID)
+			}
+			continue
+		}
+
+		// Process normal order
+		if payload.OrderID == "" || payload.Size <= 0 || payload.Price <= 0 {
+			log.Printf("Invalid order payload discarded: %+v\n", payload)
+			continue
+		}
+
+		side := orderbook.Buy
+		if strings.ToUpper(payload.Side) == "SELL" {
 			side = orderbook.Sell
 		}
 
 		order := &orderbook.Order{
-			ID:        event["orderId"].(string),
-			UserID:    int64(event["userId"].(float64)), // json unmarshals numbers to float64
-			Asset:     event["asset"].(string),
-			Size:      event["size"].(float64),
-			Price:     event["price"].(float64),
+			ID:        payload.OrderID,
+			UserID:    payload.UserID,
+			Asset:     payload.Asset,
+			Size:      payload.Size,
+			Price:     payload.Price,
 			Side:      side,
-			Timestamp: int64(event["timestamp"].(float64)),
+			Timestamp: payload.Timestamp,
 		}
 
 		trades := c.ob.AddOrder(order)
@@ -72,6 +106,6 @@ func (c *EventConsumer) Start() {
 
 func (c *EventConsumer) Close() {
 	if err := c.reader.Close(); err != nil {
-		log.Fatal("failed to close reader:", err)
+		log.Printf("failed to close reader: %v", err)
 	}
 }

@@ -1,10 +1,7 @@
 package org.oenexa.asset.controller;
 
 import lombok.RequiredArgsConstructor;
-import org.oenexa.asset.dto.AssetNetworkResponse;
-import org.oenexa.asset.dto.AssetResponse;
-import org.oenexa.asset.dto.CoinDetailResponse;
-import org.oenexa.asset.dto.FeeScheduleResponse;
+import org.oenexa.asset.dto.*;
 import org.oenexa.asset.service.AssetService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -14,7 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/v1/assets")
+@RequestMapping({"/api/v1/assets", "/api/assets"})
 @RequiredArgsConstructor
 public class AssetController {
 
@@ -30,6 +27,46 @@ public class AssetController {
         return ResponseEntity.ok(assetService.getActiveTradingAssets());
     }
 
+    @GetMapping("/markets")
+    public ResponseEntity<List<AssetResponse>> getMarketOverview() {
+        return ResponseEntity.ok(assetService.getMarketOverview());
+    }
+
+    @GetMapping("/trending")
+    public ResponseEntity<List<AssetResponse>> getTrendingAssets() {
+        return ResponseEntity.ok(assetService.getTrendingAssets());
+    }
+
+    @GetMapping("/gainers")
+    public ResponseEntity<List<AssetResponse>> getTopGainers() {
+        return ResponseEntity.ok(assetService.getTopGainers());
+    }
+
+    @GetMapping("/losers")
+    public ResponseEntity<List<AssetResponse>> getTopLosers() {
+        return ResponseEntity.ok(assetService.getTopLosers());
+    }
+
+    @GetMapping("/search")
+    public ResponseEntity<List<AssetResponse>> searchAssets(@RequestParam(required = false, defaultValue = "") String q) {
+        return ResponseEntity.ok(assetService.searchAssets(q));
+    }
+
+    @GetMapping("/networks")
+    public ResponseEntity<List<BlockchainNetworkResponse>> getAllNetworks() {
+        return ResponseEntity.ok(assetService.getAllNetworks());
+    }
+
+    @GetMapping("/contracts")
+    public ResponseEntity<List<AssetContractResponse>> getAllContracts() {
+        return ResponseEntity.ok(assetService.getAllContracts());
+    }
+
+    @GetMapping("/market-cap")
+    public ResponseEntity<List<AssetResponse>> getAssetsByMarketCap() {
+        return ResponseEntity.ok(assetService.getAssetsByMarketCap());
+    }
+
     @GetMapping("/coins")
     public ResponseEntity<List<CoinDetailResponse>> getListedCoins() {
         return ResponseEntity.ok(assetService.getListedCoins());
@@ -40,7 +77,12 @@ public class AssetController {
         return ResponseEntity.ok(assetService.getCoinDetail(symbol));
     }
 
-    @GetMapping("/{symbol}")
+    @GetMapping("/{id:[0-9]+}")
+    public ResponseEntity<AssetResponse> getAssetById(@PathVariable Long id) {
+        return ResponseEntity.ok(assetService.getAssetById(id));
+    }
+
+    @GetMapping("/{symbol:[a-zA-Z0-9_-]+}")
     public ResponseEntity<AssetResponse> getAssetBySymbol(@PathVariable String symbol) {
         return ResponseEntity.ok(assetService.getAssetBySymbol(symbol));
     }

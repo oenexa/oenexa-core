@@ -10,8 +10,17 @@ import (
 	"github.com/segmentio/kafka-go"
 )
 
+type MessageWriter interface {
+	WriteMessages(ctx context.Context, msgs ...kafka.Message) error
+	Close() error
+}
+
 type TradeProducer struct {
-	writer *kafka.Writer
+	writer MessageWriter
+}
+
+func NewTradeProducerWithWriter(writer MessageWriter) *TradeProducer {
+	return &TradeProducer{writer: writer}
 }
 
 func NewTradeProducer(brokers []string, topic string) *TradeProducer {
@@ -40,7 +49,7 @@ func (p *TradeProducer) PublishTrade(trade orderbook.Trade) error {
 	}
 
 	msg := kafka.Message{
-		Key:   []byte(trade.MakerOrderID), // Or taker
+		Key:   []byte(trade.MakerOrderID),
 		Value: payloadBytes,
 	}
 
@@ -54,8 +63,31 @@ func (p *TradeProducer) PublishTrade(trade orderbook.Trade) error {
 	return nil
 }
 
+func (p *TradeProducer) PublishOrderCancelled(orderID string, userID int64, asset string) error {
+	event := map[string]interface{}{
+		"eventType": "ORDER_CANCELLED",
+		"orderId":   orderID,
+		"userId":    userID,
+		"asset":     asset,
+	}
+
+	payloadBytes, err := json.Marshal(event)
+	if err != nil {
+		return fmt.Errorf("failed to marshal order cancelled event: %w", err)
+	}
+
+	msg := kafka.Message{
+		Key:   []byte(orderID),
+		Value: payloadBytes,
+	}
+
+	return p.writer.WriteMessages(context.Background(), msg)
+}
+
 func (p *TradeProducer) Close() {
-	if err := p.writer.Close(); err != nil {
-		log.Fatal("failed to close writer:", err)
+	if p.writer != nil {
+		if err := p.writer.Close(); err != nil {
+			log.Printf("failed to close writer: %v", err)
+		}
 	}
 }

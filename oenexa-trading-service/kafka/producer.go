@@ -35,8 +35,8 @@ func NewEventProducer(brokers []string, topic string) *EventProducer {
 }
 
 func (p *EventProducer) PublishOrderCreated(orderID string, userID int64, asset string, side string, size float64, price float64) error {
-	// Java side expects JSON string payload
 	event := map[string]interface{}{
+		"eventType": "ORDER_CREATED",
 		"orderId":   orderID,
 		"userId":    userID,
 		"asset":     asset,
@@ -51,7 +51,6 @@ func (p *EventProducer) PublishOrderCreated(orderID string, userID int64, asset 
 		return fmt.Errorf("failed to marshal event: %w", err)
 	}
 
-	// Convert bytes to string as Java side expects String payloads directly
 	payloadStr := string(payloadBytes)
 
 	msg := kafka.Message{
@@ -66,6 +65,36 @@ func (p *EventProducer) PublishOrderCreated(orderID string, userID int64, asset 
 	}
 
 	log.Printf("Produced event to Kafka: %s\n", payloadStr)
+	return nil
+}
+
+func (p *EventProducer) PublishOrderCancelled(orderID string, userID int64, asset string) error {
+	event := map[string]interface{}{
+		"eventType": "ORDER_CANCELLED",
+		"orderId":   orderID,
+		"userId":    userID,
+		"asset":     asset,
+		"side":      "CANCEL",
+		"timestamp": time.Now().UnixMilli(),
+	}
+
+	payloadBytes, err := json.Marshal(event)
+	if err != nil {
+		return fmt.Errorf("failed to marshal cancel event: %w", err)
+	}
+
+	msg := kafka.Message{
+		Key:   []byte(orderID),
+		Value: payloadBytes,
+	}
+
+	err = p.writer.WriteMessages(context.Background(), msg)
+	if err != nil {
+		log.Printf("Failed to produce cancel message: %v\n", err)
+		return err
+	}
+
+	log.Printf("Produced cancel event to Kafka: %s\n", string(payloadBytes))
 	return nil
 }
 

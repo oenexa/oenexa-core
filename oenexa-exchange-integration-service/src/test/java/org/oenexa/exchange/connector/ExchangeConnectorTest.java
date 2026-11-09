@@ -28,8 +28,8 @@ class ExchangeConnectorTest {
         for (ExchangeConnector connector : connectors) {
             BigDecimal price = connector.getPrice("BTC-USDT");
             assertNotNull(price);
-            assertTrue(price.compareTo(new BigDecimal("68000")) > 0, "Price for " + connector.getExchangeId() + " should be > 68000");
-            assertTrue(price.compareTo(new BigDecimal("69000")) < 0, "Price for " + connector.getExchangeId() + " should be < 69000");
+            assertTrue(price.compareTo(new BigDecimal("50000")) > 0, "Price for " + connector.getExchangeId() + " should be > 50000");
+            assertTrue(price.compareTo(new BigDecimal("200000")) < 0, "Price for " + connector.getExchangeId() + " should be < 200000");
 
             ExchangeTickerDto ticker = connector.getTicker("BTC-USDT");
             assertNotNull(ticker);

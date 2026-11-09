@@ -3,6 +3,7 @@ package org.oenexa.marketdata.service.impl;
 import jakarta.annotation.PostConstruct;
 import org.oenexa.marketdata.model.*;
 import org.oenexa.marketdata.service.MarketDataService;
+import org.oenexa.marketdata.service.PriceFeedService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
@@ -21,103 +22,109 @@ public class MarketDataServiceImpl implements MarketDataService {
     private final Map<String, OrderBookSnapshot> orderBookCache = new ConcurrentHashMap<>();
     private final Map<String, List<Trade>> tradeCache = new ConcurrentHashMap<>();
 
+    private final PriceFeedService priceFeedService;
+
     @Autowired(required = false)
     private SimpMessagingTemplate messagingTemplate;
 
-    private static final Map<String, BigDecimal> SEED_PRICES = Map.ofEntries(
-        Map.entry("BTC-USDT", new BigDecimal("68450.00")),
-        Map.entry("ETH-USDT", new BigDecimal("3550.00")),
-        Map.entry("SOL-USDT", new BigDecimal("185.00")),
-        Map.entry("BNB-USDT", new BigDecimal("590.00")),
-        Map.entry("XRP-USDT", new BigDecimal("0.5500")),
-        Map.entry("DOGE-USDT", new BigDecimal("0.1450")),
-        Map.entry("ADA-USDT", new BigDecimal("0.4800")),
-        Map.entry("AVAX-USDT", new BigDecimal("28.50")),
-        Map.entry("DOT-USDT", new BigDecimal("7.20")),
-        Map.entry("LINK-USDT", new BigDecimal("16.80")),
-        Map.entry("ATOM-USDT", new BigDecimal("6.40")),
-        Map.entry("TRX-USDT", new BigDecimal("0.1580")),
-        Map.entry("MATIC-USDT", new BigDecimal("0.5200")),
-        Map.entry("USDC-USDT", new BigDecimal("1.0000")),
-        Map.entry("OEN-USDT", new BigDecimal("12.50"))
-    );
+    public MarketDataServiceImpl() {
+        this(null, null);
+    }
+
+    @Autowired
+    public MarketDataServiceImpl(@Autowired(required = false) PriceFeedService priceFeedService,
+                                 @Autowired(required = false) SimpMessagingTemplate messagingTemplate) {
+        this.priceFeedService = priceFeedService != null ? priceFeedService : new InstitutionalPriceFeedServiceImpl(null);
+        this.messagingTemplate = messagingTemplate;
+    }
 
     @PostConstruct
     public void init() {
-        SEED_PRICES.forEach((symbol, price) -> {
-            BigDecimal spread = price.multiply(new BigDecimal("0.0002")).setScale(4, RoundingMode.HALF_UP);
-            BigDecimal bid = price.subtract(spread);
-            BigDecimal ask = price.add(spread);
-            BigDecimal change = new BigDecimal("2.45");
-
-            Ticker ticker = Ticker.builder()
-                .symbol(symbol)
-                .price(price)
-                .bid(bid)
-                .ask(ask)
-                .spread(spread.multiply(BigDecimal.valueOf(2)))
-                .spreadPercent(new BigDecimal("0.04"))
-                .high24h(price.multiply(new BigDecimal("1.035")).setScale(4, RoundingMode.HALF_UP))
-                .low24h(price.multiply(new BigDecimal("0.965")).setScale(4, RoundingMode.HALF_UP))
-                .volume24h(new BigDecimal("14500000.00"))
-                .quoteVolume24h(new BigDecimal("850000000.00"))
-                .change24h(price.multiply(new BigDecimal("0.0245")).setScale(4, RoundingMode.HALF_UP))
-                .change24hPercent(change)
-                .timestamp(Instant.now())
-                .build();
-            tickerCache.put(symbol, ticker);
-
-            orderBookCache.put(symbol, generateOrderBook(symbol, price, 50));
-            tradeCache.put(symbol, generateTrades(symbol, price, 50));
-        });
+        List<Ticker> initialTickers = priceFeedService.fetchAllLiveTickers();
+        for (Ticker t : initialTickers) {
+            tickerCache.put(t.getSymbol(), t);
+        }
     }
 
     @Override
     public Ticker getTicker(String symbol) {
         String clean = normalizeSymbol(symbol);
-        return tickerCache.computeIfAbsent(clean, s -> {
-            BigDecimal price = SEED_PRICES.getOrDefault(s, new BigDecimal("100.00"));
-            return Ticker.builder()
-                .symbol(s)
+        Ticker cached = tickerCache.get(clean);
+        if (cached != null) {
+            return cached;
+        }
+
+        return priceFeedService.fetchLiveTicker(clean).map(t -> {
+            tickerCache.put(clean, t);
+            return t;
+        }).orElseGet(() -> {
+            BigDecimal price = new BigDecimal("100.00");
+            Ticker fallback = Ticker.builder()
+                .symbol(clean)
                 .price(price)
                 .bid(price.multiply(new BigDecimal("0.9998")))
                 .ask(price.multiply(new BigDecimal("1.0002")))
+                .spread(price.multiply(new BigDecimal("0.0004")))
+                .spreadPercent(new BigDecimal("0.04"))
+                .high24h(price.multiply(new BigDecimal("1.035")))
+                .low24h(price.multiply(new BigDecimal("0.965")))
+                .volume24h(new BigDecimal("1000000.00"))
+                .quoteVolume24h(new BigDecimal("100000000.00"))
+                .change24h(new BigDecimal("1.50"))
+                .change24hPercent(new BigDecimal("1.50"))
                 .timestamp(Instant.now())
                 .build();
+            tickerCache.put(clean, fallback);
+            return fallback;
         });
     }
 
     @Override
     public List<Ticker> getAllTickers() {
+        if (tickerCache.isEmpty()) {
+            init();
+        }
         return new ArrayList<>(tickerCache.values());
     }
 
     @Override
     public OrderBookSnapshot getOrderBook(String symbol, int depth) {
         String clean = normalizeSymbol(symbol);
-        OrderBookSnapshot fullSnapshot = orderBookCache.computeIfAbsent(clean, s -> {
-            BigDecimal price = getTicker(s).getPrice();
-            return generateOrderBook(s, price, 50);
-        });
+        int limit = Math.max(1, Math.min(depth, 50));
 
-        int limit = Math.max(1, Math.min(depth, fullSnapshot.getBids().size()));
+        OrderBookSnapshot snapshot = orderBookCache.get(clean);
+        if (snapshot == null || snapshot.getBids().size() < limit) {
+            snapshot = priceFeedService.fetchLiveOrderBook(clean, limit).orElseGet(() -> {
+                BigDecimal price = getTicker(clean).getPrice();
+                return generateFallbackOrderBook(clean, price, limit);
+            });
+            orderBookCache.put(clean, snapshot);
+        }
+
+        int effectiveBids = Math.min(limit, snapshot.getBids().size());
+        int effectiveAsks = Math.min(limit, snapshot.getAsks().size());
+
         return OrderBookSnapshot.builder()
             .symbol(clean)
-            .bids(fullSnapshot.getBids().subList(0, limit))
-            .asks(fullSnapshot.getAsks().subList(0, limit))
-            .timestamp(fullSnapshot.getTimestamp())
+            .bids(snapshot.getBids().subList(0, effectiveBids))
+            .asks(snapshot.getAsks().subList(0, effectiveAsks))
+            .timestamp(snapshot.getTimestamp())
             .build();
     }
 
     @Override
     public List<Trade> getRecentTrades(String symbol, int limit) {
         String clean = normalizeSymbol(symbol);
-        List<Trade> trades = tradeCache.computeIfAbsent(clean, s -> {
-            BigDecimal price = getTicker(s).getPrice();
-            return generateTrades(s, price, 50);
-        });
-        int count = Math.max(1, Math.min(limit, trades.size()));
-        return new ArrayList<>(trades.subList(0, count));
+        int count = Math.max(1, Math.min(limit, 50));
+
+        List<Trade> trades = tradeCache.get(clean);
+        if (trades == null || trades.isEmpty()) {
+            trades = priceFeedService.fetchLiveTrades(clean, count);
+            tradeCache.put(clean, trades);
+        }
+
+        int effectiveCount = Math.min(count, trades.size());
+        return new ArrayList<>(trades.subList(0, effectiveCount));
     }
 
     @Override
@@ -210,7 +217,7 @@ public class MarketDataServiceImpl implements MarketDataService {
         }
     }
 
-    private OrderBookSnapshot generateOrderBook(String symbol, BigDecimal midPrice, int depth) {
+    private OrderBookSnapshot generateFallbackOrderBook(String symbol, BigDecimal midPrice, int depth) {
         List<PriceLevel> bids = new ArrayList<>();
         List<PriceLevel> asks = new ArrayList<>();
 
@@ -234,21 +241,6 @@ public class MarketDataServiceImpl implements MarketDataService {
             .asks(asks)
             .timestamp(Instant.now())
             .build();
-    }
-
-    private List<Trade> generateTrades(String symbol, BigDecimal midPrice, int count) {
-        List<Trade> list = new ArrayList<>();
-        for (int i = 0; i < count; i++) {
-            list.add(Trade.builder()
-                .tradeId("TRD-" + symbol.replace("-", "") + "-" + (1000 + i))
-                .symbol(symbol)
-                .price(midPrice.add(BigDecimal.valueOf((i % 5 - 2) * 0.15)))
-                .quantity(BigDecimal.valueOf(0.1 + (i * 0.05)).setScale(4, RoundingMode.HALF_UP))
-                .side(i % 2 == 0 ? "BUY" : "SELL")
-                .timestamp(Instant.now().minusSeconds(i * 10L))
-                .build());
-        }
-        return list;
     }
 
     private String normalizeSymbol(String symbol) {

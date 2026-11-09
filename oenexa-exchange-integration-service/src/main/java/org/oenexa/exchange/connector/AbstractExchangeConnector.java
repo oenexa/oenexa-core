@@ -1,19 +1,39 @@
 package org.oenexa.exchange.connector;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.oenexa.exchange.dto.*;
 import org.oenexa.exchange.entity.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 public abstract class AbstractExchangeConnector implements ExchangeConnector {
+
+    private static final Logger log = LoggerFactory.getLogger(AbstractExchangeConnector.class);
 
     private final ExchangeId exchangeId;
     private final String exchangeName;
     private final BigDecimal priceOffsetPercent;
     private final int defaultLatencyMs;
+
+    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofMillis(1500))
+        .build();
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final long CACHE_TTL_MS = 3000L;
+
+    private final Map<String, CachedPrice> livePriceCache = new ConcurrentHashMap<>();
 
     protected static final Map<String, BigDecimal> BASE_PRICES = Map.ofEntries(
         Map.entry("BTC-USDT", new BigDecimal("68450.00")),
@@ -29,7 +49,8 @@ public abstract class AbstractExchangeConnector implements ExchangeConnector {
         Map.entry("ATOM-USDT", new BigDecimal("6.40")),
         Map.entry("TRX-USDT", new BigDecimal("0.1580")),
         Map.entry("MATIC-USDT", new BigDecimal("0.5200")),
-        Map.entry("USDC-USDT", new BigDecimal("1.0000"))
+        Map.entry("USDC-USDT", new BigDecimal("1.0000")),
+        Map.entry("OEN-USDT", new BigDecimal("12.50"))
     );
 
     protected AbstractExchangeConnector(ExchangeId exchangeId, String exchangeName, BigDecimal priceOffsetPercent, int defaultLatencyMs) {
@@ -51,9 +72,103 @@ public abstract class AbstractExchangeConnector implements ExchangeConnector {
     @Override
     public BigDecimal getPrice(String symbol) {
         String cleanSymbol = normalizeSymbol(symbol);
-        BigDecimal base = BASE_PRICES.getOrDefault(cleanSymbol, new BigDecimal("100.00"));
+        BigDecimal resolvedBase = resolveDynamicPrice(cleanSymbol);
         BigDecimal multiplier = BigDecimal.ONE.add(priceOffsetPercent.divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP));
-        return base.multiply(multiplier).setScale(4, RoundingMode.HALF_UP);
+        return resolvedBase.multiply(multiplier).setScale(4, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal resolveDynamicPrice(String cleanSymbol) {
+        CachedPrice cached = livePriceCache.get(cleanSymbol);
+        if (cached != null && !cached.isExpired(CACHE_TTL_MS)) {
+            return cached.price();
+        }
+
+        BigDecimal livePrice = null;
+        try {
+            livePrice = fetchVenuePrice(cleanSymbol);
+        } catch (Exception e) {
+            log.debug("Live price lookup failed on {} for {}: {}", exchangeName, cleanSymbol, e.getMessage());
+        }
+
+        if (livePrice != null && livePrice.compareTo(BigDecimal.ZERO) > 0) {
+            livePriceCache.put(cleanSymbol, new CachedPrice(livePrice, System.currentTimeMillis()));
+            return livePrice;
+        }
+
+        if (cached != null) {
+            return cached.price();
+        }
+
+        BigDecimal fallback = BASE_PRICES.getOrDefault(cleanSymbol, new BigDecimal("100.00"));
+        livePriceCache.put(cleanSymbol, new CachedPrice(fallback, System.currentTimeMillis()));
+        return fallback;
+    }
+
+    private BigDecimal fetchVenuePrice(String cleanSymbol) {
+        String pairNoHyphen = cleanSymbol.replace("-", "");
+
+        try {
+            if (exchangeId == ExchangeId.BINANCE) {
+                HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create("https://api.binance.com/api/v3/ticker/price?symbol=" + pairNoHyphen))
+                    .timeout(Duration.ofMillis(1800))
+                    .GET()
+                    .build();
+                HttpResponse<String> resp = HTTP_CLIENT.send(req, HttpResponse.BodyHandlers.ofString());
+                if (resp.statusCode() == 200) {
+                    JsonNode node = OBJECT_MAPPER.readTree(resp.body());
+                    return new BigDecimal(node.path("price").asText());
+                }
+            } else if (exchangeId == ExchangeId.COINBASE) {
+                HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create("https://api.exchange.coinbase.com/products/" + cleanSymbol + "/ticker"))
+                    .timeout(Duration.ofMillis(1800))
+                    .header("User-Agent", "OenexaExchange/1.0")
+                    .GET()
+                    .build();
+                HttpResponse<String> resp = HTTP_CLIENT.send(req, HttpResponse.BodyHandlers.ofString());
+                if (resp.statusCode() == 200) {
+                    JsonNode node = OBJECT_MAPPER.readTree(resp.body());
+                    return new BigDecimal(node.path("price").asText());
+                }
+            } else if (exchangeId == ExchangeId.KRAKEN) {
+                String krakenPair = cleanSymbol.startsWith("BTC") ? "XBTUSDT" : pairNoHyphen;
+                HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create("https://api.kraken.com/0/public/Ticker?pair=" + krakenPair))
+                    .timeout(Duration.ofMillis(1800))
+                    .GET()
+                    .build();
+                HttpResponse<String> resp = HTTP_CLIENT.send(req, HttpResponse.BodyHandlers.ofString());
+                if (resp.statusCode() == 200) {
+                    JsonNode node = OBJECT_MAPPER.readTree(resp.body());
+                    JsonNode result = node.path("result");
+                    Iterator<JsonNode> it = result.elements();
+                    if (it.hasNext()) {
+                        JsonNode pairNode = it.next();
+                        JsonNode c = pairNode.path("c");
+                        if (c.isArray() && c.size() > 0) {
+                            return new BigDecimal(c.get(0).asText());
+                        }
+                    }
+                }
+            } else {
+                // Secondary institutional venues resolve from primary ticker with venue spread
+                HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create("https://api.binance.com/api/v3/ticker/price?symbol=" + pairNoHyphen))
+                    .timeout(Duration.ofMillis(1800))
+                    .GET()
+                    .build();
+                HttpResponse<String> resp = HTTP_CLIENT.send(req, HttpResponse.BodyHandlers.ofString());
+                if (resp.statusCode() == 200) {
+                    JsonNode node = OBJECT_MAPPER.readTree(resp.body());
+                    return new BigDecimal(node.path("price").asText());
+                }
+            }
+        } catch (Exception e) {
+            log.debug("HTTP fetch error on {}: {}", exchangeName, e.getMessage());
+        }
+
+        return null;
     }
 
     @Override
@@ -219,5 +334,11 @@ public abstract class AbstractExchangeConnector implements ExchangeConnector {
             return s.substring(0, s.length() - 4) + "-USDT";
         }
         return s;
+    }
+
+    private record CachedPrice(BigDecimal price, long cachedAt) {
+        boolean isExpired(long ttlMs) {
+            return System.currentTimeMillis() - cachedAt > ttlMs;
+        }
     }
 }

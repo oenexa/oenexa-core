@@ -27,7 +27,8 @@ class MarketDataServiceImplTest {
         Ticker btc = marketDataService.getTicker("BTC-USDT");
         assertNotNull(btc);
         assertEquals("BTC-USDT", btc.getSymbol());
-        assertEquals(0, btc.getPrice().compareTo(new BigDecimal("68450.00")));
+        assertNotNull(btc.getPrice());
+        assertTrue(btc.getPrice().compareTo(BigDecimal.ZERO) > 0, "BTC price must be positive");
         assertTrue(btc.getAsk().compareTo(btc.getBid()) > 0);
 
         List<Ticker> all = marketDataService.getAllTickers();

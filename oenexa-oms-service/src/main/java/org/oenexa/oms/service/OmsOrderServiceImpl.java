@@ -26,33 +26,19 @@ public class OmsOrderServiceImpl implements OmsOrderService {
     private final OmsChildOrderRepository childOrderRepository;
     private final OmsExecutionRepository executionRepository;
     private final OmsEventPublisher eventPublisher;
-
-    private static final Map<String, BigDecimal> BENCHMARK_PRICES = Map.ofEntries(
-        Map.entry("BTC-USDT", new BigDecimal("68450.00")),
-        Map.entry("ETH-USDT", new BigDecimal("3550.00")),
-        Map.entry("SOL-USDT", new BigDecimal("185.00")),
-        Map.entry("BNB-USDT", new BigDecimal("590.00")),
-        Map.entry("XRP-USDT", new BigDecimal("0.5500")),
-        Map.entry("DOGE-USDT", new BigDecimal("0.1450")),
-        Map.entry("ADA-USDT", new BigDecimal("0.4800")),
-        Map.entry("AVAX-USDT", new BigDecimal("28.50")),
-        Map.entry("DOT-USDT", new BigDecimal("7.20")),
-        Map.entry("LINK-USDT", new BigDecimal("16.80")),
-        Map.entry("ATOM-USDT", new BigDecimal("6.40")),
-        Map.entry("TRX-USDT", new BigDecimal("0.1580")),
-        Map.entry("MATIC-USDT", new BigDecimal("0.5200")),
-        Map.entry("USDC-USDT", new BigDecimal("1.0000"))
-    );
+    private final MarketPriceResolver marketPriceResolver;
 
     public OmsOrderServiceImpl(
             OmsOrderRepository orderRepository,
             OmsChildOrderRepository childOrderRepository,
             OmsExecutionRepository executionRepository,
-            OmsEventPublisher eventPublisher) {
+            OmsEventPublisher eventPublisher,
+            MarketPriceResolver marketPriceResolver) {
         this.orderRepository = orderRepository;
         this.childOrderRepository = childOrderRepository;
         this.executionRepository = executionRepository;
         this.eventPublisher = eventPublisher;
+        this.marketPriceResolver = marketPriceResolver;
     }
 
     @Override
@@ -67,20 +53,21 @@ public class OmsOrderServiceImpl implements OmsOrderService {
         String baseCurrency = parts[0];
         String quoteCurrency = parts.length > 1 ? parts[1] : "USDT";
 
+        // Real market scenario: resolve live price from Market Data Service / live oracle feed
         BigDecimal estimatedPrice = request.price() != null && request.price().compareTo(BigDecimal.ZERO) > 0
             ? request.price()
-            : BENCHMARK_PRICES.getOrDefault(cleanSymbol, new BigDecimal("100.00"));
+            : marketPriceResolver.resolvePrice(cleanSymbol);
 
         BigDecimal lockedAmount;
         String lockedCurrency;
 
         if (request.side() == OrderSide.BUY) {
-            // Locking Quote Currency (USDT): Quantity * Price * 1.002 (fee buffer)
+            // Locking Quote Currency (USDT): Quantity * Live Price * 1.002 (fee buffer)
             lockedCurrency = quoteCurrency;
             lockedAmount = request.quantity().multiply(estimatedPrice).multiply(new BigDecimal("1.002"))
                 .setScale(8, RoundingMode.HALF_UP);
         } else {
-            // Locking Base Currency (BTC/ETH/etc.): Quantity
+            // Locking Base Currency (BTC/ETH/OEN/etc.): Quantity
             lockedCurrency = baseCurrency;
             lockedAmount = request.quantity().setScale(8, RoundingMode.HALF_UP);
         }

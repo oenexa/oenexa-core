@@ -11,7 +11,9 @@ import java.time.Instant;
 @Entity
 @Table(name = "assets", indexes = {
     @Index(name = "idx_asset_symbol", columnList = "symbol", unique = true),
-    @Index(name = "idx_asset_trading_status", columnList = "trading_status")
+    @Index(name = "idx_asset_slug", columnList = "slug"),
+    @Index(name = "idx_asset_trading_status", columnList = "trading_status"),
+    @Index(name = "idx_asset_category", columnList = "category")
 })
 @Getter
 @Setter
@@ -30,14 +32,32 @@ public class AssetEntity {
     @Column(nullable = false, length = 100)
     private String name;
 
+    @Column(length = 100)
+    private String slug;
+
+    @Column(length = 50)
+    @Builder.Default
+    private String category = "Layer 1";
+
     @Column(nullable = false)
-    private Integer decimals;
+    @Builder.Default
+    private Integer decimals = 18;
 
     @Column(name = "icon_url", length = 512)
     private String iconUrl;
 
     @Column(name = "website_url", length = 255)
     private String websiteUrl;
+
+    @Column(name = "whitepaper_url", length = 512)
+    private String whitepaperUrl;
+
+    @Column(name = "explorer_url", length = 512)
+    private String explorerUrl;
+
+    @Column(name = "project_status", length = 30)
+    @Builder.Default
+    private String projectStatus = "ACTIVE";
 
     @Column(name = "launch_date", length = 30)
     private String launchDate;
@@ -47,6 +67,9 @@ public class AssetEntity {
 
     @Column(name = "coingecko_id", length = 50)
     private String coingeckoId;
+
+    @Column(name = "coinmarketcap_id", length = 50)
+    private String coinmarketcapId;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "deposit_status", nullable = false, length = 20)

@@ -1,10 +1,15 @@
 package org.oenexa.withdrawal.entity;
 
 import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
+@Setter
+@Getter
 @Entity
 @Table(name = "withdrawals", indexes = {
     @Index(name = "idx_with_user", columnList = "user_id"),
@@ -86,57 +91,4 @@ public class WithdrawalEntity {
 
     public WithdrawalEntity() {}
 
-    public String getId() { return id; }
-    public void setId(String id) { this.id = id; }
-
-    public String getUserId() { return userId; }
-    public void setUserId(String userId) { this.userId = userId; }
-
-    public String getAsset() { return asset; }
-    public void setAsset(String asset) { this.asset = asset; }
-
-    public String getNetwork() { return network; }
-    public void setNetwork(String network) { this.network = network; }
-
-    public String getDestinationAddress() { return destinationAddress; }
-    public void setDestinationAddress(String destinationAddress) { this.destinationAddress = destinationAddress; }
-
-    public BigDecimal getAmount() { return amount; }
-    public void setAmount(BigDecimal amount) { this.amount = amount; }
-
-    public BigDecimal getFee() { return fee; }
-    public void setFee(BigDecimal fee) { this.fee = fee; }
-
-    public BigDecimal getNetAmount() { return netAmount; }
-    public void setNetAmount(BigDecimal netAmount) { this.netAmount = netAmount; }
-
-    public WithdrawalStatus getStatus() { return status; }
-    public void setStatus(WithdrawalStatus status) { this.status = status; }
-
-    public int getRiskScore() { return riskScore; }
-    public void setRiskScore(int riskScore) { this.riskScore = riskScore; }
-
-    public Boolean getRequiresAdminApproval() { return requiresAdminApproval; }
-    public void setRequiresAdminApproval(Boolean requiresAdminApproval) { this.requiresAdminApproval = requiresAdminApproval; }
-
-    public String getAdminApprovedBy() { return adminApprovedBy; }
-    public void setAdminApprovedBy(String adminApprovedBy) { this.adminApprovedBy = adminApprovedBy; }
-
-    public String getRejectionReason() { return rejectionReason; }
-    public void setRejectionReason(String rejectionReason) { this.rejectionReason = rejectionReason; }
-
-    public String getTxHash() { return txHash; }
-    public void setTxHash(String txHash) { this.txHash = txHash; }
-
-    public int getConfirmations() { return confirmations; }
-    public void setConfirmations(int confirmations) { this.confirmations = confirmations; }
-
-    public int getRequiredConfirmations() { return requiredConfirmations; }
-    public void setRequiredConfirmations(int requiredConfirmations) { this.requiredConfirmations = requiredConfirmations; }
-
-    public Instant getCreatedAt() { return createdAt; }
-    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
-
-    public Instant getUpdatedAt() { return updatedAt; }
-    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
 }

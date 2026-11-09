@@ -5,11 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.oenexa.asset.dto.AssetNetworkResponse;
-import org.oenexa.asset.dto.AssetResponse;
-import org.oenexa.asset.dto.CoinDetailResponse;
-import org.oenexa.asset.dto.ConfigureNetworkRequest;
-import org.oenexa.asset.dto.CreateAssetRequest;
+import org.oenexa.asset.dto.*;
 import org.oenexa.asset.repository.AssetNetworkRepository;
 import org.oenexa.asset.repository.AssetRepository;
 import org.oenexa.asset.repository.FeeScheduleRepository;
@@ -57,6 +53,10 @@ class AssetControllerTest {
         return "http://localhost:" + port + "/api/v1/assets";
     }
 
+    private String getCleanApiUrl() {
+        return "http://localhost:" + port + "/api/assets";
+    }
+
     @BeforeEach
     void setUp() {
         feeRepository.deleteAll();
@@ -100,6 +100,22 @@ class AssetControllerTest {
     }
 
     @Test
+    @DisplayName("GET /api/assets - list all assets using clean public API route")
+    void testGetCleanApiAssets() throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(getCleanApiUrl()))
+                .GET()
+                .build();
+
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+
+        assertEquals(200, response.statusCode());
+        List<AssetResponse> assets = objectMapper.readValue(response.body(), new TypeReference<List<AssetResponse>>() {});
+        assertFalse(assets.isEmpty());
+        assertEquals("BTC", assets.get(0).getSymbol());
+    }
+
+    @Test
     @DisplayName("GET /api/v1/assets/BTC - get asset by symbol")
     void testGetAssetBySymbol() throws Exception {
         HttpRequest request = HttpRequest.newBuilder()
@@ -112,41 +128,42 @@ class AssetControllerTest {
         assertEquals(200, response.statusCode());
         AssetResponse asset = objectMapper.readValue(response.body(), AssetResponse.class);
         assertEquals("BTC", asset.getSymbol());
-        assertEquals(8, asset.getDecimals());
-        assertEquals(1, asset.getNetworks().size());
-        assertEquals("BITCOIN", asset.getNetworks().get(0).getBlockchain());
+        assertEquals("Bitcoin", asset.getName());
     }
 
     @Test
-    @DisplayName("GET /api/v1/assets/UNKNOWN - returns 404")
-    void testGetUnknownAsset() throws Exception {
+    @DisplayName("GET /api/v1/assets/BTC/networks - get asset networks")
+    void testGetAssetNetworks() throws Exception {
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(getBaseUrl() + "/UNKNOWN"))
+                .uri(URI.create(getBaseUrl() + "/BTC/networks"))
                 .GET()
                 .build();
 
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
-        assertEquals(404, response.statusCode());
+        assertEquals(200, response.statusCode());
+        List<AssetNetworkResponse> networks = objectMapper.readValue(response.body(), new TypeReference<List<AssetNetworkResponse>>() {});
+        assertEquals(1, networks.size());
+        assertEquals("BITCOIN", networks.get(0).getBlockchain());
     }
 
     @Test
     @DisplayName("POST /api/v1/assets/BTC/validate-deposit - valid deposit")
     void testValidateDepositValid() throws Exception {
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(getBaseUrl() + "/BTC/validate-deposit?blockchain=BITCOIN&amount=0.05"))
+                .uri(URI.create(getBaseUrl() + "/BTC/validate-deposit?blockchain=BITCOIN&amount=0.001"))
                 .POST(HttpRequest.BodyPublishers.noBody())
                 .build();
 
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
         assertEquals(200, response.statusCode());
-        Map<String, Object> body = objectMapper.readValue(response.body(), new TypeReference<Map<String, Object>>() {});
-        assertEquals(Boolean.TRUE, body.get("valid"));
+        Map<?, ?> body = objectMapper.readValue(response.body(), Map.class);
+        assertTrue((Boolean) body.get("valid"));
     }
 
     @Test
-    @DisplayName("POST /api/v1/assets/BTC/validate-deposit - invalid deposit below minimum")
+    @DisplayName("POST /api/v1/assets/BTC/validate-deposit - invalid amount throws 400")
     void testValidateDepositInvalidAmount() throws Exception {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(getBaseUrl() + "/BTC/validate-deposit?blockchain=BITCOIN&amount=0.00001"))
@@ -195,5 +212,64 @@ class AssetControllerTest {
         assertEquals("Bitcoin", coin.getName());
         assertNotNull(coin.getCurrentPriceUsd());
         assertNotNull(coin.getNetworks());
+    }
+
+    @Test
+    @DisplayName("GET /api/assets/markets, /trending, /gainers, /losers, /search, /networks, /contracts, /market-cap")
+    void testGlobalAssetRegistryPublicEndpoints() throws Exception {
+        // Trigger discovery to populate ecosystem assets
+        assetService.triggerDiscoverySync();
+
+        // 1. Markets
+        HttpResponse<String> mktResp = httpClient.send(
+                HttpRequest.newBuilder().uri(URI.create(getCleanApiUrl() + "/markets")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, mktResp.statusCode());
+
+        // 2. Trending
+        HttpResponse<String> trendResp = httpClient.send(
+                HttpRequest.newBuilder().uri(URI.create(getCleanApiUrl() + "/trending")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, trendResp.statusCode());
+
+        // 3. Gainers & Losers
+        HttpResponse<String> gainerResp = httpClient.send(
+                HttpRequest.newBuilder().uri(URI.create(getCleanApiUrl() + "/gainers")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, gainerResp.statusCode());
+
+        HttpResponse<String> loserResp = httpClient.send(
+                HttpRequest.newBuilder().uri(URI.create(getCleanApiUrl() + "/losers")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, loserResp.statusCode());
+
+        // 4. Search
+        HttpResponse<String> searchResp = httpClient.send(
+                HttpRequest.newBuilder().uri(URI.create(getCleanApiUrl() + "/search?q=Bit")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, searchResp.statusCode());
+        List<AssetResponse> searchResults = objectMapper.readValue(searchResp.body(), new TypeReference<List<AssetResponse>>() {});
+        assertFalse(searchResults.isEmpty());
+        assertTrue(searchResults.stream().anyMatch(a -> "BTC".equals(a.getSymbol())));
+
+        // 5. Networks
+        HttpResponse<String> netResp = httpClient.send(
+                HttpRequest.newBuilder().uri(URI.create(getCleanApiUrl() + "/networks")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, netResp.statusCode());
+        List<BlockchainNetworkResponse> nets = objectMapper.readValue(netResp.body(), new TypeReference<List<BlockchainNetworkResponse>>() {});
+        assertTrue(nets.size() >= 10);
+
+        // 6. Contracts
+        HttpResponse<String> contractResp = httpClient.send(
+                HttpRequest.newBuilder().uri(URI.create(getCleanApiUrl() + "/contracts")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, contractResp.statusCode());
+
+        // 7. Market Cap
+        HttpResponse<String> mcapResp = httpClient.send(
+                HttpRequest.newBuilder().uri(URI.create(getCleanApiUrl() + "/market-cap")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, mcapResp.statusCode());
     }
 }

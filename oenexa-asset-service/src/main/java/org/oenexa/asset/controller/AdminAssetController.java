@@ -9,6 +9,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/v1/admin/assets")
 @RequiredArgsConstructor
@@ -20,6 +22,30 @@ public class AdminAssetController {
     public ResponseEntity<AssetResponse> createAsset(@Valid @RequestBody CreateAssetRequest request) {
         AssetResponse response = assetService.createAsset(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PatchMapping("/{symbol}/enable")
+    public ResponseEntity<AssetResponse> enableAsset(@PathVariable String symbol) {
+        return ResponseEntity.ok(assetService.enableAsset(symbol));
+    }
+
+    @PatchMapping("/{symbol}/disable")
+    public ResponseEntity<AssetResponse> disableAsset(@PathVariable String symbol) {
+        return ResponseEntity.ok(assetService.disableAsset(symbol));
+    }
+
+    @PutMapping("/{symbol}/contracts")
+    public ResponseEntity<AssetContractResponse> updateContract(
+            @PathVariable String symbol,
+            @Valid @RequestBody UpdateContractRequest request) {
+        return ResponseEntity.ok(assetService.updateContract(symbol, request));
+    }
+
+    @PutMapping("/{symbol}/metadata")
+    public ResponseEntity<AssetResponse> updateMetadata(
+            @PathVariable String symbol,
+            @RequestBody UpdateMetadataRequest request) {
+        return ResponseEntity.ok(assetService.updateMetadata(symbol, request));
     }
 
     @PostMapping("/{symbol}/networks")
@@ -78,5 +104,20 @@ public class AdminAssetController {
             @RequestParam AssetStatus status) {
         AssetNetworkResponse response = assetService.setNetworkWithdrawalStatus(symbol, blockchain, status);
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/listings")
+    public ResponseEntity<List<ExchangeListingResponse>> getExchangeListings(@RequestParam(required = false, defaultValue = "BTC") String symbol) {
+        return ResponseEntity.ok(assetService.getExchangeListings(symbol));
+    }
+
+    @GetMapping("/stats")
+    public ResponseEntity<AssetPlatformStatsResponse> getPlatformAssetStats() {
+        return ResponseEntity.ok(assetService.getPlatformAssetStats());
+    }
+
+    @PostMapping("/import/sync")
+    public ResponseEntity<AssetDiscoverySummary> triggerImportSync() {
+        return ResponseEntity.ok(assetService.triggerDiscoverySync());
     }
 }

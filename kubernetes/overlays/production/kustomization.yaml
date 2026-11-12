@@ -7,8 +7,7 @@ kind: Kustomization
 namespace: oenexa-prod
 
 resources:
-  - ../../base/namespace.yaml
-  - ../../base/configmap.yaml
+  - ../../base
 
 patches:
   - patch: |-
@@ -17,3 +16,13 @@ patches:
         value: 3
     target:
       kind: Deployment
+  - patch: |-
+      - op: replace
+        path: /data/SPRING_PROFILES_ACTIVE
+        value: "prod"
+      - op: add
+        path: /data/SPRING_JPA_HIBERNATE_DDL_AUTO
+        value: "validate"
+    target:
+      kind: ConfigMap
+      name: oenexa-common-config

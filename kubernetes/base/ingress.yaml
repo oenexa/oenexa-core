@@ -1,0 +1,146 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: oenexa-unified-ingress
+  namespace: oenexa-dev
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "25m"
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    nginx.ingress.kubernetes.io/cors-allow-origin: "https://app.oenexa.com, https://exchange.oenexa.com, https://wallet.oenexa.com, https://pay.oenexa.com, https://ai.oenexa.com, https://oengo.oenexa.com, https://explorer.oenexa.com, https://docs.oenexa.com"
+    nginx.ingress.kubernetes.io/cors-allow-credentials: "true"
+    nginx.ingress.kubernetes.io/cors-allow-methods: "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+    nginx.ingress.kubernetes.io/cors-allow-headers: "Authorization, Content-Type, X-Requested-With, X-Correlation-Id"
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      more_set_headers "Strict-Transport-Security: max-age=31536000; includeSubDomains; preload";
+      more_set_headers "X-Frame-Options: SAMEORIGIN";
+      more_set_headers "X-Content-Type-Options: nosniff";
+      more_set_headers "Referrer-Policy: strict-origin-when-cross-origin";
+      if ($request_uri ~* "^/actuator(/|$)") {
+        return 403;
+      }
+spec:
+  tls:
+    - hosts:
+        - app.oenexa.com
+        - id.oenexa.com
+        - api.oenexa.com
+        - exchange.oenexa.com
+        - wallet.oenexa.com
+        - pay.oenexa.com
+        - ai.oenexa.com
+        - oengo.oenexa.com
+        - explorer.oenexa.com
+        - chain.oenexa.com
+      secretName: oenexa-wildcard-tls
+  rules:
+    - host: app.oenexa.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: oenexa-ui
+                port:
+                  number: 80
+    - host: exchange.oenexa.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: oenexa-ui
+                port:
+                  number: 80
+    - host: wallet.oenexa.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: oenexa-ui
+                port:
+                  number: 80
+    - host: pay.oenexa.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: oenexa-ui
+                port:
+                  number: 80
+    - host: id.oenexa.com
+      http:
+        paths:
+          - path: /.well-known
+            pathType: Prefix
+            backend:
+              service:
+                name: oenexa-api-gateway
+                port:
+                  number: 8080
+          - path: /api/v1/auth
+            pathType: Prefix
+            backend:
+              service:
+                name: oenexa-api-gateway
+                port:
+                  number: 8080
+    - host: api.oenexa.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: oenexa-api-gateway
+                port:
+                  number: 8080
+    - host: ai.oenexa.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: oenexa-ai-web
+                port:
+                  number: 80
+    - host: oengo.oenexa.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: oengo-web
+                port:
+                  number: 3000
+    - host: explorer.oenexa.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: oenexa-explorer
+                port:
+                  number: 80
+    - host: chain.oenexa.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: oenexa-node
+                port:
+                  number: 8545

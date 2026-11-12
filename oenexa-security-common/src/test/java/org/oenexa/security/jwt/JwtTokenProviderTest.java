@@ -92,4 +92,49 @@ class JwtTokenProviderTest {
         // When & Then: validation detects expiration and returns false
         assertFalse(tokenProvider.validateToken(expiredToken));
     }
+
+    @Test
+    @DisplayName("Given asymmetric RS256 enabled, When generating tokens and exporting JWKS, Then RS256 token validates with dual legacy HS256 fallback and JWKS contains kid")
+    void testAsymmetricRs256AndJwksWithDualValidation() {
+        JwtProperties rsaProps = new JwtProperties();
+        rsaProps.setIssuer("https://id.oenexa.com");
+        rsaProps.setAudience("oenexa-api");
+        rsaProps.setKeyId("oenexa-id-k1");
+        rsaProps.setAsymmetricEnabled(true);
+        rsaProps.setSecret("super-secret-key-that-is-at-least-256-bits-long-for-hmac-sha-256!");
+        rsaProps.setAllowLegacyHs256(true);
+
+        JwtTokenProvider rsaProvider = new JwtTokenProvider(rsaProps);
+        UserPrincipal richUser = UserPrincipal.builder()
+                .id(77L)
+                .uuid("usr-uuid-77")
+                .email("unified@oenexa.com")
+                .authorities(java.util.List.of(new SimpleGrantedAuthority("ROLE_USER"), new SimpleGrantedAuthority("ROLE_TRADER")))
+                .kycTier("TIER2")
+                .amr(java.util.List.of("pwd", "totp"))
+                .enabled(true)
+                .status(AccountStatus.ACTIVE)
+                .build();
+
+        String rs256Token = rsaProvider.generateAccessToken(richUser);
+        assertTrue(rsaProvider.validateToken(rs256Token));
+        assertEquals("unified@oenexa.com", rsaProvider.getUserIdFromToken(rs256Token));
+        assertEquals("usr-uuid-77", rsaProvider.getSubjectUuidFromToken(rs256Token));
+        assertEquals(java.util.List.of("ROLE_USER", "ROLE_TRADER"), rsaProvider.getRolesFromToken(rs256Token));
+        assertEquals("TIER2", rsaProvider.getKycTierFromToken(rs256Token));
+
+        var jwks = rsaProvider.getJwkSet();
+        @SuppressWarnings("unchecked")
+        var keys = (java.util.List<java.util.Map<String, Object>>) jwks.get("keys");
+        assertEquals(1, keys.size());
+        assertEquals("RSA", keys.get(0).get("kty"));
+        assertEquals("RS256", keys.get(0).get("alg"));
+        assertEquals("oenexa-id-k1", keys.get(0).get("kid"));
+        assertNotNull(keys.get(0).get("n"));
+        assertNotNull(keys.get(0).get("e"));
+
+        // Dual-validation: legacy HS256 token from existing secret is still accepted
+        String legacyHs256Token = tokenProvider.generateAccessToken(testUser);
+        assertTrue(rsaProvider.validateToken(legacyHs256Token));
+    }
 }

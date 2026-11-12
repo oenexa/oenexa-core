@@ -25,12 +25,9 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(
                         "/api/v1/auth/**",
-                        "/api/v1/identities/**",
-                        "/api/v1/documents/**",
-                        "/api/v1/biometrics/**",
-                        "/api/v1/addresses/**",
-                        "/api/v1/customers/**",
-                        "/actuator/**"
+                        "/.well-known/**",
+                        "/actuator/health",
+                        "/actuator/health/**"
                 ).permitAll()
                 .anyRequest().authenticated()
             );

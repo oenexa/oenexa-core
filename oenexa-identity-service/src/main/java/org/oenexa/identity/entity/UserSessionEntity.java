@@ -16,6 +16,7 @@ public class UserSessionEntity {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     private Long userId;
+    @Column(name = "session_token", length = 750)
     private String sessionToken;
     private Long deviceId;
     private String ipAddress;

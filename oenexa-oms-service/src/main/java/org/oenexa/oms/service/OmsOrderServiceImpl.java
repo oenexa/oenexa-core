@@ -67,7 +67,7 @@ public class OmsOrderServiceImpl implements OmsOrderService {
             lockedAmount = request.quantity().multiply(estimatedPrice).multiply(new BigDecimal("1.002"))
                 .setScale(8, RoundingMode.HALF_UP);
         } else {
-            // Locking Base Currency (BTC/ETH/OEN/etc.): Quantity
+            // Locking Base Currency (BTC/ETH/ONXC/etc.): Quantity
             lockedCurrency = baseCurrency;
             lockedAmount = request.quantity().setScale(8, RoundingMode.HALF_UP);
         }

@@ -153,13 +153,13 @@ public class BankingServiceImpl implements BankingService {
                     .beneficiaryName("OENEXA DIGITAL ASSET EXCHANGE LTD")
                     .iban(virtualIban)
                     .bicSwift("BNPAFR21XXX")
-                    .paymentReference("OEN-EUR-" + uid)
+                    .paymentReference("ONXC-EUR-" + uid)
                     .settlementTime(selectedRail == BankingRail.SEPA_INSTANT ? "Instant (~10 seconds via SEPA Instant)" : "Standard SEPA (1-2 business days)")
                     .minDeposit(new BigDecimal("10.00"))
                     .depositFee(BigDecimal.ZERO)
                     .instructions(List.of(
                             "Send funds only from a bank account registered in your verified legal name.",
-                            "MANDATORY: You MUST include your payment reference 'OEN-EUR-" + uid + "' in the transfer remittance/reference field.",
+                            "MANDATORY: You MUST include your payment reference 'ONXC-EUR-" + uid + "' in the transfer remittance/reference field.",
                             "Third-party deposits and transfers without reference will be returned automatically."
                     ))
                     .build();
@@ -176,13 +176,13 @@ public class BankingServiceImpl implements BankingService {
                     .routingNumber("021000021")
                     .accountNumber(accNum)
                     .bicSwift("CHASUS33XXX")
-                    .paymentReference("OEN-USD-" + uid)
+                    .paymentReference("ONXC-USD-" + uid)
                     .settlementTime(selectedRail == BankingRail.FEDWIRE ? "Same-Day Fedwire (~30-60 mins)" : "Standard ACH (1-2 business days)")
                     .minDeposit(new BigDecimal("25.00"))
                     .depositFee(BigDecimal.ZERO)
                     .instructions(List.of(
                             "Wire deposits accepted from all US domestic checking/savings accounts.",
-                            "MANDATORY: Include your payment reference 'OEN-USD-" + uid + "' in wire field 70 (Remittance Info).",
+                            "MANDATORY: Include your payment reference 'ONXC-USD-" + uid + "' in wire field 70 (Remittance Info).",
                             "Deposits under non-matching legal names will be rejected pursuant to FinCEN regulations."
                     ))
                     .build();
@@ -199,13 +199,13 @@ public class BankingServiceImpl implements BankingService {
                     .sortCode("04-00-04")
                     .accountNumber(accNum)
                     .bicSwift("CLBKGB22XXX")
-                    .paymentReference("OEN-GBP-" + uid)
+                    .paymentReference("ONXC-GBP-" + uid)
                     .settlementTime("Instant (~15 seconds via Faster Payments Scheme)")
                     .minDeposit(new BigDecimal("10.00"))
                     .depositFee(BigDecimal.ZERO)
                     .instructions(List.of(
                             "Instant bank transfer via UK Faster Payments Service (FPS).",
-                            "MANDATORY: Enter 'OEN-GBP-" + uid + "' as the payment reference.",
+                            "MANDATORY: Enter 'ONXC-GBP-" + uid + "' as the payment reference.",
                             "Funds are automatically credited 24/7."
                     ))
                     .build();
@@ -220,13 +220,13 @@ public class BankingServiceImpl implements BankingService {
                 .beneficiaryName("OENEXA TREASURY SERVICES")
                 .iban("GB82CHAS60161331926819")
                 .bicSwift("CHASGB2LXXX")
-                .paymentReference("OEN-SWIFT-" + uid)
+                .paymentReference("ONXC-SWIFT-" + uid)
                 .settlementTime("1-3 International Business Days")
                 .minDeposit(new BigDecimal("100.00"))
                 .depositFee(BigDecimal.ZERO)
                 .instructions(List.of(
                         "International SWIFT wire transfer in " + curr + ".",
-                        "Enter 'OEN-SWIFT-" + uid + "' in Field 70 (Remittance Information).",
+                        "Enter 'ONXC-SWIFT-" + uid + "' in Field 70 (Remittance Information).",
                         "Intermediary banking fees may apply depending on your originating bank."
                 ))
                 .build();

@@ -67,7 +67,7 @@ public class AssetDiscoveryServiceImpl implements AssetDiscoveryService {
 
     private static final List<DiscoveredCoinDefinition> MASTER_CATALOG = List.of(
         new DiscoveredCoinDefinition(
-            "OEN", "Oenexa", "oenexa", "Layer 1", 18,
+            "ONXC", "Oenexa", "oenexa", "Layer 1", 18,
             "https://oenexa.com", "https://oenexa.com/whitepaper.pdf", "https://explorer.oenexa.com",
             "https://coin-images.coingecko.com/coins/images/1/large/bitcoin.png", "oenexa", "oenexa",
             "2026-10-01", "Oenexa Sovereign Layer-1 post-quantum PQC-secured digital currency.",
@@ -76,7 +76,7 @@ public class AssetDiscoveryServiceImpl implements AssetDiscoveryService {
                 new ContractSpec("OENEXA", "native", "PQC_L1", 18),
                 new ContractSpec("ETHEREUM", "0x0000000000000000000000000000000000000001", "ERC20", 18)
             ),
-            List.of(new ListingSpec("OENEXA", "OENUSDT", new BigDecimal("95.5"), new BigDecimal("92.0"))),
+            List.of(new ListingSpec("OENEXA", "ONXCUSDT", new BigDecimal("95.5"), new BigDecimal("92.0"))),
             List.of("Layer 1", "PQC", "Quantum-Safe", "Native")
         ),
         new DiscoveredCoinDefinition(

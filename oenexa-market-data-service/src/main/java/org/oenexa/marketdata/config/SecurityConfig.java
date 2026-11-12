@@ -18,7 +18,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/v1/market/**").permitAll()
                 .requestMatchers("/ws/market/**").permitAll()
-                .requestMatchers("/actuator/**", "/health").permitAll()
+                .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info", "/health").permitAll()
                 .anyRequest().authenticated()
             );
         return http.build();

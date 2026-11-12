@@ -10,7 +10,7 @@ import java.math.BigDecimal;
 public interface MarketPriceResolver {
 
     /**
-     * Resolves the real-time market price for a given pair (e.g. BTC-USDT, ETH-USDT, OEN-USDT).
+     * Resolves the real-time market price for a given pair (e.g. BTC-USDT, ETH-USDT, ONXC-USDT).
      *
      * @param symbol the trading pair symbol
      * @return the real-time or recent market price

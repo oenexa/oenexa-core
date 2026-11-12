@@ -32,7 +32,7 @@ public class BlockchainNetworkEntity {
     private String blockchainType; // UTXO, EVM, SVM, TVM, PQC_L1
 
     @Column(name = "native_asset", nullable = false, length = 20)
-    private String nativeAsset; // BTC, ETH, SOL, BNB, TRX, POL, AVAX, ARB, OP, ETH, OEN
+    private String nativeAsset; // BTC, ETH, SOL, BNB, TRX, POL, AVAX, ARB, OP, ETH, ONXC
 
     @Column(name = "rpc_endpoint", length = 512)
     private String rpcEndpoint;

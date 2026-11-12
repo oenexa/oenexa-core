@@ -1,0 +1,45 @@
+-- ═══════════════════════════════════════════════════════════════════════════
+-- OENEXA™ Production Least-Privilege MySQL Account Template
+-- Enforces 1 database user per logical schema (zero wildcard *.* or root app access).
+-- Substitute placeholder passwords from Scaleway Secret Manager / Vault before execution.
+-- ═══════════════════════════════════════════════════════════════════════════
+
+CREATE USER IF NOT EXISTS 'svc_identity'@'%'    IDENTIFIED BY '${SVC_IDENTITY_DB_PASSWORD}';
+CREATE USER IF NOT EXISTS 'svc_user'@'%'        IDENTIFIED BY '${SVC_USER_DB_PASSWORD}';
+CREATE USER IF NOT EXISTS 'svc_kyc'@'%'         IDENTIFIED BY '${SVC_KYC_DB_PASSWORD}';
+CREATE USER IF NOT EXISTS 'svc_compliance'@'%'  IDENTIFIED BY '${SVC_COMPLIANCE_DB_PASSWORD}';
+CREATE USER IF NOT EXISTS 'svc_asset'@'%'       IDENTIFIED BY '${SVC_ASSET_DB_PASSWORD}';
+CREATE USER IF NOT EXISTS 'svc_wallet'@'%'      IDENTIFIED BY '${SVC_WALLET_DB_PASSWORD}';
+CREATE USER IF NOT EXISTS 'svc_ledger'@'%'      IDENTIFIED BY '${SVC_LEDGER_DB_PASSWORD}';
+CREATE USER IF NOT EXISTS 'svc_payment'@'%'     IDENTIFIED BY '${SVC_PAYMENT_DB_PASSWORD}';
+CREATE USER IF NOT EXISTS 'svc_security'@'%'    IDENTIFIED BY '${SVC_SECURITY_DB_PASSWORD}';
+CREATE USER IF NOT EXISTS 'svc_notif'@'%'       IDENTIFIED BY '${SVC_NOTIF_DB_PASSWORD}';
+CREATE USER IF NOT EXISTS 'svc_audit'@'%'       IDENTIFIED BY '${SVC_AUDIT_DB_PASSWORD}';
+CREATE USER IF NOT EXISTS 'svc_banking'@'%'     IDENTIFIED BY '${SVC_BANKING_DB_PASSWORD}';
+CREATE USER IF NOT EXISTS 'svc_monitoring'@'%'  IDENTIFIED BY '${SVC_MONITORING_DB_PASSWORD}';
+CREATE USER IF NOT EXISTS 'svc_exchange'@'%'    IDENTIFIED BY '${SVC_EXCHANGE_DB_PASSWORD}';
+CREATE USER IF NOT EXISTS 'svc_oms'@'%'         IDENTIFIED BY '${SVC_OMS_DB_PASSWORD}';
+CREATE USER IF NOT EXISTS 'svc_settlement'@'%'  IDENTIFIED BY '${SVC_SETTLEMENT_DB_PASSWORD}';
+CREATE USER IF NOT EXISTS 'svc_portfolio'@'%'   IDENTIFIED BY '${SVC_PORTFOLIO_DB_PASSWORD}';
+CREATE USER IF NOT EXISTS 'svc_withdrawal'@'%'  IDENTIFIED BY '${SVC_WITHDRAWAL_DB_PASSWORD}';
+
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON identity_db.* TO 'svc_identity'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON user_db.* TO 'svc_user'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON kyc_db.* TO 'svc_kyc'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON compliance_db.* TO 'svc_compliance'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON asset_db.* TO 'svc_asset'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON wallet_db.* TO 'svc_wallet'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON ledger_db.* TO 'svc_ledger'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON payment_db.* TO 'svc_payment'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON security_db.* TO 'svc_security'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON notification_db.* TO 'svc_notif'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON audit_db.* TO 'svc_audit'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON banking_db.* TO 'svc_banking'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON oenexa_monitoring.* TO 'svc_monitoring'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON oenexa_exchange_db.* TO 'svc_exchange'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON oenexa_oms_db.* TO 'svc_oms'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON oenexa_settlement_db.* TO 'svc_settlement'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON oenexa_portfolio_db.* TO 'svc_portfolio'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON oenexa_withdrawal_db.* TO 'svc_withdrawal'@'%';
+
+FLUSH PRIVILEGES;

@@ -110,10 +110,10 @@ class BlockchainScannerTest {
     }
 
     @Test
-    @DisplayName("OENEXA L1 Scanner - Get latest block and decode native OEN transfer with 9 decimals")
+    @DisplayName("OENEXA L1 Scanner - Get latest block and decode native ONXC transfer with 9 decimals")
     void testOenexaScanner() {
         assertTrue(oenexaScanner.supports("OENEXA"));
-        assertTrue(oenexaScanner.supports("OEN"));
+        assertTrue(oenexaScanner.supports("ONXC"));
         assertTrue(oenexaScanner.supports("OENEXA_PQC"));
 
         Long blockNum = oenexaScanner.getLatestBlockNumber("http://127.0.0.1:8545");
@@ -125,7 +125,7 @@ class BlockchainScannerTest {
         DetectedTransactionDto tx = txs.get(0);
         assertEquals("0xoenexatxhash111122223333444455556666777788889999aaaabbbbccccddddeeee", tx.getTxHash());
         assertEquals("OENEXA", tx.getBlockchain());
-        assertEquals("OEN", tx.getCurrency());
+        assertEquals("ONXC", tx.getCurrency());
         assertEquals(new BigDecimal("25.000000000"), tx.getAmount());
         assertEquals("0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", tx.getDestinationAddress());
     }

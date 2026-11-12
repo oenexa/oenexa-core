@@ -23,7 +23,7 @@ public class LiveMarketDataFeeder {
     private final PriceFeedService priceFeedService;
 
     private static final List<String> CORE_SYMBOLS = List.of(
-        "BTC-USDT", "ETH-USDT", "SOL-USDT", "BNB-USDT", "OEN-USDT"
+        "BTC-USDT", "ETH-USDT", "SOL-USDT", "BNB-USDT", "ONXC-USDT"
     );
 
     @Autowired

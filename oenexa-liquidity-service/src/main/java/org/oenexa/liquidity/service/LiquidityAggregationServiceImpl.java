@@ -55,7 +55,7 @@ public class LiquidityAggregationServiceImpl implements LiquidityAggregationServ
         Map.entry("TRX-USDT", new BigDecimal("0.1580")),
         Map.entry("MATIC-USDT", new BigDecimal("0.5200")),
         Map.entry("USDC-USDT", new BigDecimal("1.0000")),
-        Map.entry("OEN-USDT", new BigDecimal("12.50"))
+        Map.entry("ONXC-USDT", new BigDecimal("12.50"))
     );
 
     public LiquidityAggregationServiceImpl(LiquidityVenueRegistry venueRegistry, 
@@ -109,8 +109,8 @@ public class LiquidityAggregationServiceImpl implements LiquidityAggregationServ
             log.debug("Market data service lookup failed for {}: {}", clean, e.getMessage());
         }
 
-        // 2. Try institutional external exchange API if not OEN
-        if (!"OEN-USDT".equalsIgnoreCase(clean)) {
+        // 2. Try institutional external exchange API if not ONXC
+        if (!"ONXC-USDT".equalsIgnoreCase(clean)) {
             try {
                 String pairNoHyphen = clean.replace("-", "");
                 HttpRequest req = HttpRequest.newBuilder()

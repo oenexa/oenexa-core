@@ -22,9 +22,9 @@ class DynamicMarketPriceResolverTest {
         assertNotNull(btcPrice);
         assertTrue(btcPrice.compareTo(BigDecimal.ZERO) > 0);
 
-        BigDecimal oenPrice = resolver.resolvePrice("OEN-USDT");
-        assertNotNull(oenPrice);
-        assertTrue(oenPrice.compareTo(BigDecimal.ZERO) > 0);
+        BigDecimal onxcPrice = resolver.resolvePrice("ONXC-USDT");
+        assertNotNull(onxcPrice);
+        assertTrue(onxcPrice.compareTo(BigDecimal.ZERO) > 0);
     }
 
     @Test

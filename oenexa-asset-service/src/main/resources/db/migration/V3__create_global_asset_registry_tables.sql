@@ -183,4 +183,4 @@ INSERT INTO blockchain_networks (network_id, network_name, blockchain_type, nati
 ('ARBITRUM', 'Arbitrum One', 'EVM', 'ETH', 'https://arb1.arbitrum.io/rpc', 'https://arbiscan.io', 42161, 20),
 ('OPTIMISM', 'OP Mainnet', 'EVM', 'ETH', 'https://mainnet.optimism.io', 'https://optimistic.etherscan.io', 10, 20),
 ('BASE', 'Base Mainnet', 'EVM', 'ETH', 'https://mainnet.base.org', 'https://basescan.org', 8453, 15),
-('OENEXA', 'Oenexa L1 Mainnet', 'PQC_L1', 'OEN', 'http://127.0.0.1:8545', 'https://explorer.oenexa.io', 982, 1);
+('OENEXA', 'Oenexa L1 Mainnet', 'PQC_L1', 'ONXC', 'http://127.0.0.1:8545', 'https://explorer.oenexa.io', 982, 1);

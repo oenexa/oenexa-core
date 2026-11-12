@@ -163,7 +163,7 @@ class BankingServiceImplTest {
         assertNotNull(dto.getIban());
         assertTrue(dto.getIban().startsWith("FR76"));
         assertEquals("BNPAFR21XXX", dto.getBicSwift());
-        assertEquals("OEN-EUR-42", dto.getPaymentReference());
+        assertEquals("ONXC-EUR-42", dto.getPaymentReference());
         assertEquals(BigDecimal.ZERO, dto.getDepositFee());
         assertFalse(dto.getInstructions().isEmpty());
     }
@@ -178,7 +178,7 @@ class BankingServiceImplTest {
         assertEquals(BankingRail.FEDWIRE, dto.getBankingRail());
         assertEquals("021000021", dto.getRoutingNumber());
         assertNotNull(dto.getAccountNumber());
-        assertEquals("OEN-USD-100", dto.getPaymentReference());
+        assertEquals("ONXC-USD-100", dto.getPaymentReference());
         assertEquals("JPMorgan Chase Bank, N.A.", dto.getBankName());
     }
 
@@ -190,7 +190,7 @@ class BankingServiceImplTest {
         assertNotNull(dto);
         assertEquals("GBP", dto.getCurrency());
         assertEquals("04-00-04", dto.getSortCode());
-        assertEquals("OEN-GBP-200", dto.getPaymentReference());
+        assertEquals("ONXC-GBP-200", dto.getPaymentReference());
         assertTrue(dto.getSettlementTime().contains("Faster Payments"));
     }
 
@@ -202,7 +202,7 @@ class BankingServiceImplTest {
                 .amount(new BigDecimal("1500.00"))
                 .currency("EUR")
                 .bankingRail(BankingRail.SEPA_INSTANT)
-                .paymentReference("OEN-EUR-50")
+                .paymentReference("ONXC-EUR-50")
                 .senderLegalName("Alexander Vance")
                 .senderIban("FR7630006000011234567890189")
                 .senderBankName("BNP Paribas")

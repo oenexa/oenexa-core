@@ -87,7 +87,7 @@ class BankingControllerTest {
         assertNotNull(data);
         assertEquals("EUR", data.getCurrency());
         assertEquals("BNPAFR21XXX", data.getBicSwift());
-        assertEquals("OEN-EUR-10", data.getPaymentReference());
+        assertEquals("ONXC-EUR-10", data.getPaymentReference());
     }
 
     @Test
@@ -101,7 +101,7 @@ class BankingControllerTest {
                 .amount(new BigDecimal("2500.00"))
                 .currency("EUR")
                 .bankingRail(BankingRail.SEPA_INSTANT)
-                .paymentReference("OEN-EUR-10")
+                .paymentReference("ONXC-EUR-10")
                 .senderLegalName("Alexander Vance")
                 .build();
 

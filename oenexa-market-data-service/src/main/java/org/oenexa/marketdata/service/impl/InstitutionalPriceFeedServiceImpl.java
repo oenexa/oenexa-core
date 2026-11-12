@@ -47,7 +47,7 @@ public class InstitutionalPriceFeedServiceImpl implements PriceFeedService {
     private static final List<String> DEFAULT_SYMBOLS = List.of(
         "BTC-USDT", "ETH-USDT", "SOL-USDT", "BNB-USDT", "XRP-USDT",
         "DOGE-USDT", "ADA-USDT", "AVAX-USDT", "DOT-USDT", "LINK-USDT",
-        "ATOM-USDT", "TRX-USDT", "MATIC-USDT", "USDC-USDT", "OEN-USDT"
+        "ATOM-USDT", "TRX-USDT", "MATIC-USDT", "USDC-USDT", "ONXC-USDT"
     );
 
     private static final Map<String, BigDecimal> FALLBACK_PRICES = Map.ofEntries(
@@ -65,7 +65,7 @@ public class InstitutionalPriceFeedServiceImpl implements PriceFeedService {
         Map.entry("TRX-USDT", new BigDecimal("0.1580")),
         Map.entry("MATIC-USDT", new BigDecimal("0.5200")),
         Map.entry("USDC-USDT", new BigDecimal("1.0000")),
-        Map.entry("OEN-USDT", new BigDecimal("12.50"))
+        Map.entry("ONXC-USDT", new BigDecimal("12.50"))
     );
 
     @Autowired
@@ -91,8 +91,8 @@ public class InstitutionalPriceFeedServiceImpl implements PriceFeedService {
             return Optional.of(entry.value());
         }
 
-        if ("OEN-USDT".equalsIgnoreCase(clean)) {
-            Ticker nativeTicker = fetchNativeOenTicker();
+        if ("ONXC-USDT".equalsIgnoreCase(clean)) {
+            Ticker nativeTicker = fetchNativeOnxcTicker();
             tickerCache.put(clean, new CacheEntry<>(nativeTicker));
             return Optional.of(nativeTicker);
         }
@@ -146,7 +146,7 @@ public class InstitutionalPriceFeedServiceImpl implements PriceFeedService {
                     }
 
                     for (String sym : DEFAULT_SYMBOLS) {
-                        if ("OEN-USDT".equalsIgnoreCase(sym)) continue;
+                        if ("ONXC-USDT".equalsIgnoreCase(sym)) continue;
                         String binanceSym = sym.replace("-", "");
                         JsonNode node = map.get(binanceSym);
                         if (node != null) {
@@ -165,14 +165,14 @@ public class InstitutionalPriceFeedServiceImpl implements PriceFeedService {
 
         if (list.isEmpty()) {
             for (String sym : DEFAULT_SYMBOLS) {
-                if (!"OEN-USDT".equalsIgnoreCase(sym)) {
+                if (!"ONXC-USDT".equalsIgnoreCase(sym)) {
                     fetchLiveTicker(sym).ifPresent(list::add);
                 }
             }
         }
 
-        // Add native OEN ticker
-        fetchLiveTicker("OEN-USDT").ifPresent(list::add);
+        // Add native ONXC ticker
+        fetchLiveTicker("ONXC-USDT").ifPresent(list::add);
         return list;
     }
 
@@ -185,7 +185,7 @@ public class InstitutionalPriceFeedServiceImpl implements PriceFeedService {
             return Optional.of(entry.value());
         }
 
-        if (!"OEN-USDT".equalsIgnoreCase(clean)) {
+        if (!"ONXC-USDT".equalsIgnoreCase(clean)) {
             try {
                 String binanceSymbol = clean.replace("-", "");
                 HttpRequest request = HttpRequest.newBuilder()
@@ -248,7 +248,7 @@ public class InstitutionalPriceFeedServiceImpl implements PriceFeedService {
             return entry.value();
         }
 
-        if (!"OEN-USDT".equalsIgnoreCase(clean)) {
+        if (!"ONXC-USDT".equalsIgnoreCase(clean)) {
             try {
                 String binanceSymbol = clean.replace("-", "");
                 HttpRequest request = HttpRequest.newBuilder()
@@ -292,7 +292,7 @@ public class InstitutionalPriceFeedServiceImpl implements PriceFeedService {
         return generated;
     }
 
-    private Ticker fetchNativeOenTicker() {
+    private Ticker fetchNativeOnxcTicker() {
         BigDecimal basePrice = new BigDecimal("12.50");
         long blockHeight = 1000L;
 
@@ -315,7 +315,7 @@ public class InstitutionalPriceFeedServiceImpl implements PriceFeedService {
                 }
             }
         } catch (Exception e) {
-            log.debug("oenexa-node RPC unreachable for OEN metrics: {}. Using network baseline.", e.getMessage());
+            log.debug("oenexa-node RPC unreachable for ONXC metrics: {}. Using network baseline.", e.getMessage());
         }
 
         BigDecimal spread = basePrice.multiply(new BigDecimal("0.0004")).setScale(4, RoundingMode.HALF_UP);
@@ -323,7 +323,7 @@ public class InstitutionalPriceFeedServiceImpl implements PriceFeedService {
         BigDecimal ask = basePrice.add(spread);
 
         return Ticker.builder()
-            .symbol("OEN-USDT")
+            .symbol("ONXC-USDT")
             .price(basePrice)
             .bid(bid)
             .ask(ask)

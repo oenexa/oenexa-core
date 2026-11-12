@@ -30,10 +30,10 @@ public class SimulatedRpcClientProvider implements RpcClientProvider {
     }
 
     private void initDefaultFixtures() {
-        // OENEXA oen_blockHeight
-        setResponse("oen_blockHeight", "{\"result\": 10500}");
-        // OENEXA oen_blockByHeight
-        setResponse("oen_blockByHeight", """
+        // OENEXA onxc_blockHeight
+        setResponse("onxc_blockHeight", "{\"result\": 10500}");
+        // OENEXA onxc_blockByHeight
+        setResponse("onxc_blockByHeight", """
             {
               "result": {
                 "hash": "0xoenexablockhash1234567890abcdef1234567890abcdef1234567890abcdef",

@@ -54,7 +54,7 @@ public class DynamicMarketPriceResolver implements MarketPriceResolver {
         Map.entry("TRX-USDT", new BigDecimal("0.1580")),
         Map.entry("MATIC-USDT", new BigDecimal("0.5200")),
         Map.entry("USDC-USDT", new BigDecimal("1.0000")),
-        Map.entry("OEN-USDT", new BigDecimal("12.50"))
+        Map.entry("ONXC-USDT", new BigDecimal("12.50"))
     ));
 
     @Autowired

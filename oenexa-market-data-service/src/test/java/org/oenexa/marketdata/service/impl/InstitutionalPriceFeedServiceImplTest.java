@@ -35,15 +35,15 @@ class InstitutionalPriceFeedServiceImplTest {
     }
 
     @Test
-    @DisplayName("Given native Layer-1 coin OEN-USDT, When fetching live ticker, Then return native ticker with network metrics")
-    void testFetchNativeOenTicker() {
-        Optional<Ticker> oenOpt = priceFeedService.fetchLiveTicker("OEN-USDT");
-        assertTrue(oenOpt.isPresent());
-        Ticker oen = oenOpt.get();
-        assertEquals("OEN-USDT", oen.getSymbol());
-        assertEquals(0, oen.getPrice().compareTo(new BigDecimal("12.50")));
-        assertNotNull(oen.getVolume24h());
-        assertTrue(oen.getVolume24h().compareTo(BigDecimal.ZERO) > 0);
+    @DisplayName("Given native Layer-1 coin ONXC-USDT, When fetching live ticker, Then return native ticker with network metrics")
+    void testFetchNativeOnxcTicker() {
+        Optional<Ticker> onxcOpt = priceFeedService.fetchLiveTicker("ONXC-USDT");
+        assertTrue(onxcOpt.isPresent());
+        Ticker onxc = onxcOpt.get();
+        assertEquals("ONXC-USDT", onxc.getSymbol());
+        assertEquals(0, onxc.getPrice().compareTo(new BigDecimal("12.50")));
+        assertNotNull(onxc.getVolume24h());
+        assertTrue(onxc.getVolume24h().compareTo(BigDecimal.ZERO) > 0);
     }
 
     @Test
@@ -53,7 +53,7 @@ class InstitutionalPriceFeedServiceImplTest {
         assertNotNull(tickers);
         assertTrue(tickers.size() >= 14);
         assertTrue(tickers.stream().anyMatch(t -> "BTC-USDT".equals(t.getSymbol())));
-        assertTrue(tickers.stream().anyMatch(t -> "OEN-USDT".equals(t.getSymbol())));
+        assertTrue(tickers.stream().anyMatch(t -> "ONXC-USDT".equals(t.getSymbol())));
     }
 
     @Test

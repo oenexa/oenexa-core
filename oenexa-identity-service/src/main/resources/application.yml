@@ -6,11 +6,11 @@ spring:
     name: oenexa-identity-service
   datasource:
     url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3307}/identity_db
-    username: root
+    username: ${MYSQL_USER:root}
     password: ${MYSQL_PASSWORD:verysecret}
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: ${SPRING_JPA_HIBERNATE_DDL_AUTO:validate}
   flyway:
     enabled: true
   kafka:
@@ -18,3 +18,13 @@ spring:
   data:
     redis:
       host: localhost
+
+oenexa:
+  jwt:
+    issuer: ${JWT_ISSUER:https://id.oenexa.com}
+    audience: ${JWT_AUDIENCE:oenexa-api}
+    key-id: ${JWT_KEY_ID:oenexa-id-k1}
+    asymmetric-enabled: ${JWT_ASYMMETRIC_ENABLED:true}
+    allow-legacy-hs256: ${JWT_ALLOW_LEGACY_HS256:true}
+    private-key-pem: ${JWT_PRIVATE_KEY_PEM:}
+    public-key-pem: ${JWT_PUBLIC_KEY_PEM:}

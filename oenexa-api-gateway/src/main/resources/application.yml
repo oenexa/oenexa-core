@@ -6,7 +6,32 @@ spring:
     name: oenexa-api-gateway
   cloud:
     gateway:
+      globalcors:
+        corsConfigurations:
+          '[/**]':
+            allowedOriginPatterns:
+              - "https://app.oenexa.com"
+              - "https://*.oenexa.com"
+              - "http://localhost:*"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - PATCH
+              - DELETE
+              - OPTIONS
+            allowedHeaders:
+              - Authorization
+              - Content-Type
+              - X-Requested-With
+              - X-Correlation-Id
+            allowCredentials: true
+            maxAge: 3600
       routes:
+        - id: jwks-discovery
+          uri: lb://oenexa-identity-service
+          predicates:
+            - Path=/.well-known/**
         - id: identity-service
           uri: lb://oenexa-identity-service
           predicates:
@@ -109,6 +134,24 @@ spring:
           uri: lb://oenexa-audit-service
           predicates:
             - Path=/api/v1/audit/**
+        - id: ai-core-service
+          uri: ${AI_CORE_URI:http://localhost:8110}
+          predicates:
+            - Path=/api/v1/ai/**
+          filters:
+            - RewritePath=/api/v1/ai/(?<segment>.*), /api/v1/$\{segment}
+        - id: oengo-api-service
+          uri: ${OENGO_API_URI:http://localhost:3001}
+          predicates:
+            - Path=/api/v1/oengo/**
+          filters:
+            - RewritePath=/api/v1/oengo/(?<segment>.*), /api/$\{segment}
+        - id: chain-rpc-service
+          uri: ${CHAIN_NODE_URI:http://localhost:8545}
+          predicates:
+            - Path=/api/v1/chain/**
+          filters:
+            - StripPrefix=3
   data:
     redis:
       host: localhost

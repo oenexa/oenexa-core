@@ -134,11 +134,26 @@ public class AuthControllerIntegrationTest {
         httpClient.send(reqRegister, HttpResponse.BodyHandlers.ofString());
 
         UserEntity user = userRepository.findByEmail("paul@example.com").orElseThrow();
+        String realEmailOtp = user.getEmailOtp();
         user.setPhoneNumber("+447700900077");
+        String realPhoneOtp = user.getPhoneOtp() != null ? user.getPhoneOtp() : "654321";
+        user.setPhoneOtp(realPhoneOtp);
         userRepository.save(user);
 
+        // Hardcoded bypass "123456" must fail unless it matches generated OTP
+        if (!"123456".equals(realEmailOtp)) {
+            VerifyOtpRequest bogusEmailOtp = new VerifyOtpRequest("paul@example.com", null, "123456");
+            HttpRequest reqBogusEmail = HttpRequest.newBuilder()
+                    .uri(new URI("http://localhost:" + port + "/api/v1/auth/verify-email"))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(bogusEmailOtp)))
+                    .build();
+            HttpResponse<String> resBogusEmail = httpClient.send(reqBogusEmail, HttpResponse.BodyHandlers.ofString());
+            assertThat(resBogusEmail.statusCode()).isNotEqualTo(200);
+        }
+
         // When: verify email
-        VerifyOtpRequest emailOtp = new VerifyOtpRequest("paul@example.com", null, "123456");
+        VerifyOtpRequest emailOtp = new VerifyOtpRequest("paul@example.com", null, realEmailOtp);
         HttpRequest reqEmailVerify = HttpRequest.newBuilder()
                 .uri(new URI("http://localhost:" + port + "/api/v1/auth/verify-email"))
                 .header("Content-Type", "application/json")
@@ -150,7 +165,7 @@ public class AuthControllerIntegrationTest {
         assertThat(resEmailVerify.statusCode()).isEqualTo(200);
 
         // When: verify phone
-        VerifyOtpRequest phoneOtp = new VerifyOtpRequest(null, "+447700900077", "123456");
+        VerifyOtpRequest phoneOtp = new VerifyOtpRequest(null, "+447700900077", realPhoneOtp);
         HttpRequest reqPhoneVerify = HttpRequest.newBuilder()
                 .uri(new URI("http://localhost:" + port + "/api/v1/auth/verify-phone"))
                 .header("Content-Type", "application/json")
@@ -187,8 +202,21 @@ public class AuthControllerIntegrationTest {
         HttpResponse<String> resEnable = httpClient.send(reqEnable, HttpResponse.BodyHandlers.ofString());
         assertThat(resEnable.statusCode()).isEqualTo(200);
 
+        String mfaSecret = userRepository.findByEmail("lucas@example.com").orElseThrow().getMfaSecret();
+        assertThat(mfaSecret).isNotBlank();
+
+        // Hardcoded "123456" must fail MFA verification
+        VerifyMfaRequest bogusVerifyReq = new VerifyMfaRequest(regData.uuid(), "123456");
+        HttpRequest reqBogusVerify = HttpRequest.newBuilder()
+                .uri(new URI("http://localhost:" + port + "/api/v1/auth/mfa/verify"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(bogusVerifyReq)))
+                .build();
+        HttpResponse<String> resBogusVerify = httpClient.send(reqBogusVerify, HttpResponse.BodyHandlers.ofString());
+        assertThat(resBogusVerify.statusCode()).isNotEqualTo(200);
+
         // When: verify MFA
-        VerifyMfaRequest verifyReq = new VerifyMfaRequest(regData.uuid(), "123456");
+        VerifyMfaRequest verifyReq = new VerifyMfaRequest(regData.uuid(), mfaSecret);
         HttpRequest reqVerify = HttpRequest.newBuilder()
                 .uri(new URI("http://localhost:" + port + "/api/v1/auth/mfa/verify"))
                 .header("Content-Type", "application/json")
@@ -210,7 +238,7 @@ public class AuthControllerIntegrationTest {
         assertThat(mfaChallengeRes.mfaRequired()).isTrue();
 
         // When: login with MFA code -> succeeds
-        LoginRequest reqWithMfa = new LoginRequest("lucas@example.com", "Password123!", "123456", null, null);
+        LoginRequest reqWithMfa = new LoginRequest("lucas@example.com", "Password123!", mfaSecret, null, null);
         HttpRequest reqLoginSuccess = HttpRequest.newBuilder()
                 .uri(new URI("http://localhost:" + port + "/api/v1/auth/login"))
                 .header("Content-Type", "application/json")
@@ -268,5 +296,25 @@ public class AuthControllerIntegrationTest {
 
         // Then
         assertThat(resLogout.statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("Given public OIDC discovery endpoints, When GET /.well-known/openid-configuration and /.well-known/jwks.json, Then HTTP 200 with metadata and keys")
+    void shouldExposeOidcDiscoveryAndJwksWithoutAuthentication() throws Exception {
+        HttpRequest reqOidc = HttpRequest.newBuilder()
+                .uri(new URI("http://localhost:" + port + "/.well-known/openid-configuration"))
+                .GET()
+                .build();
+        HttpResponse<String> resOidc = httpClient.send(reqOidc, HttpResponse.BodyHandlers.ofString());
+        assertThat(resOidc.statusCode()).isEqualTo(200);
+        assertThat(resOidc.body()).contains("\"jwks_uri\"").contains("\"RS256\"");
+
+        HttpRequest reqJwks = HttpRequest.newBuilder()
+                .uri(new URI("http://localhost:" + port + "/.well-known/jwks.json"))
+                .GET()
+                .build();
+        HttpResponse<String> resJwks = httpClient.send(reqJwks, HttpResponse.BodyHandlers.ofString());
+        assertThat(resJwks.statusCode()).isEqualTo(200);
+        assertThat(resJwks.body()).contains("\"keys\"");
     }
 }

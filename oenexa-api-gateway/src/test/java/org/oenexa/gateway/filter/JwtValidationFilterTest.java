@@ -40,6 +40,7 @@ class JwtValidationFilterTest {
     void setUp() {
         JwtProperties properties = new JwtProperties();
         properties.setSecret("923d838b93992b8d0300a6e031e42c23576311a3d90f23b7b590e8c1874989e2");
+        properties.setAsymmetricEnabled(true);
         properties.setAccessTokenExpiration(900000);
         jwtTokenProvider = new JwtTokenProvider(properties);
 
@@ -47,6 +48,11 @@ class JwtValidationFilterTest {
                 .id(42L)
                 .uuid("user-42")
                 .email("user42@oenexa.io")
+                .kycTier("TIER2")
+                .authorities(java.util.List.of(
+                        new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_USER"),
+                        new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_TRADER")
+                ))
                 .build();
         validToken = jwtTokenProvider.generateAccessToken(principal);
 
@@ -61,10 +67,13 @@ class JwtValidationFilterTest {
     }
 
     @Test
-    @DisplayName("Given public endpoint request, When filter processes request, Then bypass authentication and continue chain")
+    @DisplayName("Given public endpoint request, When filter processes request, Then bypass authentication, strip spoofed identity headers, and continue chain")
     void testFilter_BypassesAuth() {
         // Given
-        MockServerHttpRequest request = MockServerHttpRequest.get("/api/v1/auth/login").build();
+        MockServerHttpRequest request = MockServerHttpRequest.get("/api/v1/auth/login")
+                .header("X-User-Id", "spoofed-admin")
+                .header("X-Oenexa-Sub", "spoofed-sub")
+                .build();
         MockServerWebExchange exchange = MockServerWebExchange.from(request);
 
         // When
@@ -72,7 +81,8 @@ class JwtValidationFilterTest {
 
         // Then
         assertEquals(1, chain.filterCallCount);
-        assertSame(exchange, chain.recordedExchange);
+        assertNull(chain.recordedExchange.getRequest().getHeaders().getFirst("X-User-Id"));
+        assertNull(chain.recordedExchange.getRequest().getHeaders().getFirst("X-Oenexa-Sub"));
     }
 
     @Test
@@ -125,11 +135,52 @@ class JwtValidationFilterTest {
     }
 
     @Test
-    @DisplayName("Given request with valid JWT token, When filter processes request, Then forward request with X-User-Id header")
+    @DisplayName("Given OIDC well-known endpoint, When filter processes request, Then bypass auth and strip spoofed headers")
+    void testFilter_BypassesWellKnown() {
+        MockServerHttpRequest request = MockServerHttpRequest.get("/.well-known/jwks.json")
+                .header("X-User-Roles", "ADMIN")
+                .header("X-Oenexa-Kyc-Tier", "TIER3")
+                .build();
+        MockServerWebExchange exchange = MockServerWebExchange.from(request);
+
+        filter.filter(exchange, chain).block();
+
+        assertEquals(1, chain.filterCallCount);
+        assertNull(chain.recordedExchange.getRequest().getHeaders().getFirst("X-User-Roles"));
+        assertNull(chain.recordedExchange.getRequest().getHeaders().getFirst("X-Oenexa-Kyc-Tier"));
+    }
+
+    @Test
+    @DisplayName("Given refresh token used as Bearer token, When filter processes request, Then respond with 401 Unauthorized")
+    void testFilter_RejectsRefreshTokenAsBearer() {
+        UserPrincipal principal = UserPrincipal.builder()
+                .id(42L)
+                .uuid("user-42")
+                .email("user42@oenexa.io")
+                .build();
+        String refreshToken = jwtTokenProvider.generateRefreshToken(principal);
+
+        MockServerHttpRequest request = MockServerHttpRequest.get("/api/v1/wallets")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + refreshToken)
+                .build();
+        MockServerWebExchange exchange = MockServerWebExchange.from(request);
+
+        filter.filter(exchange, chain).block();
+
+        assertEquals(HttpStatus.UNAUTHORIZED, exchange.getResponse().getStatusCode());
+        assertEquals(0, chain.filterCallCount);
+    }
+
+    @Test
+    @DisplayName("Given request with valid JWT token and spoofed X-User-* headers, When filter processes request, Then overwrite with verified JWT claims")
     void testFilter_ValidToken() {
-        // Given: real signed JWT token
+        // Given: real signed JWT token + spoofed identity headers
         MockServerHttpRequest request = MockServerHttpRequest.get("/api/v1/wallets")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + validToken)
+                .header("X-User-Id", "attacker-override")
+                .header("X-User-Roles", "SUPER_ADMIN")
+                .header("X-Oenexa-Sub", "attacker-sub")
+                .header("X-Oenexa-Kyc-Tier", "INSTITUTIONAL")
                 .build();
         MockServerWebExchange exchange = MockServerWebExchange.from(request);
 
@@ -139,6 +190,43 @@ class JwtValidationFilterTest {
         // Then
         assertEquals(1, chain.filterCallCount);
         assertNotNull(chain.recordedExchange);
-        assertEquals("user42@oenexa.io", chain.recordedExchange.getRequest().getHeaders().getFirst("X-User-Id"));
+        HttpHeaders outHeaders = chain.recordedExchange.getRequest().getHeaders();
+        assertEquals("user42@oenexa.io", outHeaders.getFirst("X-User-Id"));
+        assertEquals("user-42", outHeaders.getFirst("X-Oenexa-Sub"));
+        assertEquals("ROLE_USER,ROLE_TRADER", outHeaders.getFirst("X-User-Roles"));
+        assertEquals("TIER2", outHeaders.getFirst("X-Oenexa-Kyc-Tier"));
+        assertNotNull(outHeaders.getFirst("X-Oenexa-Token-Id"));
+    }
+
+    @Test
+    @DisplayName("Given external /actuator/** request, When filter processes request, Then block with 403 Forbidden")
+    void testFilter_BlocksActuatorEndpoints() {
+        MockServerHttpRequest request = MockServerHttpRequest.get("/actuator/prometheus")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + validToken)
+                .build();
+        MockServerWebExchange exchange = MockServerWebExchange.from(request);
+
+        filter.filter(exchange, chain).block();
+
+        assertEquals(HttpStatus.FORBIDDEN, exchange.getResponse().getStatusCode());
+        assertEquals(0, chain.filterCallCount);
+    }
+
+    @Test
+    @DisplayName("Given single OENXA ID JWT across AI, OENGO, and Chain routes, When filter processes requests, Then propagate unified identity headers")
+    void testFilter_UnifiedSsoAcrossProducts() {
+        for (String route : java.util.List.of("/api/v1/ai/projects", "/api/v1/oengo/orders", "/api/v1/chain/rpc")) {
+            RecordingGatewayFilterChain productChain = new RecordingGatewayFilterChain();
+            MockServerHttpRequest request = MockServerHttpRequest.get(route)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + validToken)
+                    .build();
+            MockServerWebExchange exchange = MockServerWebExchange.from(request);
+
+            filter.filter(exchange, productChain).block();
+
+            assertEquals(1, productChain.filterCallCount, "Expected chain continuation for " + route);
+            assertEquals("user-42", productChain.recordedExchange.getRequest().getHeaders().getFirst("X-Oenexa-Sub"));
+            assertEquals("ROLE_USER,ROLE_TRADER", productChain.recordedExchange.getRequest().getHeaders().getFirst("X-User-Roles"));
+        }
     }
 }

@@ -92,13 +92,13 @@ class GlobalAssetRegistryIntegrationTest {
         assertNotNull(btc.getSupply());
         assertEquals(0, btc.getSupply().getMaxSupply().compareTo(new BigDecimal("21000000")));
 
-        // Verify Native OEN
-        AssetResponse oen = assetService.getAssetBySymbol("OEN");
-        assertNotNull(oen);
-        assertEquals("OEN", oen.getSymbol());
-        assertEquals("Layer 1", oen.getCategory());
-        assertNotNull(oen.getSupply());
-        assertEquals(0, oen.getSupply().getTotalSupply().compareTo(new BigDecimal("100000000")));
+        // Verify Native ONXC
+        AssetResponse onxc = assetService.getAssetBySymbol("ONXC");
+        assertNotNull(onxc);
+        assertEquals("ONXC", onxc.getSymbol());
+        assertEquals("Layer 1", onxc.getCategory());
+        assertNotNull(onxc.getSupply());
+        assertEquals(0, onxc.getSupply().getTotalSupply().compareTo(new BigDecimal("100000000")));
 
         // Verify Market Overview and Rankings
         List<AssetResponse> markets = assetService.getMarketOverview();

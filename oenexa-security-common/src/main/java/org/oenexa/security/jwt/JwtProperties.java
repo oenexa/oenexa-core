@@ -12,4 +12,10 @@ public class JwtProperties {
     private long accessTokenExpiration = 900000;
     private long refreshTokenExpiration = 604800000;
     private String issuer = "oenexa";
+    private String audience = "oenexa-api";
+    private String keyId = "oenexa-id-k1";
+    private String privateKeyPem;
+    private String publicKeyPem;
+    private boolean asymmetricEnabled = false;
+    private boolean allowLegacyHs256 = true;
 }

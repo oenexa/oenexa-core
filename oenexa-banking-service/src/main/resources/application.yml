@@ -6,12 +6,12 @@ spring:
     name: oenexa-banking-service
   datasource:
     url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3307}/banking_db
-    username: root
+    username: ${MYSQL_USER:root}
     password: ${MYSQL_PASSWORD:verysecret}
     driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: ${SPRING_JPA_HIBERNATE_DDL_AUTO:validate}
     properties:
       hibernate:
         dialect: org.hibernate.dialect.MySQLDialect

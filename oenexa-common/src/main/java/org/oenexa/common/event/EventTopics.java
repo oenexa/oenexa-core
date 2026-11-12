@@ -198,4 +198,43 @@ public final class EventTopics {
     public static final String KYC_REVIEW_REQUIRED = "kyc.review.required";
     public static final String RISK_CALCULATED = "risk.calculated";
     public static final String TRUST_CALCULATED = "trust.calculated";
+
+    // Unified OENEXA Ecosystem Topics (Wave 2 Cross-Product Contracts)
+    public static final String IDENTITY_USER_REGISTERED = "identity.user.registered";
+    public static final String IDENTITY_USER_SUSPENDED = "identity.user.suspended";
+    public static final String IDENTITY_MFA_CHANGED = "identity.mfa.changed";
+    public static final String SECURITY_SESSION_REVOKED = "security.session.revoked";
+    public static final String KYC_TIER_CHANGED = "kyc.tier.changed";
+
+    public static final String CHAIN_DEPOSIT_CONFIRMED = "chain.deposit.confirmed";
+    public static final String CHAIN_WITHDRAWAL_BROADCAST = "chain.withdrawal.broadcast";
+    public static final String CHAIN_BLOCK_FINALIZED = "chain.block.finalized";
+
+    public static final String PAYMENT_AUTHORIZED = "payment.authorized";
+    public static final String PAYMENT_CAPTURED = "payment.captured";
+    public static final String PAYMENT_FAILED = "payment.failed";
+    public static final String LEDGER_ENTRY_POSTED = "ledger.entry.posted";
+    public static final String TOPIC_PAYMENT_EVENTS = "payment-events";
+
+    public static final String OENGO_ORDER_PLACED = "oengo.order.placed";
+    public static final String OENGO_ORDER_DISPATCHED = "oengo.order.dispatched";
+    public static final String OENGO_ORDER_DELIVERED = "oengo.order.delivered";
+    public static final String OENGO_MERCHANT_SETTLED = "oengo.merchant.settled";
+    public static final String TOPIC_OENGO_EVENTS = "oengo-events";
+
+    public static final String AI_SCAN_COMPLETED = "ai.scan.completed";
+    public static final String AI_SECURITY_FINDING_DETECTED = "ai.security.finding.detected";
+    public static final String AI_USAGE_METERED = "ai.usage.metered";
+    public static final String TOPIC_AI_EVENTS = "ai-events";
+
+    public static final String NOTIFICATION_DISPATCH = "notification.dispatch";
+    public static final String TOPIC_NOTIFICATION_EVENTS = "notification-events";
+    public static final String AUDIT_EVENTS = "audit.events";
+
+    public static String dlqTopic(String topic) {
+        if (topic == null || topic.isBlank()) {
+            throw new IllegalArgumentException("Kafka topic name must not be blank");
+        }
+        return topic.endsWith(".dlq") ? topic : topic + ".dlq";
+    }
 }

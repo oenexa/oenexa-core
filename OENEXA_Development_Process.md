@@ -758,7 +758,7 @@ docker compose ps
 
 1. Open as Gradle project
 2. Enable annotation processing (Lombok + MapStruct)
-3. Set JDK to Java 26
+3. Set JDK to Java 25
 4. Import code style from `.editorconfig`
 5. Install Lombok plugin
 

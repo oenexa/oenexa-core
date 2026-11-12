@@ -278,7 +278,8 @@ public class AuthServiceImplIntegrationTest {
         RegisterRequest request = new RegisterRequest("MfaUser", "One", "mfa1@example.com", "Password123!");
         RegisterResponse reg = authService.register(request);
         authService.enableMfa(reg.uuid());
-        authService.verifyMfa(reg.uuid(), "123456");
+        String mfa1Secret = userRepository.findByUuid(reg.uuid()).orElseThrow().getMfaSecret();
+        authService.verifyMfa(reg.uuid(), mfa1Secret);
 
         // When: login without MFA code (null)
         LoginResponse response = authService.login(new LoginRequest("mfa1@example.com", "Password123!"));
@@ -298,11 +299,14 @@ public class AuthServiceImplIntegrationTest {
         RegisterRequest request = new RegisterRequest("MfaUser", "Two", "mfa2@example.com", "Password123!");
         RegisterResponse reg = authService.register(request);
         authService.enableMfa(reg.uuid());
-        authService.verifyMfa(reg.uuid(), "123456");
+        String mfa2Secret = userRepository.findByUuid(reg.uuid()).orElseThrow().getMfaSecret();
+        authService.verifyMfa(reg.uuid(), mfa2Secret);
 
-        // When & Then
+        // When & Then: invalid code and legacy hardcoded "123456" bypass must fail
         LoginRequest loginReq = new LoginRequest("mfa2@example.com", "Password123!", "999999", null, null);
         assertThrows(BusinessException.class, () -> authService.login(loginReq));
+        LoginRequest bypassReq = new LoginRequest("mfa2@example.com", "Password123!", "123456", null, null);
+        assertThrows(BusinessException.class, () -> authService.login(bypassReq));
     }
 
     @Test
@@ -312,10 +316,11 @@ public class AuthServiceImplIntegrationTest {
         RegisterRequest request = new RegisterRequest("MfaUser", "Three", "mfa3@example.com", "Password123!");
         RegisterResponse reg = authService.register(request);
         authService.enableMfa(reg.uuid());
-        authService.verifyMfa(reg.uuid(), "123456");
+        String mfa3Secret = userRepository.findByUuid(reg.uuid()).orElseThrow().getMfaSecret();
+        authService.verifyMfa(reg.uuid(), mfa3Secret);
 
         // When
-        LoginRequest loginReq = new LoginRequest("mfa3@example.com", "Password123!", "123456", "device-x", "127.0.0.1");
+        LoginRequest loginReq = new LoginRequest("mfa3@example.com", "Password123!", mfa3Secret, "device-x", "127.0.0.1");
         LoginResponse response = authService.login(loginReq);
 
         // Then
@@ -351,11 +356,12 @@ public class AuthServiceImplIntegrationTest {
         authService.register(request);
 
         UserEntity user = userRepository.findByEmail("pending@example.com").orElseThrow();
+        String generatedOtp = user.getEmailOtp();
         user.setAccountStatus("PENDING");
         userRepository.save(user);
 
         // When
-        authService.verifyEmail("pending@example.com", "123456");
+        authService.verifyEmail("pending@example.com", generatedOtp);
 
         // Then
         UserEntity activated = userRepository.findByEmail("pending@example.com").orElseThrow();
@@ -375,10 +381,11 @@ public class AuthServiceImplIntegrationTest {
         // Given
         RegisterRequest request = new RegisterRequest("Frank", "Miller", "frank@example.com", "Password123!");
         authService.register(request);
-        authService.verifyEmail("frank@example.com", "123456");
+        String generatedOtp = userRepository.findByEmail("frank@example.com").orElseThrow().getEmailOtp();
+        authService.verifyEmail("frank@example.com", generatedOtp);
 
         // When & Then
-        assertThrows(BusinessException.class, () -> authService.verifyEmail("frank@example.com", "123456"));
+        assertThrows(BusinessException.class, () -> authService.verifyEmail("frank@example.com", generatedOtp));
     }
 
     @Test
@@ -389,11 +396,12 @@ public class AuthServiceImplIntegrationTest {
         authService.register(request);
 
         UserEntity user = userRepository.findByEmail("expiredemail@example.com").orElseThrow();
+        String generatedOtp = user.getEmailOtp();
         user.setEmailOtpExpiresAt(LocalDateTime.now().minusMinutes(5));
         userRepository.save(user);
 
         // When & Then
-        assertThrows(BusinessException.class, () -> authService.verifyEmail("expiredemail@example.com", "123456"));
+        assertThrows(BusinessException.class, () -> authService.verifyEmail("expiredemail@example.com", generatedOtp));
     }
 
     @Test
@@ -403,10 +411,11 @@ public class AuthServiceImplIntegrationTest {
         authService.register(request);
 
         UserEntity user = userRepository.findByEmail("nullemailexp@example.com").orElseThrow();
+        String generatedOtp = user.getEmailOtp();
         user.setEmailOtpExpiresAt(null);
         userRepository.save(user);
 
-        authService.verifyEmail("nullemailexp@example.com", "123456");
+        authService.verifyEmail("nullemailexp@example.com", generatedOtp);
         UserEntity updated = userRepository.findByEmail("nullemailexp@example.com").orElseThrow();
         assertThat(updated.getEmailVerified()).isTrue();
     }
@@ -450,11 +459,12 @@ public class AuthServiceImplIntegrationTest {
         authService.register(request);
 
         UserEntity user = userRepository.findByEmail("expiredphone@example.com").orElseThrow();
+        String generatedPhoneOtp = user.getPhoneOtp();
         user.setPhoneOtpExpiresAt(LocalDateTime.now().minusMinutes(10));
         userRepository.save(user);
 
         // When & Then
-        assertThrows(BusinessException.class, () -> authService.verifyPhone("+1444333222", "123456"));
+        assertThrows(BusinessException.class, () -> authService.verifyPhone("+1444333222", generatedPhoneOtp));
     }
 
     @Test
@@ -464,10 +474,11 @@ public class AuthServiceImplIntegrationTest {
         authService.register(request);
 
         UserEntity user = userRepository.findByEmail("nullphoneexp@example.com").orElseThrow();
+        String generatedPhoneOtp = user.getPhoneOtp();
         user.setPhoneOtpExpiresAt(null);
         userRepository.save(user);
 
-        authService.verifyPhone("+1555666777", "123456");
+        authService.verifyPhone("+1555666777", generatedPhoneOtp);
         UserEntity updated = userRepository.findByPhoneNumber("+1555666777").orElseThrow();
         assertThat(updated.getPhoneVerified()).isTrue();
     }
@@ -485,10 +496,11 @@ public class AuthServiceImplIntegrationTest {
         // Given
         RegisterRequest request = new RegisterRequest("Ian", "Clark", "ian@example.com", "Password123!", "+1987654321");
         authService.register(request);
-        authService.verifyPhone("+1987654321", "123456");
+        String generatedPhoneOtp = userRepository.findByPhoneNumber("+1987654321").orElseThrow().getPhoneOtp();
+        authService.verifyPhone("+1987654321", generatedPhoneOtp);
 
         // When & Then
-        assertThrows(BusinessException.class, () -> authService.verifyPhone("+1987654321", "123456"));
+        assertThrows(BusinessException.class, () -> authService.verifyPhone("+1987654321", generatedPhoneOtp));
     }
 
     @Test
@@ -512,7 +524,8 @@ public class AuthServiceImplIntegrationTest {
 
         // When
         authService.enableMfa(reg.uuid());
-        authService.verifyMfa(reg.uuid(), "123456");
+        String mfaSecret = userRepository.findByUuid(reg.uuid()).orElseThrow().getMfaSecret();
+        authService.verifyMfa(reg.uuid(), mfaSecret);
 
         // Then
         UserEntity user = userRepository.findByUuid(reg.uuid()).orElseThrow();

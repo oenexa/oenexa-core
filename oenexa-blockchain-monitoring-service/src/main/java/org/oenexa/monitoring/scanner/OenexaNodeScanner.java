@@ -22,10 +22,10 @@ public class OenexaNodeScanner implements BlockchainNodeScanner {
     private final RpcClientProvider rpcClient;
 
     private static final Set<String> SUPPORTED_CHAINS = Set.of(
-            "OENEXA", "OEN", "OENEXA_PQC", "OENEXA_SHIELDED"
+            "OENEXA", "ONXC", "OENEXA_PQC", "OENEXA_SHIELDED"
     );
 
-    private static final BigDecimal NANO_OEN_DIVISOR = BigDecimal.valueOf(1_000_000_000L);
+    private static final BigDecimal NANO_ONXC_DIVISOR = BigDecimal.valueOf(1_000_000_000L);
 
     @Override
     public ChainType getChainType() {
@@ -40,8 +40,8 @@ public class OenexaNodeScanner implements BlockchainNodeScanner {
 
     @Override
     public Long getLatestBlockNumber(String rpcUrl) {
-        // Try native oen_blockHeight first
-        JsonNode res = rpcClient.executeJsonRpc(rpcUrl, "oen_blockHeight", List.of());
+        // Try native onxc_blockHeight first
+        JsonNode res = rpcClient.executeJsonRpc(rpcUrl, "onxc_blockHeight", List.of());
         if (res != null && res.has("result") && !res.get("result").isNull()) {
             return parseBlockNumber(res.get("result"));
         }
@@ -61,8 +61,8 @@ public class OenexaNodeScanner implements BlockchainNodeScanner {
         if (blockNumber == null) return detected;
 
         try {
-            // First try oen_blockByHeight
-            JsonNode res = rpcClient.executeJsonRpc(rpcUrl, "oen_blockByHeight", List.of(blockNumber));
+            // First try onxc_blockByHeight
+            JsonNode res = rpcClient.executeJsonRpc(rpcUrl, "onxc_blockByHeight", List.of(blockNumber));
             if (res == null || !res.has("result") || res.get("result").isNull()) {
                 // Fallback to eth_getBlockByNumber
                 String hexBlock = "0x" + Long.toHexString(blockNumber);
@@ -83,12 +83,12 @@ public class OenexaNodeScanner implements BlockchainNodeScanner {
                     String from = tx.path("from").asText();
                     String to = tx.path("to").asText();
 
-                    BigDecimal amount = parseAmountInOen(tx);
+                    BigDecimal amount = parseAmountInOnxc(tx);
                     if (amount != null && amount.compareTo(BigDecimal.ZERO) > 0) {
                         detected.add(DetectedTransactionDto.builder()
                                 .txHash(txHash)
                                 .blockchain("OENEXA")
-                                .currency("OEN")
+                                .currency("ONXC")
                                 .amount(amount)
                                 .senderAddress(from)
                                 .destinationAddress(to != null ? to.toLowerCase() : null)
@@ -117,7 +117,7 @@ public class OenexaNodeScanner implements BlockchainNodeScanner {
         return Long.parseLong(text);
     }
 
-    private BigDecimal parseAmountInOen(JsonNode tx) {
+    private BigDecimal parseAmountInOnxc(JsonNode tx) {
         JsonNode amountNode = tx.get("amount");
         if (amountNode == null || amountNode.isNull()) {
             // Check value field
@@ -128,8 +128,8 @@ public class OenexaNodeScanner implements BlockchainNodeScanner {
         }
 
         if (amountNode.isIntegralNumber()) {
-            long nanoOen = amountNode.asLong();
-            return BigDecimal.valueOf(nanoOen).divide(NANO_OEN_DIVISOR, 9, RoundingMode.HALF_UP);
+            long nanoOnxc = amountNode.asLong();
+            return BigDecimal.valueOf(nanoOnxc).divide(NANO_ONXC_DIVISOR, 9, RoundingMode.HALF_UP);
         }
 
         String text = amountNode.asText().trim();
@@ -144,6 +144,6 @@ public class OenexaNodeScanner implements BlockchainNodeScanner {
             raw = new BigInteger(text);
         }
 
-        return new BigDecimal(raw).divide(NANO_OEN_DIVISOR, 9, RoundingMode.HALF_UP);
+        return new BigDecimal(raw).divide(NANO_ONXC_DIVISOR, 9, RoundingMode.HALF_UP);
     }
 }

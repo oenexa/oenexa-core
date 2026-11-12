@@ -102,12 +102,12 @@ class CryptoAddressGeneratorTest {
     @Test
     @DisplayName("Should generate valid OENEXA Layer-1 Post-Quantum address starting with 0x and 66 chars")
     void testOenexaAddressGeneration() {
-        String oenAddr = CryptoAddressGenerator.generateAddress(TEST_USER_ID, "OEN", "OENEXA");
-        assertNotNull(oenAddr);
-        assertTrue(oenAddr.startsWith("0x"), "Oenexa address must start with 0x");
-        assertEquals(66, oenAddr.length(), "Oenexa 32-byte PQC address must be 66 characters");
-        assertTrue(CryptoAddressGenerator.isValidAddress(oenAddr, "OENEXA"));
-        assertTrue(CryptoAddressGenerator.isValidAddress(oenAddr, "OEN"));
+        String onxcAddr = CryptoAddressGenerator.generateAddress(TEST_USER_ID, "ONXC", "OENEXA");
+        assertNotNull(onxcAddr);
+        assertTrue(onxcAddr.startsWith("0x"), "Oenexa address must start with 0x");
+        assertEquals(66, onxcAddr.length(), "Oenexa 32-byte PQC address must be 66 characters");
+        assertTrue(CryptoAddressGenerator.isValidAddress(onxcAddr, "OENEXA"));
+        assertTrue(CryptoAddressGenerator.isValidAddress(onxcAddr, "ONXC"));
     }
 
     @Test

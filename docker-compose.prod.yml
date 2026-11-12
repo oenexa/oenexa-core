@@ -22,6 +22,13 @@ services:
       - SPRING_PROFILES_ACTIVE=prod
       - SPRING_REDIS_HOST=redis
       - SPRING_REDIS_PORT=6379
+      - JWT_ISSUER=${JWT_ISSUER:-https://id.oenexa.com}
+      - JWT_AUDIENCE=${JWT_AUDIENCE:-oenexa-api}
+      - JWT_ASYMMETRIC_ENABLED=${JWT_ASYMMETRIC_ENABLED:-true}
+      - JWT_ALLOW_LEGACY_HS256=${JWT_ALLOW_LEGACY_HS256:-false}
+      - AI_CORE_URI=${AI_CORE_URI:-http://oenexa-ai-core:8110}
+      - OENGO_API_URI=${OENGO_API_URI:-http://oengo-api:3001}
+      - CHAIN_NODE_URI=${CHAIN_NODE_URI:-http://oenexa-node:8545}
     depends_on:
       - redis
 
@@ -38,11 +45,16 @@ services:
     environment:
       - SPRING_PROFILES_ACTIVE=prod
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/identity_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf-8&useSSL=false
-      - SPRING_DATASOURCE_USERNAME=oenexa
-      - SPRING_DATASOURCE_PASSWORD=oenexa_password
+      - SPRING_DATASOURCE_USERNAME=${IDENTITY_DB_USER:-oenexa}
+      - SPRING_DATASOURCE_PASSWORD=${IDENTITY_DB_PASSWORD:-oenexa_password}
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=${SPRING_JPA_HIBERNATE_DDL_AUTO:-validate}
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
       - SPRING_REDIS_HOST=redis
       - SPRING_REDIS_PORT=6379
+      - JWT_ISSUER=${JWT_ISSUER:-https://id.oenexa.com}
+      - JWT_AUDIENCE=${JWT_AUDIENCE:-oenexa-api}
+      - JWT_ASYMMETRIC_ENABLED=${JWT_ASYMMETRIC_ENABLED:-true}
+      - JWT_ALLOW_LEGACY_HS256=${JWT_ALLOW_LEGACY_HS256:-false}
     depends_on:
       - mysql
       - kafka
@@ -80,6 +92,7 @@ services:
       - "8087:8087"
     environment:
       - SPRING_PROFILES_ACTIVE=prod
+      - SERVER_PORT=8087
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/ledger_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf-8&useSSL=false
       - SPRING_DATASOURCE_USERNAME=oenexa
       - SPRING_DATASOURCE_PASSWORD=oenexa_password
@@ -100,6 +113,7 @@ services:
       - "8088:8088"
     environment:
       - SPRING_PROFILES_ACTIVE=prod
+      - SERVER_PORT=8088
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/oenexa_monitoring?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf-8&useSSL=false
       - SPRING_DATASOURCE_USERNAME=oenexa
       - SPRING_DATASOURCE_PASSWORD=oenexa_password
@@ -239,6 +253,7 @@ services:
       - "8084:8084"
     environment:
       - SPRING_PROFILES_ACTIVE=prod
+      - SERVER_PORT=8084
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/wallet_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf-8&useSSL=false
       - SPRING_DATASOURCE_USERNAME=oenexa
       - SPRING_DATASOURCE_PASSWORD=oenexa_password

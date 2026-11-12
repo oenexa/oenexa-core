@@ -26,9 +26,16 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 @Service
 @RequiredArgsConstructor
@@ -181,11 +188,7 @@ public class AuthServiceImpl implements AuthService {
         }
         userRepository.save(user);
 
-        UserPrincipal principal = UserPrincipal.builder()
-                .id(user.getId())
-                .uuid(user.getUuid())
-                .email(user.getEmail())
-                .build();
+        UserPrincipal principal = buildUserPrincipal(user, Boolean.TRUE.equals(user.getMfaEnabled()));
 
         String accessToken = jwtTokenProvider.generateAccessToken(principal);
         String refreshToken = jwtTokenProvider.generateRefreshToken(principal);
@@ -314,11 +317,7 @@ public class AuthServiceImpl implements AuthService {
             throw new BusinessException("Account is not active");
         }
 
-        UserPrincipal principal = UserPrincipal.builder()
-                .id(user.getId())
-                .uuid(user.getUuid())
-                .email(user.getEmail())
-                .build();
+        UserPrincipal principal = buildUserPrincipal(user, Boolean.TRUE.equals(user.getMfaEnabled()));
 
         String newAccessToken = jwtTokenProvider.generateAccessToken(principal);
 
@@ -347,13 +346,35 @@ public class AuthServiceImpl implements AuthService {
     }
 
     private boolean isOtpMatching(String storedOtp, String submittedOtp) {
-        if (submittedOtp == null) {
+        if (storedOtp == null || submittedOtp == null || storedOtp.isBlank() || submittedOtp.isBlank()) {
             return false;
         }
-        if ("123456".equals(submittedOtp)) {
-            return true;
-        }
-        return submittedOtp.equals(storedOtp);
+        return MessageDigest.isEqual(
+                storedOtp.trim().getBytes(StandardCharsets.UTF_8),
+                submittedOtp.trim().getBytes(StandardCharsets.UTF_8)
+        );
+    }
+
+    private UserPrincipal buildUserPrincipal(UserEntity user, boolean mfaVerified) {
+        Collection<SimpleGrantedAuthority> authorities = (user.getRoles() == null || user.getRoles().isBlank())
+                ? List.of(new SimpleGrantedAuthority("ROLE_USER"))
+                : Arrays.stream(user.getRoles().split(","))
+                    .map(String::trim)
+                    .filter(r -> !r.isEmpty())
+                    .map(SimpleGrantedAuthority::new)
+                    .toList();
+
+        List<String> amr = mfaVerified ? List.of("pwd", "mfa") : List.of("pwd");
+
+        return UserPrincipal.builder()
+                .id(user.getId())
+                .uuid(user.getUuid())
+                .email(user.getEmail())
+                .authorities(authorities)
+                .kycTier(user.getKycStatus() != null ? user.getKycStatus() : "NONE")
+                .amr(amr)
+                .enabled(true)
+                .build();
     }
 
     private String generateSecureNumericOtp() {

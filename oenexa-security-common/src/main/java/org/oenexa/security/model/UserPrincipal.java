@@ -23,6 +23,8 @@ public class UserPrincipal implements UserDetails {
     private Collection<? extends GrantedAuthority> authorities;
     private boolean enabled;
     private AccountStatus status;
+    private String kycTier;
+    private Collection<String> amr;
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {

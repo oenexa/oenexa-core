@@ -33,7 +33,7 @@ public final class CryptoAddressGenerator {
                 userId, curr, chain);
         byte[] hash = sha256(input.getBytes(StandardCharsets.UTF_8));
 
-        if (chain.contains("OENEXA") || chain.contains("OEN") || curr.equals("OEN")) {
+        if (chain.contains("OENEXA") || chain.contains("ONXC") || curr.equals("ONXC")) {
             return generateOenexaNativeAddress(hash);
         } else if (chain.contains("XRP") || chain.contains("RIPPLE") || curr.equals("XRP")) {
             return generateRippleAddress(hash);
@@ -81,7 +81,7 @@ public final class CryptoAddressGenerator {
         String addr = address.trim();
         String chain = blockchain.toUpperCase();
 
-        if (chain.contains("OENEXA") || chain.contains("OEN")) {
+        if (chain.contains("OENEXA") || chain.contains("ONXC")) {
             if (!addr.startsWith("0x") && !addr.startsWith("0X")) {
                 return false;
             }

@@ -145,4 +145,35 @@ class SettlementServiceTest {
         assertEquals(new BigDecimal("0.00000000"), cleared.netObligationAmount());
         assertEquals(ObligationStatus.CLEARED, cleared.status());
     }
+
+    @Test
+    @DisplayName("Should enforce idempotency when the same tradeId is submitted multiple times")
+    void shouldEnforceIdempotencyOnDuplicateTradeSubmission() {
+        String duplicateTradeId = "dup-trade-" + UUID.randomUUID();
+        SettleTradeRequest request = new SettleTradeRequest(
+            duplicateTradeId,
+            "order-dup-1",
+            "buyer-dup",
+            "seller-dup",
+            "ETH-USDT",
+            new BigDecimal("3500.00"),
+            new BigDecimal("2.00000000"),
+            new BigDecimal("0.0010"),
+            new BigDecimal("0.0010"),
+            false,
+            null
+        );
+
+        // First execution
+        SettlementResponseDto firstResult = settlementService.settleTrade(request);
+        assertNotNull(firstResult);
+        assertEquals(duplicateTradeId, firstResult.tradeId());
+
+        // Second execution with identical tradeId
+        SettlementResponseDto secondResult = settlementService.settleTrade(request);
+        assertNotNull(secondResult);
+        assertEquals(firstResult.settlementId(), secondResult.settlementId());
+        assertEquals(firstResult.tradeId(), secondResult.tradeId());
+        assertEquals(firstResult.quoteAmount(), secondResult.quoteAmount());
+    }
 }

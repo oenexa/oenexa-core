@@ -43,6 +43,13 @@ public class SettlementServiceImpl implements SettlementService {
     @Override
     @Transactional
     public SettlementResponseDto settleTrade(SettleTradeRequest request) {
+        // Idempotency check: prevent duplicate billing and double obligation accretion on Kafka retries
+        var existingSettlement = settlementRepository.findByTradeId(request.tradeId());
+        if (existingSettlement.isPresent()) {
+            log.warn("Trade {} has already been settled (idempotency guard triggered). Returning existing record.", request.tradeId());
+            return mapToDto(existingSettlement.get());
+        }
+
         eventPublisher.publishSettlementStarted(request.tradeId(), request.orderId());
 
         String[] parts = request.symbol().split("-");

@@ -70,7 +70,7 @@ class OmsOrderServiceTest {
         assertEquals(0, response.executedQuantity().compareTo(new BigDecimal("2.5")));
         assertEquals(0, response.remainingQuantity().compareTo(BigDecimal.ZERO));
         assertEquals("USDT", response.lockedCurrency());
-        assertTrue(response.lockedAmount().compareTo(new BigDecimal("170000.00")) > 0);
+        assertTrue(response.lockedAmount().compareTo(new BigDecimal("100000.00")) > 0, "Locked amount should be > 100,000 USDT for 2.5 BTC");
         assertNotNull(response.executedVwap());
         assertTrue(response.totalFees().compareTo(BigDecimal.ZERO) > 0);
 

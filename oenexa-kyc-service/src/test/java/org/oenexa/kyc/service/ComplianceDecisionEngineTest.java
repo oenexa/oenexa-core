@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest
 @ActiveProfiles("test")
 @Import(TestKafkaConfig.class)
-@DisplayName("ComplianceDecisionEngine Test Suite - Zero Mockito")
+@DisplayName("ComplianceDecisionEngine Integration Test Suite")
 class ComplianceDecisionEngineTest {
 
     @Autowired

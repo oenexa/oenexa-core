@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.oenexa.common.constant.ComplianceCaseStatus;
 import org.oenexa.compliance.dto.CaseTimelineEventType;
 import org.oenexa.compliance.dto.EvidenceType;
+import org.oenexa.compliance.service.fake.ComplianceTestSecretHelper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -16,6 +17,7 @@ class CaseStateMachineEngineTest {
 
     @BeforeEach
     void setUp() {
+        ComplianceTestSecretHelper.ensureTestSecret();
         engine = new CaseStateMachineEngine();
     }
 
@@ -98,8 +100,11 @@ class CaseStateMachineEngineTest {
         String nullAlgo = engine.computeSignature("payload", null);
         assertThat(nullAlgo).isNotBlank();
 
-        String fallback = engine.computeSignature("payload", "INVALID_ALGORITHM_XYZ");
-        assertThat(fallback).startsWith("SIG-CASE-FALLBACK-");
+        assertThatThrownBy(() -> engine.computeSignature("payload", "INVALID_ALGORITHM_XYZ"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Compliance HMAC signing failed");
+        assertThatThrownBy(() -> engine.computeSignature(null, "HmacSHA256"))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

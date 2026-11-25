@@ -59,9 +59,9 @@ public class DynamicMarketPriceResolver implements MarketPriceResolver {
 
     @Autowired
     public DynamicMarketPriceResolver(
-            @Value("${oenexa.services.market-data.url:http://localhost:8088}") String marketDataUrl,
+            @Value("${oenexa.services.market-data.url:http://localhost:8099}") String marketDataUrl,
             @Autowired(required = false) ObjectMapper objectMapper) {
-        this.marketDataUrl = marketDataUrl != null ? marketDataUrl : "http://localhost:8088";
+        this.marketDataUrl = marketDataUrl != null ? marketDataUrl : "http://localhost:8099";
         this.objectMapper = objectMapper != null ? objectMapper : new ObjectMapper();
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(800))
@@ -69,7 +69,7 @@ public class DynamicMarketPriceResolver implements MarketPriceResolver {
     }
 
     public DynamicMarketPriceResolver() {
-        this("http://localhost:8088", new ObjectMapper());
+        this("http://localhost:8099", new ObjectMapper());
     }
 
     @Override

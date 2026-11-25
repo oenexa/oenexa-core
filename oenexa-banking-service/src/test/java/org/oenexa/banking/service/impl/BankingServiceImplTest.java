@@ -9,99 +9,77 @@ import org.oenexa.banking.dto.request.InitiateBankWithdrawalRequest;
 import org.oenexa.banking.dto.request.InitiateTransferRequest;
 import org.oenexa.banking.dto.response.*;
 import org.oenexa.banking.entity.BankingRail;
+import org.oenexa.banking.entity.LedgerEntryEntity;
 import org.oenexa.banking.entity.TransferEntity;
+import org.oenexa.banking.repository.fake.InMemoryBankLedgerRepository;
+import org.oenexa.banking.repository.fake.InMemoryBeneficiaryRepository;
+import org.oenexa.banking.repository.fake.InMemoryTransferRepository;
 
 import java.math.BigDecimal;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@DisplayName("BankingServiceImpl Test Suite - Zero Mockito")
+@DisplayName("BankingServiceImpl BDD Test Suite - Zero Mockito")
 class BankingServiceImplTest {
 
+    private InMemoryBeneficiaryRepository beneficiaryRepository;
+    private InMemoryTransferRepository transferRepository;
+    private InMemoryBankLedgerRepository ledgerRepository;
     private BankingServiceImpl bankingService;
 
     @BeforeEach
     void setUp() {
-        bankingService = new BankingServiceImpl();
+        beneficiaryRepository = new InMemoryBeneficiaryRepository();
+        transferRepository = new InMemoryTransferRepository();
+        ledgerRepository = new InMemoryBankLedgerRepository();
+        bankingService = new BankingServiceImpl(beneficiaryRepository, transferRepository, ledgerRepository);
     }
 
     @Test
-    @DisplayName("Given valid and invalid IBAN strings, When validateIban is invoked, Then return true only for valid IBAN formats")
+    @DisplayName("Given valid, malformed, and bad-checksum IBANs, When validateIban runs, Then enforce ISO 13616 MOD-97")
     void testValidateIban() {
-        // Valid IBANs
+        // Given / When / Then
         assertTrue(bankingService.validateIban("GB82WEST12345698765432"));
         assertTrue(bankingService.validateIban("de89370400440532013000"));
         assertTrue(bankingService.validateIban("FR1420041010050500013M02606"));
         assertTrue(bankingService.validateIban(" GB 82 WEST 1234 5698 7654 32 "));
 
-        // Invalid IBANs
         assertFalse(bankingService.validateIban(null));
         assertFalse(bankingService.validateIban(""));
-        assertFalse(bankingService.validateIban("GB12")); // Too short (< 15)
-        assertFalse(bankingService.validateIban("GB82WEST1234569876543212345678901234567890")); // Too long (> 34)
-        assertFalse(bankingService.validateIban("1282WEST12345698765432")); // Doesn't start with 2 letters
-        assertFalse(bankingService.validateIban("GB--WEST12345698765432")); // Contains invalid characters
+        assertFalse(bankingService.validateIban("GB12"));
+        assertFalse(bankingService.validateIban("GB82WEST1234569876543212345678901234567890"));
+        assertFalse(bankingService.validateIban("1282WEST12345698765432"));
+        assertFalse(bankingService.validateIban("GB--WEST12345698765432"));
+        assertFalse(bankingService.validateIban("GB83WEST12345698765432"));
     }
 
     @Test
-    @DisplayName("Given various IBAN strings, When validateIbanStructured is invoked, Then return structured DTO response")
+    @DisplayName("Given IBAN strings, When validateIbanStructured runs, Then return structured verification DTO")
     void testValidateIbanStructured() {
-        // Null or empty
+        // Given / When
         IbanValidationResponse nullRes = bankingService.validateIbanStructured(null);
-        assertNotNull(nullRes);
+        IbanValidationResponse emptyRes = bankingService.validateIbanStructured("   ");
+        IbanValidationResponse validRes = bankingService.validateIbanStructured("GB82WEST12345698765432");
+        IbanValidationResponse invalidRes = bankingService.validateIbanStructured("XX123456");
+
+        // Then
         assertFalse(nullRes.isValid());
         assertEquals("IBAN cannot be null or empty", nullRes.getMessage());
-
-        IbanValidationResponse emptyRes = bankingService.validateIbanStructured("   ");
-        assertNotNull(emptyRes);
         assertFalse(emptyRes.isValid());
-
-        // Valid
-        IbanValidationResponse validRes = bankingService.validateIbanStructured("GB82WEST12345698765432");
-        assertNotNull(validRes);
         assertTrue(validRes.isValid());
         assertEquals("GB", validRes.getCountryCode());
-        assertEquals("GB82WEST12345698765432", validRes.getIban());
         assertEquals("IBAN format verified successfully", validRes.getMessage());
-
-        // Invalid structure
-        IbanValidationResponse invalidRes = bankingService.validateIbanStructured("XX123456");
-        assertNotNull(invalidRes);
         assertFalse(invalidRes.isValid());
+        assertEquals("XX", invalidRes.getCountryCode());
         assertEquals("Invalid IBAN format", invalidRes.getMessage());
     }
 
     @Test
-    @DisplayName("Given valid parameters, When legacy initiateTransfer is called, Then TransferEntity is built with PENDING status")
-    void testLegacyInitiateTransfer() {
-        TransferEntity entity = bankingService.initiateTransfer(
-                10L, 20L, 30L,
-                new BigDecimal("500.00"),
-                "eur",
-                TransferEntity.TransferDirection.OUTBOUND,
-                "REF-TEST-99"
-        );
-
-        assertNotNull(entity);
-        assertEquals(10L, entity.getUserId());
-        assertEquals(20L, entity.getBankAccountId());
-        assertEquals(30L, entity.getBeneficiaryId());
-        assertEquals(new BigDecimal("500.00"), entity.getAmount());
-        assertEquals("EUR", entity.getCurrency());
-        assertEquals(TransferEntity.TransferDirection.OUTBOUND, entity.getDirection());
-        assertEquals(TransferEntity.TransferStatus.PENDING, entity.getStatus());
-        assertEquals("REF-TEST-99", entity.getReference());
-        assertNotNull(entity.getUuid());
-        assertNotNull(entity.getCreatedAt());
-        assertNotNull(entity.getUpdatedAt());
-        assertEquals(0L, entity.getVersion());
-    }
-
-    @Test
-    @DisplayName("Given valid InitiateTransferRequest, When initiateTransfer is called, Then TransferResponse is returned")
-    void testInitiateTransfer_Dto() {
-        InitiateTransferRequest request = InitiateTransferRequest.builder()
+    @DisplayName("Given transfer request and duplicate reference, When initiateTransfer executes, Then persist idempotently")
+    void testInitiateTransferLifecycleAndValidations() {
+        // Given
+        InitiateTransferRequest req = InitiateTransferRequest.builder()
                 .userId(1L)
                 .bankAccountId(2L)
                 .beneficiaryId(3L)
@@ -111,196 +89,154 @@ class BankingServiceImplTest {
                 .reference("DEP-777")
                 .build();
 
-        TransferResponse response = bankingService.initiateTransfer(request);
+        // When
+        TransferResponse first = bankingService.initiateTransfer(req);
+        TransferResponse duplicate = bankingService.initiateTransfer(req);
+        TransferEntity blankRef = bankingService.initiateTransfer(
+                10L, 20L, 30L, new BigDecimal("500.00"), "eur", TransferEntity.TransferDirection.OUTBOUND, "  ");
+        TransferEntity nullRef = bankingService.initiateTransfer(
+                10L, 20L, 30L, new BigDecimal("50.00"), "eur", TransferEntity.TransferDirection.OUTBOUND, null);
 
-        assertNotNull(response);
-        assertEquals(1L, response.getUserId());
-        assertEquals(2L, response.getBankAccountId());
-        assertEquals(3L, response.getBeneficiaryId());
-        assertEquals(new BigDecimal("250.50"), response.getAmount());
-        assertEquals("USD", response.getCurrency());
-        assertEquals(TransferEntity.TransferDirection.INBOUND, response.getDirection());
-        assertEquals(TransferEntity.TransferStatus.PENDING, response.getStatus());
-        assertEquals("DEP-777", response.getReference());
-        assertNotNull(response.getUuid());
-        assertNotNull(response.getCreatedAt());
+        // Then
+        assertEquals(first.getUuid(), duplicate.getUuid());
+        assertEquals("EUR", blankRef.getCurrency());
+        assertEquals(TransferEntity.TransferStatus.PENDING, nullRef.getStatus());
+        assertEquals(3L, transferRepository.count());
+        assertThrows(IllegalArgumentException.class, () -> bankingService.initiateTransfer((InitiateTransferRequest) null));
+        assertThrows(IllegalArgumentException.class, () -> bankingService.initiateTransfer(1L, 1L, 2L, null, "USD", TransferEntity.TransferDirection.INBOUND, "R"));
+        assertThrows(IllegalArgumentException.class, () -> bankingService.initiateTransfer(1L, 1L, 2L, BigDecimal.ZERO, "USD", TransferEntity.TransferDirection.INBOUND, "R"));
+        assertThrows(IllegalArgumentException.class, () -> bankingService.initiateTransfer(1L, 1L, 2L, new BigDecimal("-1"), "USD", TransferEntity.TransferDirection.INBOUND, "R"));
+        assertThrows(IllegalArgumentException.class, () -> bankingService.initiateTransfer(1L, 1L, 2L, BigDecimal.TEN, null, TransferEntity.TransferDirection.INBOUND, "R"));
+        assertThrows(IllegalArgumentException.class, () -> bankingService.initiateTransfer(1L, 1L, 2L, BigDecimal.TEN, "  ", TransferEntity.TransferDirection.INBOUND, "R"));
     }
 
     @Test
-    @DisplayName("Given null InitiateTransferRequest, When initiateTransfer is called, Then throw IllegalArgumentException")
-    void testInitiateTransfer_NullRequest() {
-        assertThrows(IllegalArgumentException.class, () ->
-                bankingService.initiateTransfer((InitiateTransferRequest) null));
+    @DisplayName("Given currencies and optional rails, When getDepositInstructions called, Then cover EUR, USD, GBP, and SWIFT instructions")
+    void testGetDepositInstructions_AllRails() {
+        // When
+        BankDepositInstructionsDto defaultEur = bankingService.getDepositInstructions(null, null, null);
+        BankDepositInstructionsDto sepaStd = bankingService.getDepositInstructions(42L, "EUR", BankingRail.SEPA);
+        BankDepositInstructionsDto usdFedwire = bankingService.getDepositInstructions(100L, "USD", null);
+        BankDepositInstructionsDto usdAch = bankingService.getDepositInstructions(100L, "CHF", BankingRail.ACH);
+        BankDepositInstructionsDto gbpFps = bankingService.getDepositInstructions(200L, "GBP", null);
+        BankDepositInstructionsDto swiftFallback = bankingService.getDepositInstructions(300L, "CHF", null);
+
+        // Then
+        assertEquals(BankingRail.SEPA_INSTANT, defaultEur.getBankingRail());
+        assertTrue(defaultEur.getIban().startsWith("FR76"));
+        assertTrue(sepaStd.getSettlementTime().contains("Standard SEPA"));
+        assertEquals(BankingRail.FEDWIRE, usdFedwire.getBankingRail());
+        assertTrue(usdAch.getSettlementTime().contains("Standard ACH"));
+        assertEquals("04-00-04", gbpFps.getSortCode());
+        assertEquals(BankingRail.SWIFT, swiftFallback.getBankingRail());
+        assertEquals("GB82CHAS60161331926819", swiftFallback.getIban());
     }
 
     @Test
-    @DisplayName("Given invalid transfer amount or currency, When initiateTransfer is called, Then IllegalArgumentException is thrown")
-    void testInitiateTransfer_Validation() {
-        assertThrows(IllegalArgumentException.class, () ->
-                bankingService.initiateTransfer(1L, 1L, 2L, null, "USD", TransferEntity.TransferDirection.INBOUND, "REF"));
+    @DisplayName("Given bank deposit confirmations across rails, When confirmBankDeposit runs, Then persist ledger credit")
+    void testConfirmBankDeposit_AllRailsAndValidations() {
+        // When
+        BankDepositReceiptDto sepa = bankingService.confirmBankDeposit(ConfirmBankDepositRequest.builder()
+                .userId(50L).amount(new BigDecimal("1500.00")).currency("EUR")
+                .bankingRail(BankingRail.SEPA).paymentReference("ONXC-EUR-50")
+                .senderLegalName("Claire Moreau").build());
+        BankDepositReceiptDto ach = bankingService.confirmBankDeposit(ConfirmBankDepositRequest.builder()
+                .userId(50L).amount(new BigDecimal("250.00")).currency("USD")
+                .bankingRail(BankingRail.ACH).paymentReference("ONXC-USD-50")
+                .senderLegalName(null).build());
+        BankDepositReceiptDto swift = bankingService.confirmBankDeposit(ConfirmBankDepositRequest.builder()
+                .userId(50L).amount(new BigDecimal("900.00")).currency("GBP")
+                .bankingRail(BankingRail.FASTER_PAYMENTS).paymentReference("ONXC-GBP-50").build());
 
-        assertThrows(IllegalArgumentException.class, () ->
-                bankingService.initiateTransfer(1L, 1L, 2L, BigDecimal.ZERO, "USD", TransferEntity.TransferDirection.INBOUND, "REF"));
+        // Then
+        assertTrue(sepa.getBankTransactionReference().startsWith("SEPA-E2E-"));
+        assertTrue(ach.getBankTransactionReference().startsWith("FED-IMAD-"));
+        assertEquals("Verified Account Holder", ach.getSenderLegalName());
+        assertTrue(swift.getBankTransactionReference().startsWith("SWIFT-UETR-"));
+        assertEquals(3L, ledgerRepository.count());
+        assertEquals(LedgerEntryEntity.LedgerType.CREDIT, ledgerRepository.findById(sepa.getLedgerEntryId()).orElseThrow().getType());
 
-        assertThrows(IllegalArgumentException.class, () ->
-                bankingService.initiateTransfer(1L, 1L, 2L, new BigDecimal("-50.00"), "USD", TransferEntity.TransferDirection.INBOUND, "REF"));
-
-        assertThrows(IllegalArgumentException.class, () ->
-                bankingService.initiateTransfer(1L, 1L, 2L, new BigDecimal("50.00"), null, TransferEntity.TransferDirection.INBOUND, "REF"));
-
-        assertThrows(IllegalArgumentException.class, () ->
-                bankingService.initiateTransfer(1L, 1L, 2L, new BigDecimal("50.00"), "   ", TransferEntity.TransferDirection.INBOUND, "REF"));
+        assertThrows(IllegalArgumentException.class, () -> bankingService.confirmBankDeposit(null));
+        assertThrows(IllegalArgumentException.class, () -> bankingService.confirmBankDeposit(
+                ConfirmBankDepositRequest.builder().amount(null).currency("EUR").build()));
+        assertThrows(IllegalArgumentException.class, () -> bankingService.confirmBankDeposit(
+                ConfirmBankDepositRequest.builder().amount(BigDecimal.ZERO).currency("EUR").build()));
+        assertThrows(IllegalArgumentException.class, () -> bankingService.confirmBankDeposit(
+                ConfirmBankDepositRequest.builder().amount(BigDecimal.TEN).currency(" ").build()));
     }
 
     @Test
-    @DisplayName("Given currency EUR, When getDepositInstructions is called, Then return SEPA instructions with Virtual IBAN and payment reference")
-    void testGetDepositInstructions_EUR_SEPA() {
-        BankDepositInstructionsDto dto = bankingService.getDepositInstructions(42L, "EUR", BankingRail.SEPA_INSTANT);
+    @DisplayName("Given bank withdrawal requests across all rails, When initiateBankWithdrawal runs, Then calculate fees and record debit")
+    void testInitiateBankWithdrawal_AllRailsAndValidations() {
+        // When
+        BankWithdrawalReceiptDto sepaInst = bankingService.initiateBankWithdrawal(InitiateBankWithdrawalRequest.builder()
+                .userId(50L).amount(new BigDecimal("1000.00")).currency("EUR")
+                .bankingRail(BankingRail.SEPA_INSTANT).beneficiaryName("Claire Moreau")
+                .beneficiaryIban("FR7630006000011234567890189").beneficiaryBankName("BNP Paribas").build());
+        BankWithdrawalReceiptDto sepa = bankingService.initiateBankWithdrawal(InitiateBankWithdrawalRequest.builder()
+                .userId(50L).amount(new BigDecimal("100.00")).currency("EUR")
+                .bankingRail(BankingRail.SEPA).beneficiaryName("Claire Moreau")
+                .beneficiaryIban(" ").beneficiaryAccountNumber("ACC-100").build());
+        BankWithdrawalReceiptDto fedwire = bankingService.initiateBankWithdrawal(InitiateBankWithdrawalRequest.builder()
+                .userId(50L).amount(new BigDecimal("100.00")).currency("USD")
+                .bankingRail(BankingRail.FEDWIRE).beneficiaryName("John Doe").beneficiaryAccountNumber("ACC-200").build());
+        BankWithdrawalReceiptDto ach = bankingService.initiateBankWithdrawal(InitiateBankWithdrawalRequest.builder()
+                .userId(50L).amount(new BigDecimal("100.00")).currency("USD")
+                .bankingRail(BankingRail.ACH).beneficiaryName("John Doe").beneficiaryAccountNumber("ACC-300").build());
+        BankWithdrawalReceiptDto fps = bankingService.initiateBankWithdrawal(InitiateBankWithdrawalRequest.builder()
+                .userId(50L).amount(new BigDecimal("100.00")).currency("GBP")
+                .bankingRail(BankingRail.FASTER_PAYMENTS).beneficiaryName("Jane Doe").beneficiaryAccountNumber("ACC-400").build());
+        BankWithdrawalReceiptDto swift = bankingService.initiateBankWithdrawal(InitiateBankWithdrawalRequest.builder()
+                .userId(50L).amount(new BigDecimal("100.00")).currency("CHF")
+                .bankingRail(null).beneficiaryName("Hans").beneficiaryAccountNumber("ACC-500").build());
 
-        assertNotNull(dto);
-        assertEquals("EUR", dto.getCurrency());
-        assertEquals(BankingRail.SEPA_INSTANT, dto.getBankingRail());
-        assertNotNull(dto.getIban());
-        assertTrue(dto.getIban().startsWith("FR76"));
-        assertEquals("BNPAFR21XXX", dto.getBicSwift());
-        assertEquals("ONXC-EUR-42", dto.getPaymentReference());
-        assertEquals(BigDecimal.ZERO, dto.getDepositFee());
-        assertFalse(dto.getInstructions().isEmpty());
+        // Then
+        assertEquals(new BigDecimal("1.50"), sepaInst.getBankingFee());
+        assertEquals(new BigDecimal("1.00"), sepa.getBankingFee());
+        assertEquals("ACC-100", sepa.getBeneficiaryIdentifier());
+        assertEquals(new BigDecimal("15.00"), fedwire.getBankingFee());
+        assertEquals(new BigDecimal("1.00"), ach.getBankingFee());
+        assertEquals(new BigDecimal("1.00"), fps.getBankingFee());
+        assertEquals(new BigDecimal("25.00"), swift.getBankingFee());
+        assertEquals(6L, ledgerRepository.count());
+
+        assertThrows(IllegalArgumentException.class, () -> bankingService.initiateBankWithdrawal(null));
+        assertThrows(IllegalArgumentException.class, () -> bankingService.initiateBankWithdrawal(
+                InitiateBankWithdrawalRequest.builder().amount(BigDecimal.ZERO).currency("EUR").beneficiaryName("A").build()));
+        assertThrows(IllegalArgumentException.class, () -> bankingService.initiateBankWithdrawal(
+                InitiateBankWithdrawalRequest.builder().amount(BigDecimal.TEN).currency(" ").beneficiaryName("A").build()));
+        assertThrows(IllegalArgumentException.class, () -> bankingService.initiateBankWithdrawal(
+                InitiateBankWithdrawalRequest.builder().amount(BigDecimal.TEN).currency("EUR").beneficiaryName(" ").build()));
+        assertThrows(IllegalArgumentException.class, () -> bankingService.initiateBankWithdrawal(
+                InitiateBankWithdrawalRequest.builder().amount(new BigDecimal("1.00")).currency("EUR")
+                        .bankingRail(BankingRail.SEPA_INSTANT).beneficiaryName("A").build()));
+        assertThrows(IllegalArgumentException.class, () -> bankingService.initiateBankWithdrawal(
+                InitiateBankWithdrawalRequest.builder().amount(new BigDecimal("500.00")).currency("EUR")
+                        .bankingRail(BankingRail.SEPA).beneficiaryName("A").beneficiaryIban("INVALID-IBAN").build()));
     }
 
     @Test
-    @DisplayName("Given currency USD, When getDepositInstructions is called, Then return Fedwire/ACH routing numbers and account number")
-    void testGetDepositInstructions_USD_Fedwire() {
-        BankDepositInstructionsDto dto = bankingService.getDepositInstructions(100L, "USD", BankingRail.FEDWIRE);
+    @DisplayName("Given beneficiary add/query requests, When stored and fetched, Then persist without fake sample beneficiaries")
+    void testBeneficiaries_AddGetAndValidations() {
+        // When
+        assertTrue(bankingService.getBeneficiaries(null).isEmpty());
+        assertTrue(bankingService.getBeneficiaries(999L).isEmpty());
 
-        assertNotNull(dto);
-        assertEquals("USD", dto.getCurrency());
-        assertEquals(BankingRail.FEDWIRE, dto.getBankingRail());
-        assertEquals("021000021", dto.getRoutingNumber());
-        assertNotNull(dto.getAccountNumber());
-        assertEquals("ONXC-USD-100", dto.getPaymentReference());
-        assertEquals("JPMorgan Chase Bank, N.A.", dto.getBankName());
-    }
-
-    @Test
-    @DisplayName("Given currency GBP, When getDepositInstructions is called, Then return UK Faster Payments sort code and account number")
-    void testGetDepositInstructions_GBP_FPS() {
-        BankDepositInstructionsDto dto = bankingService.getDepositInstructions(200L, "GBP", BankingRail.FASTER_PAYMENTS);
-
-        assertNotNull(dto);
-        assertEquals("GBP", dto.getCurrency());
-        assertEquals("04-00-04", dto.getSortCode());
-        assertEquals("ONXC-GBP-200", dto.getPaymentReference());
-        assertTrue(dto.getSettlementTime().contains("Faster Payments"));
-    }
-
-    @Test
-    @DisplayName("Given valid ConfirmBankDepositRequest, When confirmBankDeposit is called, Then return CONFIRMED receipt with transaction reference")
-    void testConfirmBankDeposit_Success() {
-        ConfirmBankDepositRequest req = ConfirmBankDepositRequest.builder()
-                .userId(50L)
-                .amount(new BigDecimal("1500.00"))
-                .currency("EUR")
-                .bankingRail(BankingRail.SEPA_INSTANT)
-                .paymentReference("ONXC-EUR-50")
-                .senderLegalName("Alexander Vance")
-                .senderIban("FR7630006000011234567890189")
-                .senderBankName("BNP Paribas")
-                .build();
-
-        BankDepositReceiptDto receipt = bankingService.confirmBankDeposit(req);
-
-        assertNotNull(receipt);
-        assertTrue(receipt.getDepositId().startsWith("DEP-BANK-"));
-        assertEquals(50L, receipt.getUserId());
-        assertEquals(new BigDecimal("1500.00"), receipt.getAmount());
-        assertEquals("EUR", receipt.getCurrency());
-        assertEquals(BankingRail.SEPA_INSTANT, receipt.getBankingRail());
-        assertEquals("CONFIRMED", receipt.getStatus());
-        assertTrue(receipt.getBankTransactionReference().startsWith("SEPA-E2E-"));
-        assertNotNull(receipt.getCreditedAt());
-        assertNotNull(receipt.getLedgerEntryId());
-    }
-
-    @Test
-    @DisplayName("Given valid InitiateBankWithdrawalRequest, When initiateBankWithdrawal is called, Then calculate fee, deduct, and return PROCESSING receipt")
-    void testInitiateBankWithdrawal_Success() {
-        InitiateBankWithdrawalRequest req = InitiateBankWithdrawalRequest.builder()
-                .userId(50L)
-                .amount(new BigDecimal("1000.00"))
-                .currency("EUR")
-                .bankingRail(BankingRail.SEPA_INSTANT)
-                .beneficiaryName("Alexander Vance")
-                .beneficiaryIban("FR7630006000011234567890189")
-                .beneficiaryBankName("BNP Paribas")
-                .twoFactorPin("123456")
-                .build();
-
-        BankWithdrawalReceiptDto receipt = bankingService.initiateBankWithdrawal(req);
-
-        assertNotNull(receipt);
-        assertTrue(receipt.getWithdrawalId().startsWith("WTH-BANK-"));
-        assertEquals(new BigDecimal("1000.00"), receipt.getGrossAmount());
-        assertEquals(new BigDecimal("1.50"), receipt.getBankingFee());
-        assertEquals(new BigDecimal("998.50"), receipt.getNetAmount());
-        assertEquals("PROCESSING", receipt.getStatus());
-        assertNotNull(receipt.getEndToEndId());
-        assertNotNull(receipt.getUetr());
-    }
-
-    @Test
-    @DisplayName("Given withdrawal where fee exceeds amount or invalid IBAN, When initiateBankWithdrawal is called, Then throw IllegalArgumentException")
-    void testInitiateBankWithdrawal_Validations() {
-        // Amount <= fee
-        InitiateBankWithdrawalRequest smallReq = InitiateBankWithdrawalRequest.builder()
-                .userId(50L)
-                .amount(new BigDecimal("1.00")) // fee for SEPA_INSTANT is 1.50
-                .currency("EUR")
-                .bankingRail(BankingRail.SEPA_INSTANT)
-                .beneficiaryName("Alexander Vance")
-                .beneficiaryIban("FR7630006000011234567890189")
-                .beneficiaryBankName("BNP Paribas")
-                .twoFactorPin("123456")
-                .build();
-
-        assertThrows(IllegalArgumentException.class, () -> bankingService.initiateBankWithdrawal(smallReq));
-
-        // Invalid IBAN
-        InitiateBankWithdrawalRequest invalidIbanReq = InitiateBankWithdrawalRequest.builder()
-                .userId(50L)
-                .amount(new BigDecimal("500.00"))
-                .currency("EUR")
-                .bankingRail(BankingRail.SEPA)
-                .beneficiaryName("Alexander Vance")
-                .beneficiaryIban("INVALID-IBAN-FORMAT")
-                .beneficiaryBankName("BNP Paribas")
-                .twoFactorPin("123456")
-                .build();
-
-        assertThrows(IllegalArgumentException.class, () -> bankingService.initiateBankWithdrawal(invalidIbanReq));
-    }
-
-    @Test
-    @DisplayName("Given valid AddBeneficiaryRequest, When addBeneficiary and getBeneficiaries are called, Then return stored beneficiary")
-    void testBeneficiaries_AddAndGet() {
-        AddBeneficiaryRequest req = AddBeneficiaryRequest.builder()
-                .userId(99L)
-                .name("Alexander Vance")
-                .accountNumber("FR7630006000011234567890189")
-                .bankName("BNP Paribas")
-                .swiftCode("BNPAFR21XXX")
-                .currency("EUR")
-                .country("FR")
-                .build();
-
-        BeneficiaryResponse added = bankingService.addBeneficiary(req);
-        assertNotNull(added);
-        assertEquals("Alexander Vance", added.getName());
-        assertEquals("ACTIVE", added.getStatus());
-
+        BeneficiaryResponse added = bankingService.addBeneficiary(AddBeneficiaryRequest.builder()
+                .userId(99L).name("Claire Moreau").accountNumber("FR76 3000 6000 0112 3456 7890 189")
+                .bankName("BNP Paribas").swiftCode("BNPAFR21XXX").currency("EUR").country("FR").build());
         List<BeneficiaryResponse> list = bankingService.getBeneficiaries(99L);
-        assertNotNull(list);
+
+        // Then
+        assertEquals("ACTIVE", added.getStatus());
+        assertEquals("FR7630006000011234567890189", added.getAccountNumber());
         assertEquals(1, list.size());
-        assertEquals(added.getId(), list.get(0).getId());
+        assertEquals(added.getId(), list.getFirst().getId());
+
+        assertThrows(IllegalArgumentException.class, () -> bankingService.addBeneficiary(null));
+        assertThrows(IllegalArgumentException.class, () -> bankingService.addBeneficiary(
+                AddBeneficiaryRequest.builder().name(" ").accountNumber("DE89370400440532013000").build()));
+        assertThrows(IllegalArgumentException.class, () -> bankingService.addBeneficiary(
+                AddBeneficiaryRequest.builder().name("Valid Name").accountNumber(" ").build()));
     }
 }

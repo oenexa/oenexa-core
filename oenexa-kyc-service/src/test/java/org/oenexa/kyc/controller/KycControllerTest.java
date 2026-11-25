@@ -17,11 +17,12 @@ import org.oenexa.kyc.entity.KycStatus;
 import org.oenexa.kyc.entity.KycTier;
 import org.oenexa.kyc.repository.DocumentRepository;
 import org.oenexa.kyc.repository.KycProfileRepository;
+import org.oenexa.kyc.support.InMemoryMultipartFile;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.ResponseEntity;
-import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -32,11 +33,12 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
 @ActiveProfiles("test")
 @Import(TestKafkaConfig.class)
-@DisplayName("KycController Test Suite - Zero Mockito")
+@DisplayName("KycController Integration Test Suite")
 public class KycControllerTest {
 
     @Autowired
@@ -71,6 +73,15 @@ public class KycControllerTest {
         kycProfileRepository.deleteAll();
     }
 
+    private void authenticateAs(UUID userId, String role) {
+        UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+                userId.toString(),
+                "password",
+                List.of(new SimpleGrantedAuthority(role))
+        );
+        SecurityContextHolder.getContext().setAuthentication(auth);
+    }
+
     @Test
     @DisplayName("Given authenticated user, When getKycStatus is invoked, Then return 200 OK with PENDING status and TIER_0_UNVERIFIED")
     void testGetKycStatus() {
@@ -88,15 +99,24 @@ public class KycControllerTest {
     }
 
     @Test
-    @DisplayName("Given target user ID or current auth, When getEnterpriseKycStatus is invoked, Then return enterprise details")
+    @DisplayName("Given target user ID or current auth, When getEnterpriseKycStatus is invoked, Then enforce IDOR protection for non-admins")
     void testGetEnterpriseKycStatus() {
         // Without targetUserId (uses authenticated user)
         ResponseEntity<ApiResponse<EnterpriseKycProfileDto>> resp1 = kycController.getEnterpriseKycStatus(null);
         assertThat(resp1.getStatusCode().value()).isEqualTo(200);
         assertThat(resp1.getBody().getData().userId()).isEqualTo(testUserId);
 
-        // With explicit targetUserId
+        // Same explicit userId succeeds for user
+        ResponseEntity<ApiResponse<EnterpriseKycProfileDto>> ownResp = kycController.getEnterpriseKycStatus(testUserId);
+        assertThat(ownResp.getBody().getData().userId()).isEqualTo(testUserId);
+
+        // Non-admin querying another userId is rejected
         UUID explicitId = UUID.randomUUID();
+        assertThatThrownBy(() -> kycController.getEnterpriseKycStatus(explicitId))
+                .isInstanceOf(AccessDeniedException.class);
+
+        // Admin querying another userId succeeds
+        authenticateAs(UUID.randomUUID(), "ROLE_ADMIN");
         ResponseEntity<ApiResponse<EnterpriseKycProfileDto>> resp2 = kycController.getEnterpriseKycStatus(explicitId);
         assertThat(resp2.getStatusCode().value()).isEqualTo(200);
         assertThat(resp2.getBody().getData().userId()).isEqualTo(explicitId);
@@ -158,9 +178,10 @@ public class KycControllerTest {
     }
 
     @Test
-    @DisplayName("Given approve request, When approveKyc is called, Then profile transitions to VERIFIED")
+    @DisplayName("Given approve request, When approveKyc is called by admin, Then profile transitions to VERIFIED")
     void testApproveKyc() {
         kycController.getKycStatus(); // create profile first
+        authenticateAs(testUserId, "ROLE_ADMIN");
 
         // Without targetUserId
         KycApprovalRequest req = new KycApprovalRequest("COMPLIANCE-OFFICER-1", "Verified documents", KycTier.TIER_2_VERIFIED, KycLevel.LEVEL_2);
@@ -177,9 +198,10 @@ public class KycControllerTest {
     }
 
     @Test
-    @DisplayName("Given reject request, When rejectKyc is called, Then profile transitions to REJECTED")
+    @DisplayName("Given reject request, When rejectKyc is called by admin, Then profile transitions to REJECTED")
     void testRejectKyc() {
         kycController.getKycStatus(); // create profile first
+        authenticateAs(testUserId, "ROLE_ADMIN");
 
         KycRejectionRequest req = new KycRejectionRequest("COMPLIANCE-OFFICER-1", "Invalid ID", "BAD_DOC");
         ResponseEntity<ApiResponse<EnterpriseKycProfileDto>> resp = kycController.rejectKyc(null, req);
@@ -193,9 +215,10 @@ public class KycControllerTest {
     }
 
     @Test
-    @DisplayName("Given review request, When reviewKyc is called, Then profile review status is updated")
+    @DisplayName("Given review request, When reviewKyc is called by admin, Then profile review status is updated")
     void testReviewKyc() {
         kycController.getKycStatus(); // create profile first
+        authenticateAs(testUserId, "ROLE_ADMIN");
 
         KycReviewDtoRequest req = new KycReviewDtoRequest("COMPLIANCE-OFFICER-1", "Periodic review", DueDiligenceType.ODD, true);
         ResponseEntity<ApiResponse<EnterpriseKycProfileDto>> resp = kycController.reviewKyc(null, req);
@@ -212,7 +235,7 @@ public class KycControllerTest {
     @DisplayName("Given valid file and document type, When uploadDocument is called, Then store and return DocumentDto in ApiResponse")
     void testUploadDocument() {
         kycController.getKycStatus(); // create profile first
-        MockMultipartFile file = new MockMultipartFile("file", "license.png", "image/png", "license data".getBytes());
+        InMemoryMultipartFile file = new InMemoryMultipartFile("file", "license.png", "image/png", "license data");
         ResponseEntity<ApiResponse<DocumentDto>> response = kycController.uploadDocument(DocumentType.DRIVERS_LICENSE, file);
 
         assertThat(response.getStatusCode().value()).isEqualTo(200);
@@ -226,9 +249,10 @@ public class KycControllerTest {
     }
 
     @Test
-    @DisplayName("Given admin review with VERIFIED status, When adminReview is called, Then upgrade tier to TIER_1_BASIC and return 200 OK")
+    @DisplayName("Given admin review with VERIFIED status, When adminReview is called by admin, Then upgrade tier to TIER_1_BASIC and return 200 OK")
     void testAdminReview_Approved() {
         kycController.getKycStatus(); // create profile first
+        authenticateAs(testUserId, "ROLE_ADMIN");
         AdminReviewRequest reviewRequest = new AdminReviewRequest(KycStatus.VERIFIED, null);
         ResponseEntity<ApiResponse<KycProfileDto>> response = kycController.adminReview(testUserId, reviewRequest);
 
@@ -244,9 +268,10 @@ public class KycControllerTest {
     }
 
     @Test
-    @DisplayName("Given admin review with REJECTED status, When adminReview is called, Then set rejection reason and keep TIER_0_UNVERIFIED")
+    @DisplayName("Given admin review with REJECTED status, When adminReview is called by admin, Then set rejection reason and keep TIER_0_UNVERIFIED")
     void testAdminReview_Rejected() {
         kycController.getKycStatus(); // create profile first
+        authenticateAs(testUserId, "ROLE_ADMIN");
         AdminReviewRequest reviewRequest = new AdminReviewRequest(KycStatus.REJECTED, "Invalid passport photo");
         ResponseEntity<ApiResponse<KycProfileDto>> response = kycController.adminReview(testUserId, reviewRequest);
 

@@ -29,11 +29,11 @@ spring:
             maxAge: 3600
       routes:
         - id: jwks-discovery
-          uri: lb://oenexa-identity-service
+          uri: ${IDENTITY_SERVICE_URI:http://localhost:8081}
           predicates:
             - Path=/.well-known/**
         - id: identity-service
-          uri: lb://oenexa-identity-service
+          uri: ${IDENTITY_SERVICE_URI:http://localhost:8081}
           predicates:
             - Path=/api/v1/auth/**
           filters:
@@ -43,95 +43,95 @@ spring:
                 redis-rate-limiter.burstCapacity: 20
                 key-resolver: "#{@ipKeyResolver}"
         - id: user-service
-          uri: lb://oenexa-user-service
+          uri: ${USER_SERVICE_URI:http://localhost:8082}
           predicates:
             - Path=/api/v1/users/**
         - id: kyc-service
-          uri: lb://oenexa-kyc-service
+          uri: ${KYC_SERVICE_URI:http://localhost:8083}
           predicates:
             - Path=/api/v1/kyc/**
         - id: asset-service
-          uri: lb://oenexa-asset-service
+          uri: ${ASSET_SERVICE_URI:http://localhost:8084}
           predicates:
             - Path=/api/v1/assets/**,/api/v1/admin/assets/**
         - id: ledger-service
-          uri: lb://oenexa-ledger-service
+          uri: ${LEDGER_SERVICE_URI:http://localhost:8103}
           predicates:
             - Path=/api/v1/ledger/**,/api/v1/admin/ledger/**
         - id: blockchain-monitoring-service
-          uri: lb://oenexa-blockchain-monitoring-service
+          uri: ${BLOCKCHAIN_MONITORING_SERVICE_URI:http://localhost:8106}
           predicates:
             - Path=/api/v1/monitoring/**,/api/v1/deposits/**
         - id: exchange-integration-service
-          uri: lb://oenexa-exchange-integration-service
+          uri: ${EXCHANGE_INTEGRATION_SERVICE_URI:http://localhost:8097}
           predicates:
             - Path=/api/v1/exchanges/**
         - id: liquidity-service
-          uri: lb://oenexa-liquidity-service
+          uri: ${LIQUIDITY_SERVICE_URI:http://localhost:8098}
           predicates:
             - Path=/api/v1/liquidity/**
         - id: wallet-service
-          uri: lb://oenexa-wallet-service
+          uri: ${WALLET_SERVICE_URI:http://localhost:8100}
           predicates:
             - Path=/api/v1/wallets/**,/api/v1/transfers/**,/api/v1/admin/custody/**
         - id: oms-service
-          uri: lb://oenexa-oms-service
+          uri: ${OMS_SERVICE_URI:http://localhost:8101}
           predicates:
             - Path=/api/v1/orders/**
         - id: settlement-service
-          uri: lb://oenexa-settlement-service
+          uri: ${SETTLEMENT_SERVICE_URI:http://localhost:8102}
           predicates:
             - Path=/api/v1/settlement/**
         - id: portfolio-service
-          uri: lb://oenexa-portfolio-service
+          uri: ${PORTFOLIO_SERVICE_URI:http://localhost:8104}
           predicates:
             - Path=/api/v1/portfolio/**
         - id: withdrawal-service
-          uri: lb://oenexa-withdrawal-service
+          uri: ${WITHDRAWAL_SERVICE_URI:http://localhost:8105}
           predicates:
             - Path=/api/v1/withdrawals/**
         - id: trading-service
-          uri: lb://oenexa-trading-service
+          uri: ${TRADING_SERVICE_URI:http://localhost:8085}
           predicates:
             - Path=/api/v1/trades/**,/api/v1/margin/**,/api/v1/futures/**
         - id: payment-service
-          uri: lb://oenexa-payment-service
+          uri: ${PAYMENT_SERVICE_URI:http://localhost:8087}
           predicates:
             - Path=/api/v1/payments/**
         - id: notification-service
-          uri: lb://oenexa-notification-service
+          uri: ${NOTIFICATION_SERVICE_URI:http://localhost:8089}
           predicates:
             - Path=/api/v1/notifications/**
         - id: market-data-service
-          uri: lb://oenexa-market-data-service
+          uri: ${MARKET_DATA_SERVICE_URI:http://localhost:8099}
           predicates:
             - Path=/api/v1/market/**
         - id: admin-service
-          uri: lb://oenexa-admin-service
+          uri: ${ADMIN_SERVICE_URI:http://localhost:8093}
           predicates:
             - Path=/api/v1/admin/**
         - id: banking-service
-          uri: lb://oenexa-banking-service
+          uri: ${BANKING_SERVICE_URI:http://localhost:8096}
           predicates:
             - Path=/api/v1/bank-accounts/**,/api/v1/beneficiaries/**
         - id: reporting-service
-          uri: lb://oenexa-reporting-service
+          uri: ${REPORTING_SERVICE_URI:http://localhost:8090}
           predicates:
             - Path=/api/v1/reports/**
         - id: security-service
-          uri: lb://oenexa-security-service
+          uri: ${SECURITY_SERVICE_URI:http://localhost:8088}
           predicates:
             - Path=/api/v1/security/**
         - id: risk-engine
-          uri: lb://oenexa-risk-engine
+          uri: ${RISK_ENGINE_URI:http://localhost:8094}
           predicates:
             - Path=/api/v1/risk/**
         - id: analytics-service
-          uri: lb://oenexa-analytics-service
+          uri: ${ANALYTICS_SERVICE_URI:http://localhost:8095}
           predicates:
             - Path=/api/v1/analytics/**
         - id: audit-service
-          uri: lb://oenexa-audit-service
+          uri: ${AUDIT_SERVICE_URI:http://localhost:8091}
           predicates:
             - Path=/api/v1/audit/**
         - id: ai-core-service

@@ -229,4 +229,45 @@ class JwtValidationFilterTest {
             assertEquals("ROLE_USER,ROLE_TRADER", productChain.recordedExchange.getRequest().getHeaders().getFirst("X-User-Roles"));
         }
     }
+
+    @Test
+    @DisplayName("Given minimal claims, exact /actuator path, and trust secret enabled, When filtered, Then enforce defaults and sign gateway headers")
+    void testMinimalClaimsActuatorAndSignedTrust() {
+        // Given: exact /actuator path is blocked
+        MockServerWebExchange exactActuator = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/actuator")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + validToken)
+                        .build());
+        filter.filter(exactActuator, chain).block();
+        assertEquals(HttpStatus.FORBIDDEN, exactActuator.getResponse().getStatusCode());
+
+        // Given: signed gateway filter + minimal token without uuid/roles/kyc/amr/jti
+        JwtValidationFilter signedFilter = new JwtValidationFilter(jwtTokenProvider, "shared-gw-hmac-secret-256");
+        JwtValidationFilter nullSecretFilter = new JwtValidationFilter(jwtTokenProvider, null);
+        assertNotNull(nullSecretFilter);
+
+        UserPrincipal minimal = UserPrincipal.builder()
+                .id(5L)
+                .email("min@oenexa.io")
+                .build();
+        String minToken = jwtTokenProvider.generateAccessToken(minimal);
+
+        MockServerWebExchange signedExchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/v1/orders")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + minToken)
+                        .header("X-Oenexa-Gateway-Signature", "spoofed")
+                        .build());
+
+        RecordingGatewayFilterChain signedChain = new RecordingGatewayFilterChain();
+        signedFilter.filter(signedExchange, signedChain).block();
+
+        assertEquals(1, signedChain.filterCallCount);
+        HttpHeaders headers = signedChain.recordedExchange.getRequest().getHeaders();
+        assertEquals("min@oenexa.io", headers.getFirst("X-Oenexa-Sub"));
+        assertEquals("TIER0", headers.getFirst("X-Oenexa-Kyc-Tier"));
+        assertEquals("", headers.getFirst("X-User-Roles"));
+        assertNotNull(headers.getFirst("X-Oenexa-Gateway-Timestamp"));
+        assertNotNull(headers.getFirst("X-Oenexa-Gateway-Signature"));
+        assertNotEquals("spoofed", headers.getFirst("X-Oenexa-Gateway-Signature"));
+    }
 }

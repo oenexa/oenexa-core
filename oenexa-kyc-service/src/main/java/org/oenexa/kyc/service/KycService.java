@@ -5,6 +5,7 @@ import org.oenexa.kyc.dto.response.*;
 import org.oenexa.kyc.entity.DocumentType;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 public interface KycService {
@@ -21,7 +22,14 @@ public interface KycService {
     EnterpriseKycProfileDto rejectKyc(UUID userId, KycRejectionRequest request);
     EnterpriseKycProfileDto reviewKyc(UUID userId, KycReviewDtoRequest request);
     EnterpriseKycProfileDto getEnterpriseKycStatus(UUID userId);
-    ExplainableDecisionDto evaluateCustomerKyc(UUID userId, String countryCode, String productType, String channel, boolean isTorOrVpn, double ownershipPercentage);
+    ExplainableDecisionDto evaluateCustomerKyc(
+            UUID userId,
+            String countryCode,
+            String productType,
+            String channel,
+            boolean isTorOrVpn,
+            BigDecimal ownershipPercentage
+    );
 
     // Real-World Scenario Tier Verification Endpoints
     RealKycOverviewDto getRealKycOverview(UUID userId);

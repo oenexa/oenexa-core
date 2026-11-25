@@ -183,7 +183,7 @@ class ComplianceControllersTest {
         assertThat(list.getBody().getData()).hasSize(1);
 
         ResponseEntity<ApiResponse<TransactionFraudEvaluationResponse>> txResp = controller.evaluateTransactionFraud(
-                new TransactionFraudEvaluationRequest("c-4", "tx-1", 100.0, "USD", "CARD_CHARGE", "1.1.1.1", "fp", "US", "US")
+                new TransactionFraudEvaluationRequest("c-4", "tx-1", new BigDecimal("100.0"), "USD", "CARD_CHARGE", "1.1.1.1", "fp", "US", "US")
         );
         assertThat(txResp.getBody().getData().fraudScore()).isEqualTo(750);
 

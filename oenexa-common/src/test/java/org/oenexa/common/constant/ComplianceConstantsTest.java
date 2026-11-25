@@ -86,7 +86,8 @@ class ComplianceConstantsTest {
         assertThat(IdentityStatus.values()).contains(IdentityStatus.PENDING, IdentityStatus.VERIFIED, IdentityStatus.REJECTED, IdentityStatus.EXPIRED, IdentityStatus.SUSPENDED);
         assertThat(KycLevel.values()).hasSize(5);
         assertThat(KycLevel.LEVEL_1.getDescription()).isEqualTo("Basic Verification");
-        assertThat(KycLevel.LEVEL_1.getDailyLimitUsd()).isEqualTo(500.0);
+        assertThat(KycLevel.LEVEL_1.getDailyLimitUsd()).isEqualByComparingTo("500.00");
+        assertThat(KycLevel.LEVEL_5.getDailyLimitUsd()).isEqualByComparingTo("100000000.00");
         assertThat(PepCategory.values()).contains(PepCategory.CURRENT_PEP, PepCategory.FORMER_PEP, PepCategory.DOMESTIC_PEP, PepCategory.FOREIGN_PEP, PepCategory.INTERNATIONAL_PEP, PepCategory.CLOSE_ASSOCIATE, PepCategory.FAMILY_MEMBER, PepCategory.NOT_PEP);
         assertThat(SanctionsMatchType.values()).contains(SanctionsMatchType.EXACT_MATCH, SanctionsMatchType.ALIAS_MATCH, SanctionsMatchType.FUZZY_MATCH, SanctionsMatchType.OWNERSHIP_MATCH, SanctionsMatchType.NO_MATCH);
         assertThat(SourceOfFundsType.values()).contains(SourceOfFundsType.EMPLOYMENT, SourceOfFundsType.BUSINESS, SourceOfFundsType.INVESTMENTS, SourceOfFundsType.SAVINGS, SourceOfFundsType.INHERITANCE, SourceOfFundsType.RENTAL_INCOME, SourceOfFundsType.OTHER);

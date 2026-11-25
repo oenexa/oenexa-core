@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest
 @ActiveProfiles("test")
 @Import(TestKafkaConfig.class)
-@DisplayName("KycTrustEngine Test Suite - Zero Mockito")
+@DisplayName("KycTrustEngine Integration Test Suite")
 class KycTrustEngineTest {
 
     @Autowired

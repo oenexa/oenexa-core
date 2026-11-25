@@ -1,25 +1,22 @@
 package org.oenexa.common.constant;
 
+import lombok.Getter;
+
+import java.math.BigDecimal;
+
+@Getter
 public enum KycLevel {
-    LEVEL_1("Basic Verification", 500.0),
-    LEVEL_2("Identity Verified", 25000.0),
-    LEVEL_3("Address Verified", 100000.0),
-    LEVEL_4("Enhanced Due Diligence", 1000000.0),
-    LEVEL_5("Institutional Verification", Double.MAX_VALUE);
+    LEVEL_1("Basic Verification", new BigDecimal("500.00")),
+    LEVEL_2("Identity Verified", new BigDecimal("25000.00")),
+    LEVEL_3("Address Verified", new BigDecimal("100000.00")),
+    LEVEL_4("Enhanced Due Diligence", new BigDecimal("1000000.00")),
+    LEVEL_5("Institutional Verification", new BigDecimal("100000000.00"));
 
     private final String description;
-    private final double dailyLimitUsd;
+    private final BigDecimal dailyLimitUsd;
 
-    KycLevel(String description, double dailyLimitUsd) {
+    KycLevel(String description, BigDecimal dailyLimitUsd) {
         this.description = description;
         this.dailyLimitUsd = dailyLimitUsd;
-    }
-
-    public String getDescription() {
-        return description;
-    }
-
-    public double getDailyLimitUsd() {
-        return dailyLimitUsd;
     }
 }

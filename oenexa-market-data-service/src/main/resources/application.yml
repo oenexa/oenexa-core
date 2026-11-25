@@ -1,5 +1,5 @@
 server:
-  port: 8099
+  port: ${SERVER_PORT:8099}
 
 spring:
   application:
@@ -10,6 +10,14 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+
+oenexa:
+  jwt:
+    secret: ${JWT_SECRET:}
+    issuer: ${JWT_ISSUER:oenexa}
+    public-key-pem: ${JWT_PUBLIC_KEY_PEM:}
+  gateway:
+    trust-secret: ${OENEXA_GATEWAY_TRUST_SECRET:}
 
 management:
   endpoints:

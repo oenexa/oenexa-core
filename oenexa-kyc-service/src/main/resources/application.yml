@@ -1,20 +1,28 @@
 server:
-  port: 8083
+  port: ${SERVER_PORT:8083}
 
 spring:
   application:
     name: oenexa-kyc-service
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3307}/kyc_db
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3307}/${MYSQL_DB:kyc_db}?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
     username: ${MYSQL_USER:root}
-    password: ${MYSQL_PASSWORD:verysecret}
+    password: ${MYSQL_PASSWORD:}
   jpa:
     hibernate:
       ddl-auto: ${SPRING_JPA_HIBERNATE_DDL_AUTO:validate}
   flyway:
-    enabled: true
+    enabled: ${FLYWAY_ENABLED:false}
   kafka:
-    bootstrap-servers: localhost:9092
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
   data:
     redis:
-      host: localhost
+      host: ${REDIS_HOST:localhost}
+
+oenexa:
+  jwt:
+    secret: ${JWT_SECRET:}
+    issuer: ${JWT_ISSUER:oenexa}
+    public-key-pem: ${JWT_PUBLIC_KEY_PEM:}
+  gateway:
+    trust-secret: ${OENEXA_GATEWAY_TRUST_SECRET:}

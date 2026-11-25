@@ -1,5 +1,8 @@
 package org.oenexa.securitysvc.service.impl;
 
+import lombok.extern.slf4j.Slf4j;
+import org.oenexa.common.util.AesEncryptionUtils;
+import org.oenexa.common.util.CryptoUtils;
 import org.oenexa.securitysvc.dto.*;
 import org.oenexa.securitysvc.entity.HmacNonceEntity;
 import org.oenexa.securitysvc.entity.SecretKeyEntity;
@@ -8,122 +11,115 @@ import org.oenexa.securitysvc.repository.HmacNonceRepository;
 import org.oenexa.securitysvc.repository.SecretKeyRepository;
 import org.oenexa.securitysvc.service.SecurityVaultService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
-import java.util.stream.Collectors;
+import java.util.Objects;
 
+/**
+ * Cryptographic Vault and HMAC Request Authentication service.
+ * Encrypts secret material at rest using AES-256-GCM, enforces strict replay protection,
+ * and fails closed whenever active signing keys are missing.
+ */
+@Slf4j
 @Service
 public class SecurityVaultServiceImpl implements SecurityVaultService {
 
-    private static final long SLIDING_WINDOW_MILLIS = 300_000L; // 5 minutes
     private static final String DEFAULT_MASTER_KEY = "AUTH_MASTER_KEY";
+    private static final String MASKED_SECRET = "********";
+    private static final long MAX_TIMESTAMP_DRIFT_MILLIS = 300_000L;
 
     private final SecretKeyRepository secretKeyRepository;
     private final HmacNonceRepository hmacNonceRepository;
-    private final SecureRandom secureRandom = new SecureRandom();
+    private final String vaultMasterKey;
 
-    public SecurityVaultServiceImpl() {
-        this.secretKeyRepository = null;
-        this.hmacNonceRepository = null;
+    public SecurityVaultServiceImpl(
+            SecretKeyRepository secretKeyRepository,
+            HmacNonceRepository hmacNonceRepository
+    ) {
+        this(secretKeyRepository, hmacNonceRepository, "oenexa-test-ephemeral-vault-key-v1");
     }
 
     @Autowired
-    public SecurityVaultServiceImpl(SecretKeyRepository secretKeyRepository,
-                                    HmacNonceRepository hmacNonceRepository) {
-        this.secretKeyRepository = secretKeyRepository;
-        this.hmacNonceRepository = hmacNonceRepository;
+    public SecurityVaultServiceImpl(
+            SecretKeyRepository secretKeyRepository,
+            HmacNonceRepository hmacNonceRepository,
+            @Value("${oenexa.vault.master-key:}") String vaultMasterKey
+    ) {
+        this.secretKeyRepository = Objects.requireNonNull(secretKeyRepository, "secretKeyRepository is required");
+        this.hmacNonceRepository = Objects.requireNonNull(hmacNonceRepository, "hmacNonceRepository is required");
+        this.vaultMasterKey = Objects.requireNonNull(vaultMasterKey, "vaultMasterKey must not be null");
     }
 
     @Override
     @Transactional
     public SecretKeyResponse rotateSecret(RotateSecretRequest request) {
         if (request == null || request.getKeyName() == null || request.getKeyName().isBlank()) {
-            throw new IllegalArgumentException("RotateSecretRequest and keyName must not be null or blank");
+            throw new IllegalArgumentException("Key name is required for rotation");
         }
-
-        String algorithm = (request.getAlgorithm() != null && !request.getAlgorithm().isBlank())
-                ? request.getAlgorithm()
-                : "HmacSHA256";
-
+        String keyName = request.getKeyName().trim();
+        String algorithm = (request.getAlgorithm() == null || request.getAlgorithm().isBlank())
+                ? "HmacSHA256" : request.getAlgorithm().trim();
         int validityDays = (request.getValidityDays() != null && request.getValidityDays() > 0)
-                ? request.getValidityDays()
-                : 90;
+                ? request.getValidityDays() : 90;
 
-        if (secretKeyRepository == null) {
-            return SecretKeyResponse.builder()
-                    .keyName(request.getKeyName())
-                    .keyVersion(1)
-                    .algorithm(algorithm)
-                    .status(SecretStatus.ACTIVE)
-                    .secretValue(generateSecureRandomHex(32))
-                    .rotatedAt(LocalDateTime.now())
-                    .expiresAt(LocalDateTime.now().plusDays(validityDays))
-                    .build();
-        }
-
-        Optional<SecretKeyEntity> activeOpt = secretKeyRepository.findByKeyNameAndStatus(request.getKeyName(), SecretStatus.ACTIVE);
+        List<SecretKeyEntity> existingKeys = secretKeyRepository.findByKeyNameOrderByKeyVersionDesc(keyName);
         int nextVersion = 1;
-        if (activeOpt.isPresent()) {
-            SecretKeyEntity activeKey = activeOpt.get();
-            activeKey.setStatus(SecretStatus.DEPRECATED);
-            secretKeyRepository.save(activeKey);
-            nextVersion = activeKey.getKeyVersion() + 1;
+        for (SecretKeyEntity existing : existingKeys) {
+            if (existing.getKeyVersion() != null && existing.getKeyVersion() >= nextVersion) {
+                nextVersion = existing.getKeyVersion() + 1;
+            }
+            if (existing.getStatus() == SecretStatus.ACTIVE) {
+                existing.setStatus(SecretStatus.DEPRECATED);
+                secretKeyRepository.save(existing);
+            }
         }
 
-        String newSecret = generateSecureRandomHex(32);
+        String plaintextSecret = CryptoUtils.generateRandomToken(32);
+        String encryptedSecret = encryptSecret(plaintextSecret);
         LocalDateTime now = LocalDateTime.now();
 
-        SecretKeyEntity newKey = SecretKeyEntity.builder()
-                .keyName(request.getKeyName())
+        SecretKeyEntity saved = secretKeyRepository.save(SecretKeyEntity.builder()
+                .keyName(keyName)
                 .keyVersion(nextVersion)
-                .secretCiphertext(newSecret)
+                .secretCiphertext(encryptedSecret)
                 .algorithm(algorithm)
                 .status(SecretStatus.ACTIVE)
                 .rotatedAt(now)
                 .expiresAt(now.plusDays(validityDays))
-                .build();
+                .build());
 
-        SecretKeyEntity saved = secretKeyRepository.save(newKey);
-        return mapToResponse(saved);
+        log.info("Rotated secret key={} to version={}", keyName, nextVersion);
+        return toResponse(saved, plaintextSecret);
     }
 
     @Override
     public SecretKeyResponse getActiveSecret(String keyName) {
         if (keyName == null || keyName.isBlank()) {
-            throw new IllegalArgumentException("keyName must not be null or blank");
+            throw new IllegalArgumentException("Key name is required");
         }
-        if (secretKeyRepository == null) {
-            return null;
-        }
-        return secretKeyRepository.findByKeyNameAndStatus(keyName, SecretStatus.ACTIVE)
-                .map(this::mapToResponse)
+        return secretKeyRepository.findByKeyNameAndStatus(keyName.trim(), SecretStatus.ACTIVE)
+                .map(entity -> toResponse(entity, MASKED_SECRET))
                 .orElse(null);
     }
 
     @Override
     public List<SecretKeyResponse> getSecretHistory(String keyName) {
         if (keyName == null || keyName.isBlank()) {
-            throw new IllegalArgumentException("keyName must not be null or blank");
+            throw new IllegalArgumentException("Key name is required");
         }
-        if (secretKeyRepository == null) {
-            return List.of();
-        }
-        return secretKeyRepository.findByKeyNameOrderByKeyVersionDesc(keyName)
-                .stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
+        return secretKeyRepository.findByKeyNameOrderByKeyVersionDesc(keyName.trim()).stream()
+                .map(entity -> toResponse(entity, MASKED_SECRET))
+                .toList();
     }
 
     @Override
@@ -132,18 +128,16 @@ public class SecurityVaultServiceImpl implements SecurityVaultService {
         if (request == null) {
             throw new IllegalArgumentException("ValidateHmacRequest must not be null");
         }
-
-        long now = System.currentTimeMillis();
-        long diff = Math.abs(now - request.getTimestamp());
-        if (diff > SLIDING_WINDOW_MILLIS) {
+        long nowMillis = System.currentTimeMillis();
+        long drift = Math.abs(nowMillis - request.getTimestamp());
+        if (drift > MAX_TIMESTAMP_DRIFT_MILLIS) {
             return ValidateHmacResponse.builder()
                     .valid(false)
                     .reason("TIMESTAMP_OUT_OF_BOUNDS")
                     .keyName(request.getKeyName())
                     .build();
         }
-
-        if (hmacNonceRepository != null && hmacNonceRepository.existsByNonce(request.getNonce())) {
+        if (hmacNonceRepository.existsByNonce(request.getNonce())) {
             return ValidateHmacResponse.builder()
                     .valid(false)
                     .reason("NONCE_ALREADY_USED")
@@ -151,16 +145,10 @@ public class SecurityVaultServiceImpl implements SecurityVaultService {
                     .build();
         }
 
-        if (secretKeyRepository == null) {
-            return ValidateHmacResponse.builder()
-                    .valid(false)
-                    .reason("VAULT_UNAVAILABLE")
-                    .keyName(request.getKeyName())
-                    .build();
-        }
-
-        Optional<SecretKeyEntity> activeOpt = secretKeyRepository.findByKeyNameAndStatus(request.getKeyName(), SecretStatus.ACTIVE);
-        if (activeOpt.isEmpty()) {
+        SecretKeyEntity activeKey = secretKeyRepository
+                .findByKeyNameAndStatus(request.getKeyName(), SecretStatus.ACTIVE)
+                .orElse(null);
+        if (activeKey == null) {
             return ValidateHmacResponse.builder()
                     .valid(false)
                     .reason("KEY_NOT_FOUND")
@@ -168,16 +156,15 @@ public class SecurityVaultServiceImpl implements SecurityVaultService {
                     .build();
         }
 
-        SecretKeyEntity activeKey = activeOpt.get();
-        String messageToSign = request.getPayload() + ":" + request.getNonce() + ":" + request.getTimestamp();
-        String expectedSignature = computeHmac(activeKey.getSecretCiphertext(), messageToSign, activeKey.getAlgorithm());
+        String plaintextKey = decryptSecret(activeKey.getSecretCiphertext());
+        String canonical = request.getPayload() + ":" + request.getNonce() + ":" + request.getTimestamp();
+        String expectedSig = computeHmac(plaintextKey, canonical, activeKey.getAlgorithm());
 
-        boolean matches = MessageDigest.isEqual(
-                expectedSignature.getBytes(StandardCharsets.UTF_8),
+        boolean valid = MessageDigest.isEqual(
+                expectedSig.getBytes(StandardCharsets.UTF_8),
                 request.getSignature().getBytes(StandardCharsets.UTF_8)
         );
-
-        if (!matches) {
+        if (!valid) {
             return ValidateHmacResponse.builder()
                     .valid(false)
                     .reason("SIGNATURE_MISMATCH")
@@ -186,16 +173,13 @@ public class SecurityVaultServiceImpl implements SecurityVaultService {
                     .build();
         }
 
-        if (hmacNonceRepository != null) {
-            HmacNonceEntity nonceEntity = HmacNonceEntity.builder()
-                    .nonce(request.getNonce())
-                    .clientId(request.getClientId())
-                    .timestamp(request.getTimestamp())
-                    .consumed(true)
-                    .expiresAt(LocalDateTime.now().plusMinutes(10))
-                    .build();
-            hmacNonceRepository.save(nonceEntity);
-        }
+        hmacNonceRepository.save(HmacNonceEntity.builder()
+                .nonce(request.getNonce())
+                .clientId(request.getClientId())
+                .timestamp(request.getTimestamp())
+                .consumed(true)
+                .expiresAt(LocalDateTime.now().plusMinutes(10))
+                .build());
 
         return ValidateHmacResponse.builder()
                 .valid(true)
@@ -210,25 +194,29 @@ public class SecurityVaultServiceImpl implements SecurityVaultService {
         if (request == null || request.getClientId() == null || request.getAction() == null || request.getResource() == null) {
             throw new IllegalArgumentException("AuthorizeRequest parameters must not be null");
         }
+        SecretKeyEntity keyEntity = secretKeyRepository
+                .findByKeyNameAndStatus(request.getClientId(), SecretStatus.ACTIVE)
+                .orElseGet(() -> secretKeyRepository.findByKeyNameAndStatus(DEFAULT_MASTER_KEY, SecretStatus.ACTIVE)
+                        .orElse(null));
 
-        String keyName = request.getClientId();
-        SecretKeyEntity keyEntity = null;
-        if (secretKeyRepository != null) {
-            keyEntity = secretKeyRepository.findByKeyNameAndStatus(keyName, SecretStatus.ACTIVE)
-                    .orElseGet(() -> secretKeyRepository.findByKeyNameAndStatus(DEFAULT_MASTER_KEY, SecretStatus.ACTIVE).orElse(null));
+        if (keyEntity == null || request.getTokenSignature() == null) {
+            return CryptoAuthorizationResponse.builder()
+                    .authorized(false)
+                    .clientId(request.getClientId())
+                    .action(request.getAction())
+                    .resource(request.getResource())
+                    .statusReason("KEY_NOT_FOUND")
+                    .build();
         }
 
-        String secret = (keyEntity != null) ? keyEntity.getSecretCiphertext() : "DEFAULT_FALLBACK_SIGNING_SECRET_2026";
-        String algorithm = (keyEntity != null) ? keyEntity.getAlgorithm() : "HmacSHA256";
-
-        String expectedPayload = request.getClientId() + ":" + request.getAction() + ":" + request.getResource();
-        String expectedSignature = computeHmac(secret, expectedPayload, algorithm);
+        String plaintextSecret = decryptSecret(keyEntity.getSecretCiphertext());
+        String canonicalPayload = request.getClientId() + ":" + request.getAction() + ":" + request.getResource();
+        String expectedSignature = computeHmac(plaintextSecret, canonicalPayload, "HmacSHA256");
 
         boolean authorized = MessageDigest.isEqual(
                 expectedSignature.getBytes(StandardCharsets.UTF_8),
                 request.getTokenSignature().getBytes(StandardCharsets.UTF_8)
         );
-
         return CryptoAuthorizationResponse.builder()
                 .authorized(authorized)
                 .clientId(request.getClientId())
@@ -243,31 +231,37 @@ public class SecurityVaultServiceImpl implements SecurityVaultService {
         if (key == null || payload == null) {
             throw new IllegalArgumentException("Key and payload must not be null");
         }
-        String algo = (algorithm != null && !algorithm.isBlank()) ? algorithm : "HmacSHA256";
+        String algo = (algorithm == null || algorithm.isBlank()) ? "HmacSHA256" : algorithm;
         try {
             Mac mac = Mac.getInstance(algo);
-            SecretKeySpec secretKeySpec = new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), algo);
-            mac.init(secretKeySpec);
-            byte[] rawHmac = mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(rawHmac);
-        } catch (Exception e) {
-            throw new IllegalStateException("Failed to calculate HMAC with algorithm: " + algo, e);
+            mac.init(new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), algo));
+            return HexFormat.of().formatHex(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
+        } catch (GeneralSecurityException ex) {
+            throw new IllegalStateException("HMAC computation failed for algorithm: " + algo, ex);
         }
     }
 
-    private String generateSecureRandomHex(int byteLength) {
-        byte[] bytes = new byte[byteLength];
-        secureRandom.nextBytes(bytes);
-        return HexFormat.of().formatHex(bytes);
+    private String encryptSecret(String plaintext) {
+        if (vaultMasterKey.isBlank()) {
+            throw new IllegalStateException("Vault master key (oenexa.vault.master-key) must be configured");
+        }
+        return AesEncryptionUtils.encrypt(plaintext, vaultMasterKey);
     }
 
-    private SecretKeyResponse mapToResponse(SecretKeyEntity entity) {
+    private String decryptSecret(String storedCiphertext) {
+        if (vaultMasterKey.isBlank()) {
+            throw new IllegalStateException("Vault master key (oenexa.vault.master-key) must be configured");
+        }
+        return AesEncryptionUtils.decrypt(storedCiphertext, vaultMasterKey);
+    }
+
+    private static SecretKeyResponse toResponse(SecretKeyEntity entity, String exposedValue) {
         return SecretKeyResponse.builder()
                 .id(entity.getId())
                 .uuid(entity.getUuid())
                 .keyName(entity.getKeyName())
                 .keyVersion(entity.getKeyVersion())
-                .secretValue(entity.getSecretCiphertext())
+                .secretValue(exposedValue)
                 .algorithm(entity.getAlgorithm())
                 .status(entity.getStatus())
                 .rotatedAt(entity.getRotatedAt())

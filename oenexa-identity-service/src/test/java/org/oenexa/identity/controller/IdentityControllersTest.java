@@ -5,9 +5,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.oenexa.common.constant.IdentityStatus;
 import org.oenexa.common.constant.IdentityType;
-import org.oenexa.common.dto.ApiResponse;
 import org.oenexa.identity.dto.*;
 import org.oenexa.identity.service.*;
+import org.oenexa.security.jwt.JwtProperties;
+import org.oenexa.security.jwt.JwtTokenProvider;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -15,102 +16,103 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@DisplayName("Identity Controllers BDD Test Suite")
 class IdentityControllersTest {
 
     private IdentityController identityController;
     private DocumentController documentController;
     private BiometricController biometricController;
     private AddressController addressController;
-
-    private StubIdentityManagementService stubIdentityService;
-    private StubPersonalProfileService stubProfileService;
-    private StubAddressService stubAddressService;
-    private StubIdentityDocumentService stubDocService;
-    private StubBiometricVerificationService stubBioService;
+    private JwksController jwksController;
 
     @BeforeEach
     void setUp() {
-        stubIdentityService = new StubIdentityManagementService();
-        stubProfileService = new StubPersonalProfileService();
-        stubAddressService = new StubAddressService();
-        stubDocService = new StubIdentityDocumentService();
-        stubBioService = new StubBiometricVerificationService();
+        identityController = new IdentityController(new InMemoryIdentityManagementService(), new InMemoryPersonalProfileService());
+        documentController = new DocumentController(new InMemoryIdentityDocumentService());
+        biometricController = new BiometricController(new InMemoryBiometricVerificationService());
+        addressController = new AddressController(new InMemoryAddressService());
 
-        identityController = new IdentityController(stubIdentityService, stubProfileService);
-        documentController = new DocumentController(stubDocService);
-        biometricController = new BiometricController(stubBioService);
-        addressController = new AddressController(stubAddressService);
+        JwtProperties props = new JwtProperties();
+        props.setIssuer("https://id.oenexa.com");
+        props.setAsymmetricEnabled(true);
+        jwksController = new JwksController(new JwtTokenProvider(props), props);
     }
 
     @Test
-    @DisplayName("Given valid identity request, When identityController.createIdentity is called, Then 201 CREATED is returned")
+    @DisplayName("Given valid identity requests, When IdentityController endpoints execute, Then return expected status codes")
     void testIdentityController_CreateAndGet() {
-        IdentityCreationRequest req = new IdentityCreationRequest("c-1", "ID-100", IdentityType.PASSPORT, "USA");
-        var res = identityController.createIdentity(req);
+        var res = identityController.createIdentity(new IdentityCreationRequest("c-1", "ID-100", IdentityType.PASSPORT, "USA"));
         assertThat(res.getStatusCode().value()).isEqualTo(201);
         assertThat(res.getBody().getData().customerId()).isEqualTo("c-1");
 
-        var getRes = identityController.getIdentity("ID-100");
-        assertThat(getRes.getStatusCode().value()).isEqualTo(200);
-
-        var updRes = identityController.updateIdentity("ID-100", new IdentityUpdateRequest(null, null, null, IdentityStatus.VERIFIED));
-        assertThat(updRes.getStatusCode().value()).isEqualTo(200);
-
-        var delRes = identityController.deleteIdentity("ID-100");
-        assertThat(delRes.getStatusCode().value()).isEqualTo(200);
-
-        var sumRes = identityController.getCustomerSummary("c-1");
-        assertThat(sumRes.getStatusCode().value()).isEqualTo(200);
-
-        PersonalProfileRequest profReq = new PersonalProfileRequest("c-1", "A", null, "B", "A B", LocalDate.now(), "M", "USA", null, null, null, null, null, null, null, "USA", "a@b.com", "123");
-        var profRes = identityController.saveProfile(profReq);
-        assertThat(profRes.getStatusCode().value()).isEqualTo(201);
+        assertThat(identityController.getIdentity("ID-100").getStatusCode().value()).isEqualTo(200);
+        assertThat(identityController.updateIdentity("ID-100",
+                new IdentityUpdateRequest(null, null, null, IdentityStatus.VERIFIED)).getStatusCode().value()).isEqualTo(200);
+        assertThat(identityController.deleteIdentity("ID-100").getStatusCode().value()).isEqualTo(200);
+        assertThat(identityController.getCustomerSummary("c-1").getStatusCode().value()).isEqualTo(200);
+        assertThat(identityController.saveProfile(new PersonalProfileRequest(
+                "c-1", "A", null, "B", "A B", LocalDate.now(), "M", "USA",
+                null, null, null, null, null, null, null, "USA", "a@b.com", "123")).getStatusCode().value()).isEqualTo(201);
     }
 
     @Test
-    @DisplayName("Given valid document request, When documentController is called, Then success responses returned")
+    @DisplayName("Given valid document requests, When DocumentController endpoints execute, Then return success responses")
     void testDocumentController() {
-        DocumentUploadDtoRequest req = new DocumentUploadDtoRequest("ID-1", "c-1", IdentityType.PASSPORT, "DOC-1", "USA", LocalDate.now(), LocalDate.now().plusYears(5), null, null);
-        var uploadRes = documentController.uploadDocument(req);
+        var uploadRes = documentController.uploadDocument(new DocumentUploadDtoRequest(
+                "ID-1", "c-1", IdentityType.PASSPORT, "DOC-1", "USA", LocalDate.now(), LocalDate.now().plusYears(5), null, null));
         assertThat(uploadRes.getStatusCode().value()).isEqualTo(201);
-
-        var verifyRes = documentController.verifyDocument(new DocumentVerificationDtoRequest("DOC-1", null, null, null, null));
-        assertThat(verifyRes.getStatusCode().value()).isEqualTo(200);
-
-        var listRes = documentController.getDocumentsByCustomer("c-1");
-        assertThat(listRes.getStatusCode().value()).isEqualTo(200);
+        assertThat(documentController.verifyDocument(new DocumentVerificationDtoRequest("DOC-1", null, null, null, null))
+                .getStatusCode().value()).isEqualTo(200);
+        assertThat(documentController.getDocumentsByCustomer("c-1").getStatusCode().value()).isEqualTo(200);
     }
 
     @Test
-    @DisplayName("Given biometric request, When biometricController is called, Then success responses returned")
-    void testBiometricController() {
-        var verifyRes = biometricController.verifyBiometrics(new BiometricVerificationDtoRequest("c-1", "selfie", null, null, null));
-        assertThat(verifyRes.getStatusCode().value()).isEqualTo(200);
-
-        var listRes = biometricController.getVerificationsByCustomer("c-1");
-        assertThat(listRes.getStatusCode().value()).isEqualTo(200);
+    @DisplayName("Given biometric and address requests, When controllers execute, Then return success responses")
+    void testBiometricAndAddressControllers() {
+        assertThat(biometricController.verifyBiometrics(
+                new BiometricVerificationDtoRequest("c-1", "selfie", null, null, null)).getStatusCode().value()).isEqualTo(200);
+        assertThat(biometricController.getVerificationsByCustomer("c-1").getStatusCode().value()).isEqualTo(200);
+        assertThat(addressController.createAddress(
+                new AddressCreationRequest("c-1", "123 Main", null, "10001", "NYC", "NY", "USA")).getStatusCode().value()).isEqualTo(201);
+        assertThat(addressController.getAddressesByCustomer("c-1").getStatusCode().value()).isEqualTo(200);
     }
 
     @Test
-    @DisplayName("Given address request, When addressController is called, Then success responses returned")
-    void testAddressController() {
-        var createRes = addressController.createAddress(new AddressCreationRequest("c-1", "123 Main", null, "10001", "NYC", "NY", "USA"));
-        assertThat(createRes.getStatusCode().value()).isEqualTo(201);
+    @DisplayName("Given OIDC JWKS controller, When jwks and openidConfiguration are called, Then return JWK keys and issuer metadata")
+    void testJwksAndOpenidConfiguration() {
+        var jwksResp = jwksController.jwks();
+        var oidcResp = jwksController.openidConfiguration();
 
-        var listRes = addressController.getAddressesByCustomer("c-1");
-        assertThat(listRes.getStatusCode().value()).isEqualTo(200);
+        assertThat(jwksResp.getStatusCode().value()).isEqualTo(200);
+        assertThat(jwksResp.getBody()).containsKey("keys");
+        assertThat(oidcResp.getStatusCode().value()).isEqualTo(200);
+        assertThat(oidcResp.getBody()).containsEntry("issuer", "https://id.oenexa.com");
+
+        // Fallback issuer & non-HTTP issuer branches
+        JwtProperties blankIssuerProps = new JwtProperties();
+        blankIssuerProps.setIssuer("  ");
+        var blankOidc = new JwksController(new JwtTokenProvider(blankIssuerProps), blankIssuerProps).openidConfiguration();
+        assertThat(blankOidc.getBody()).containsEntry("issuer", "https://id.oenexa.com");
+
+        JwtProperties customIssuerProps = new JwtProperties();
+        customIssuerProps.setIssuer("oenexa");
+        var customOidc = new JwksController(new JwtTokenProvider(customIssuerProps), customIssuerProps).openidConfiguration();
+        assertThat(customOidc.getBody()).containsEntry("issuer", "oenexa");
+        assertThat(customOidc.getBody().get("jwks_uri").toString()).startsWith("https://id.oenexa.com");
     }
 
-    // Zero-Mock Stubs
-    static class StubIdentityManagementService implements IdentityManagementService {
+    static class InMemoryIdentityManagementService implements IdentityManagementService {
         @Override public IdentityDto createIdentity(IdentityCreationRequest request) {
-            return new IdentityDto("ID-STUB", request.customerId(), request.identityNumber(), request.identityType(), IdentityStatus.PENDING, request.countryCode(), 90, 50, 1, LocalDateTime.now(), LocalDateTime.now());
+            return new IdentityDto("ID-MEM", request.customerId(), request.identityNumber(), request.identityType(),
+                    IdentityStatus.PENDING, request.countryCode(), 90, 50, 1, LocalDateTime.now(), LocalDateTime.now());
         }
         @Override public IdentityDto getIdentity(String identityId) {
-            return new IdentityDto(identityId, "c-1", "NUM", IdentityType.PASSPORT, IdentityStatus.PENDING, "USA", 90, 50, 1, LocalDateTime.now(), LocalDateTime.now());
+            return new IdentityDto(identityId, "c-1", "NUM", IdentityType.PASSPORT, IdentityStatus.PENDING,
+                    "USA", 90, 50, 1, LocalDateTime.now(), LocalDateTime.now());
         }
         @Override public IdentityDto updateIdentity(String identityId, IdentityUpdateRequest request) {
-            return new IdentityDto(identityId, "c-1", "NUM", IdentityType.PASSPORT, IdentityStatus.VERIFIED, "USA", 90, 50, 2, LocalDateTime.now(), LocalDateTime.now());
+            return new IdentityDto(identityId, "c-1", "NUM", IdentityType.PASSPORT, IdentityStatus.VERIFIED,
+                    "USA", 90, 50, 2, LocalDateTime.now(), LocalDateTime.now());
         }
         @Override public void deleteIdentity(String identityId) {}
         @Override public List<IdentityDto> getIdentitiesByCustomer(String customerId) { return List.of(); }
@@ -119,33 +121,42 @@ class IdentityControllersTest {
         }
     }
 
-    static class StubPersonalProfileService implements PersonalProfileService {
-        @Override public PersonalProfileDto saveProfile(PersonalProfileRequest request) {
-            return new PersonalProfileDto(request.customerId(), request.firstName(), request.middleName(), request.lastName(), request.fullLegalName(), request.dateOfBirth(), request.gender(), request.nationality(), request.dualNationality(), request.countryOfBirth(), request.cityOfBirth(), request.maritalStatus(), request.occupation(), request.employmentStatus(), request.taxResidency(), request.countryOfResidence(), request.email(), request.phone(), LocalDateTime.now(), LocalDateTime.now());
+    static class InMemoryPersonalProfileService implements PersonalProfileService {
+        @Override public PersonalProfileDto saveProfile(PersonalProfileRequest r) {
+            return new PersonalProfileDto(r.customerId(), r.firstName(), r.middleName(), r.lastName(), r.fullLegalName(),
+                    r.dateOfBirth(), r.gender(), r.nationality(), r.dualNationality(), r.countryOfBirth(), r.cityOfBirth(),
+                    r.maritalStatus(), r.occupation(), r.employmentStatus(), r.taxResidency(), r.countryOfResidence(),
+                    r.email(), r.phone(), LocalDateTime.now(), LocalDateTime.now());
         }
         @Override public PersonalProfileDto getProfile(String customerId) { return null; }
     }
 
-    static class StubAddressService implements AddressService {
-        @Override public AddressDto createAddress(AddressCreationRequest request) {
-            return new AddressDto("ADDR-1", request.customerId(), request.addressLine1(), request.addressLine2(), request.postalCode(), request.city(), request.state(), request.country(), "VERIFIED", LocalDateTime.now());
+    static class InMemoryAddressService implements AddressService {
+        @Override public AddressDto createAddress(AddressCreationRequest r) {
+            return new AddressDto("ADDR-1", r.customerId(), r.addressLine1(), r.addressLine2(),
+                    r.postalCode(), r.city(), r.state(), r.country(), "VERIFIED", LocalDateTime.now());
         }
         @Override public List<AddressDto> getAddressesByCustomer(String customerId) { return List.of(); }
     }
 
-    static class StubIdentityDocumentService implements IdentityDocumentService {
-        @Override public IdentityDocumentDto uploadDocument(DocumentUploadDtoRequest request) {
-            return new IdentityDocumentDto("DOC-1", request.identityId(), request.customerId(), request.documentType(), request.documentNumber(), request.issuingCountry(), request.issueDate(), request.expirationDate(), "VERIFIED", null, null, null, null, null, null, null, null, null, 95, true, false, false, 95, LocalDateTime.now());
+    static class InMemoryIdentityDocumentService implements IdentityDocumentService {
+        @Override public IdentityDocumentDto uploadDocument(DocumentUploadDtoRequest r) {
+            return new IdentityDocumentDto("DOC-1", r.identityId(), r.customerId(), r.documentType(),
+                    r.documentNumber(), r.issuingCountry(), r.issueDate(), r.expirationDate(), "VERIFIED",
+                    null, null, null, null, null, null, null, null, null, 95, true, false, false, 95, LocalDateTime.now());
         }
-        @Override public IdentityDocumentDto verifyDocument(DocumentVerificationDtoRequest request) {
-            return new IdentityDocumentDto(request.documentId(), null, "c-1", IdentityType.PASSPORT, "NUM", "USA", null, LocalDate.now(), "VERIFIED", null, null, null, null, null, null, null, null, null, 95, true, false, false, 95, LocalDateTime.now());
+        @Override public IdentityDocumentDto verifyDocument(DocumentVerificationDtoRequest r) {
+            return new IdentityDocumentDto(r.documentId(), null, "c-1", IdentityType.PASSPORT, "NUM", "USA",
+                    null, LocalDate.now(), "VERIFIED", null, null, null, null, null, null, null, null, null,
+                    95, true, false, false, 95, LocalDateTime.now());
         }
         @Override public List<IdentityDocumentDto> getDocumentsByCustomer(String customerId) { return List.of(); }
     }
 
-    static class StubBiometricVerificationService implements BiometricVerificationService {
-        @Override public BiometricVerificationDto verifyBiometrics(BiometricVerificationDtoRequest request) {
-            return new BiometricVerificationDto("BIO-1", request.customerId(), true, true, true, 95, false, true, 92, true, 93, "VERIFIED", LocalDateTime.now());
+    static class InMemoryBiometricVerificationService implements BiometricVerificationService {
+        @Override public BiometricVerificationDto verifyBiometrics(BiometricVerificationDtoRequest r) {
+            return new BiometricVerificationDto("BIO-1", r.customerId(), true, true, true, 95, false, true,
+                    92, true, 93, "VERIFIED", LocalDateTime.now());
         }
         @Override public List<BiometricVerificationDto> getVerificationsByCustomer(String customerId) { return List.of(); }
     }

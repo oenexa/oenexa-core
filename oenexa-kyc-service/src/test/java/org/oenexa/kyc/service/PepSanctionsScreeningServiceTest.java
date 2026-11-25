@@ -15,6 +15,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -23,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest
 @ActiveProfiles("test")
 @Import(TestKafkaConfig.class)
-@DisplayName("PepSanctionsScreeningService Test Suite - Zero Mockito")
+@DisplayName("PepSanctionsScreeningService Integration Test Suite")
 class PepSanctionsScreeningServiceTest {
 
     @Autowired
@@ -45,8 +46,8 @@ class PepSanctionsScreeningServiceTest {
     @DisplayName("Given null or empty applicant name, When screening sanctions, Then return empty results")
     void testScreenSanctions_EmptyOrNull() {
         UUID customerId = UUID.randomUUID();
-        assertThat(screeningService.screenSanctions(customerId, null, "US", 0.0)).isEmpty();
-        assertThat(screeningService.screenSanctions(customerId, "   ", "US", 0.0)).isEmpty();
+        assertThat(screeningService.screenSanctions(customerId, null, "US", BigDecimal.ZERO)).isEmpty();
+        assertThat(screeningService.screenSanctions(customerId, "   ", "US", BigDecimal.ZERO)).isEmpty();
     }
 
     @Test
@@ -54,10 +55,11 @@ class PepSanctionsScreeningServiceTest {
     void testScreenSanctions_OwnershipHit() {
         UUID customerId = UUID.randomUUID();
         List<SanctionsScreeningEntity> hits = screeningService.screenSanctions(
-                customerId, "ACME Holdings Ltd", "US", 51.0
+                customerId, "ACME Holdings Ltd", "US", new BigDecimal("51.0")
         );
         assertThat(hits).isNotEmpty();
         assertThat(hits.stream().anyMatch(h -> h.getMatchType() == SanctionsMatchType.OWNERSHIP_MATCH)).isTrue();
+        assertThat(screeningService.screenSanctions(customerId, "ACME Holdings Ltd", "US", null)).isEmpty();
     }
 
     @Test
@@ -67,35 +69,35 @@ class PepSanctionsScreeningServiceTest {
 
         // Exact match
         List<SanctionsScreeningEntity> exact = screeningService.screenSanctions(
-                customerId, "Vladimir Putin", "RU", 0.0
+                customerId, "Vladimir Putin", "RU", BigDecimal.ZERO
         );
         assertThat(exact).isNotEmpty();
         assertThat(exact.get(0).getMatchType()).isEqualTo(SanctionsMatchType.EXACT_MATCH);
 
         // Alias match
         List<SanctionsScreeningEntity> alias = screeningService.screenSanctions(
-                customerId, "KIM JONG-UN", "KP", 0.0
+                customerId, "KIM JONG-UN", "KP", BigDecimal.ZERO
         );
         assertThat(alias).isNotEmpty();
         assertThat(alias.stream().anyMatch(h -> h.getMatchType() == SanctionsMatchType.ALIAS_MATCH)).isTrue();
 
         // Fuzzy match
         List<SanctionsScreeningEntity> fuzzy = screeningService.screenSanctions(
-                customerId, "Bashar Al Assadd", "SY", 0.0
+                customerId, "Bashar Al Assadd", "SY", BigDecimal.ZERO
         );
         assertThat(fuzzy).isNotEmpty();
         assertThat(fuzzy.stream().anyMatch(h -> h.getMatchType() == SanctionsMatchType.FUZZY_MATCH)).isTrue();
 
         // Phonetic match (soundex match with similarity < 0.85)
         List<SanctionsScreeningEntity> phonetic = screeningService.screenSanctions(
-                customerId, "Kym Jyng Yn", "KP", 0.0
+                customerId, "Kym Jyng Yn", "KP", BigDecimal.ZERO
         );
         assertThat(phonetic).isNotEmpty();
         assertThat(phonetic.stream().anyMatch(h -> h.getMatchType() == SanctionsMatchType.PHONETIC_MATCH)).isTrue();
 
         // Clean name
         List<SanctionsScreeningEntity> clean = screeningService.screenSanctions(
-                customerId, "Alice In Wonderland", "US", 10.0
+                customerId, "Alice In Wonderland", "US", new BigDecimal("10.0")
         );
         assertThat(clean).isEmpty();
     }

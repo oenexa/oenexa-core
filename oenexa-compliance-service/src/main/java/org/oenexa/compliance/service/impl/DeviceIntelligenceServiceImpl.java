@@ -11,16 +11,15 @@ import org.oenexa.compliance.repository.DeviceIntelligenceRepository;
 import org.oenexa.compliance.service.DeviceIntelligenceService;
 import org.oenexa.compliance.service.DeviceRiskEngine;
 import org.oenexa.compliance.service.HaversineGeoEngine;
+import org.oenexa.compliance.service.helper.ComplianceAuditSigner;
+import org.oenexa.compliance.service.helper.DeviceIntelligenceMapper;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -34,6 +33,8 @@ public class DeviceIntelligenceServiceImpl implements DeviceIntelligenceService 
     private final HaversineGeoEngine haversineGeoEngine;
     private final DeviceRiskEngine deviceRiskEngine;
     private final DeviceEventPublisher deviceEventPublisher;
+    private final DeviceIntelligenceMapper mapper;
+    private final ComplianceAuditSigner auditSigner;
 
     public DeviceIntelligenceServiceImpl(
             DeviceIntelligenceRepository deviceIntelligenceRepository,
@@ -41,10 +42,31 @@ public class DeviceIntelligenceServiceImpl implements DeviceIntelligenceService 
             DeviceRiskEngine deviceRiskEngine,
             DeviceEventPublisher deviceEventPublisher
     ) {
+        this(
+                deviceIntelligenceRepository,
+                haversineGeoEngine,
+                deviceRiskEngine,
+                deviceEventPublisher,
+                new DeviceIntelligenceMapper(),
+                new ComplianceAuditSigner()
+        );
+    }
+
+    @Autowired
+    public DeviceIntelligenceServiceImpl(
+            DeviceIntelligenceRepository deviceIntelligenceRepository,
+            HaversineGeoEngine haversineGeoEngine,
+            DeviceRiskEngine deviceRiskEngine,
+            DeviceEventPublisher deviceEventPublisher,
+            DeviceIntelligenceMapper mapper,
+            ComplianceAuditSigner auditSigner
+    ) {
         this.deviceIntelligenceRepository = deviceIntelligenceRepository;
         this.haversineGeoEngine = haversineGeoEngine;
         this.deviceRiskEngine = deviceRiskEngine;
         this.deviceEventPublisher = deviceEventPublisher;
+        this.mapper = mapper;
+        this.auditSigner = auditSigner;
     }
 
     @Override
@@ -158,7 +180,7 @@ public class DeviceIntelligenceServiceImpl implements DeviceIntelligenceService 
             deviceEventPublisher.publishTamperingDetected(tamperEvent);
         }
 
-        return mapToDto(saved);
+        return mapper.toDto(saved);
     }
 
     @Override
@@ -204,7 +226,7 @@ public class DeviceIntelligenceServiceImpl implements DeviceIntelligenceService 
         List<DeviceIntelligenceEntity> list = deviceIntelligenceRepository.findByCustomerId(customerId);
         List<DeviceIntelligenceDto> dtos = new ArrayList<>();
         for (DeviceIntelligenceEntity e : list) {
-            dtos.add(mapToDto(e));
+            dtos.add(mapper.toDto(e));
         }
         return dtos;
     }
@@ -215,7 +237,7 @@ public class DeviceIntelligenceServiceImpl implements DeviceIntelligenceService 
         List<DeviceIntelligenceEntity> list = deviceIntelligenceRepository.findByDeviceId(deviceId);
         List<DeviceIntelligenceDto> dtos = new ArrayList<>();
         for (DeviceIntelligenceEntity e : list) {
-            dtos.add(mapToDto(e));
+            dtos.add(mapper.toDto(e));
         }
         return dtos;
     }
@@ -326,60 +348,8 @@ public class DeviceIntelligenceServiceImpl implements DeviceIntelligenceService 
         return uniqueCustomers.size();
     }
 
-    private DeviceIntelligenceDto mapToDto(DeviceIntelligenceEntity entity) {
-        return new DeviceIntelligenceDto(
-                entity.getDeviceId(),
-                entity.getCustomerId(),
-                entity.getDeviceFingerprint(),
-                entity.getBrowserFingerprint(),
-                entity.getCanvasHash(),
-                entity.getWebglHash(),
-                entity.getAudioHash(),
-                entity.getOs(),
-                entity.getBrowserName(),
-                entity.getBrowserVersion(),
-                entity.getDeviceModel(),
-                entity.getScreenResolution(),
-                entity.isEmulator(),
-                entity.isRootedOrJailbroken(),
-                entity.isDebuggerAttached(),
-                entity.isHookingDetected(),
-                entity.getIpAddress(),
-                entity.getIpCountry(),
-                entity.getIpCity(),
-                entity.getIpRegion(),
-                entity.getIpLatitude(),
-                entity.getIpLongitude(),
-                entity.getIsp(),
-                entity.getAsn(),
-                entity.isProxyOrVpn(),
-                entity.isTor(),
-                entity.isDatacenterIp(),
-                entity.isAutomation(),
-                entity.isLocationSpoofingDetected(),
-                entity.isImpossibleTravelDetected(),
-                entity.getImpossibleTravelSpeedKmh() != null ? entity.getImpossibleTravelSpeedKmh() : 0.0,
-                entity.isMultiAccountingRisk(),
-                entity.getAssociatedCustomerCount(),
-                entity.getDeviceTrustScore(),
-                entity.getRiskRating(),
-                entity.getRecommendation(),
-                entity.getAuditSignature(),
-                entity.getCreatedAt() != null ? entity.getCreatedAt() : LocalDateTime.now()
-        );
-    }
-
     public String computeHmacSignature(String payload, String algorithm) {
-        String algo = (algorithm != null && !algorithm.isBlank()) ? algorithm : "HmacSHA256";
-        try {
-            Mac mac = Mac.getInstance(algo);
-            SecretKeySpec secretKey = new SecretKeySpec("OENEXA-BANKING-DEVICE-KEY-2026".getBytes(StandardCharsets.UTF_8), algo);
-            mac.init(secretKey);
-            byte[] hmacBytes = mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hmacBytes);
-        } catch (Exception e) {
-            return "SIG-FALLBACK-" + Math.abs(payload.hashCode());
-        }
+        return auditSigner.sign(payload, algorithm);
     }
 
     private String computeHmacSignature(String payload) {

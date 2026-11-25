@@ -37,37 +37,6 @@ class ReportControllerTest {
     }
 
     @Test
-    @DisplayName("Given default constructor, When endpoints called, Then return responses safely")
-    void testDefaultConstructor() {
-        ReportController defaultController = new ReportController();
-        assertNotNull(defaultController);
-
-        ResponseEntity<ApiResponse<TaxReportResponse>> r1 = defaultController.generateTaxReport(new GenerateTaxReportRequest());
-        assertEquals(HttpStatus.CREATED, r1.getStatusCode());
-        assertNull(r1.getBody().getData());
-
-        ResponseEntity<ApiResponse<List<TaxReportResponse>>> r2 = defaultController.getTaxReportsByUser("U1");
-        assertEquals(HttpStatus.OK, r2.getStatusCode());
-        assertTrue(r2.getBody().getData().isEmpty());
-
-        ResponseEntity<ApiResponse<ProfitLossReportResponse>> r3 = defaultController.generateProfitLoss(new GenerateProfitLossRequest());
-        assertEquals(HttpStatus.CREATED, r3.getStatusCode());
-        assertNull(r3.getBody().getData());
-
-        ResponseEntity<ApiResponse<List<ProfitLossReportResponse>>> r4 = defaultController.getProfitLossReportsByUser("U1");
-        assertEquals(HttpStatus.OK, r4.getStatusCode());
-        assertTrue(r4.getBody().getData().isEmpty());
-
-        ResponseEntity<ApiResponse<InstitutionalAuditExportResponse>> r5 = defaultController.requestAuditExport(new RequestAuditExportRequest());
-        assertEquals(HttpStatus.CREATED, r5.getStatusCode());
-        assertNull(r5.getBody().getData());
-
-        ResponseEntity<ApiResponse<InstitutionalAuditExportResponse>> r6 = defaultController.getAuditExport("EXP-1");
-        assertEquals(HttpStatus.OK, r6.getStatusCode());
-        assertNull(r6.getBody().getData());
-    }
-
-    @Test
     @DisplayName("Given valid tax request, When generateTaxReport is called, Then return 201 CREATED")
     void testGenerateTaxReport() {
         GenerateTaxReportRequest request = GenerateTaxReportRequest.builder()

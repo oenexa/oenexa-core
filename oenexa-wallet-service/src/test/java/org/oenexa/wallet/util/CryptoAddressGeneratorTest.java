@@ -137,13 +137,40 @@ class CryptoAddressGeneratorTest {
     }
 
     @Test
-    @DisplayName("Should validate invalid addresses correctly")
+    @DisplayName("Should validate invalid addresses, default nulls, tx hashes, and digest errors across all chains")
     void testInvalidAddressValidation() {
+        assertTrue(CryptoAddressGenerator.generateAddress(1L, null, null).startsWith("0x"));
+        assertNull(CryptoAddressGenerator.generateAddressTag(null, null));
+        assertNull(CryptoAddressGenerator.generateAddressTag(1L, "Ethereum"));
+        assertTrue(CryptoAddressGenerator.generateTxHash(null).startsWith("0x"));
+        assertTrue(CryptoAddressGenerator.generateTxHash("  ").startsWith("0x"));
+        assertThrows(IllegalStateException.class, () -> CryptoAddressGenerator.digest(new byte[]{1}, "UNKNOWN-ALGO"));
+
         assertFalse(CryptoAddressGenerator.isValidAddress("not_an_address", "Ethereum"));
-        assertFalse(CryptoAddressGenerator.isValidAddress("0x123", "Ethereum")); // too short
-        assertFalse(CryptoAddressGenerator.isValidAddress("T123", "Tron")); // too short
-        assertFalse(CryptoAddressGenerator.isValidAddress("bc1qinvalid!", "Bitcoin")); // invalid char
+        assertFalse(CryptoAddressGenerator.isValidAddress("0x123", "Ethereum"));
+        assertFalse(CryptoAddressGenerator.isValidAddress("0xZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ", "Ethereum"));
+        assertFalse(CryptoAddressGenerator.isValidAddress("T123", "Tron"));
+        assertFalse(CryptoAddressGenerator.isValidAddress("bc1qinvalid!", "Bitcoin"));
+        assertFalse(CryptoAddressGenerator.isValidAddress("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa", "Bitcoin") == false);
+        assertFalse(CryptoAddressGenerator.isValidAddress("3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy", "Bitcoin") == false);
+        assertFalse(CryptoAddressGenerator.isValidAddress("123", "Bitcoin"));
         assertFalse(CryptoAddressGenerator.isValidAddress(null, "Ethereum"));
         assertFalse(CryptoAddressGenerator.isValidAddress("0x71C8fb8613330f89Fb6222b10D0b1274F56E7801", ""));
+
+        // Extended multi-chain validation edges
+        assertFalse(CryptoAddressGenerator.isValidAddress("bad", "OENEXA"));
+        assertFalse(CryptoAddressGenerator.isValidAddress("0x1234", "ONXC"));
+        assertFalse(CryptoAddressGenerator.isValidAddress("0x" + "Z".repeat(40), "ONXC"));
+        assertFalse(CryptoAddressGenerator.isValidAddress("xInvalid", "Ripple"));
+        assertFalse(CryptoAddressGenerator.isValidAddress("rShort", "XRP"));
+        assertFalse(CryptoAddressGenerator.isValidAddress("AInvalid", "Dogecoin"));
+        assertFalse(CryptoAddressGenerator.isValidAddress("DShort", "DOGE"));
+        assertFalse(CryptoAddressGenerator.isValidAddress("badaddr1", "Cardano"));
+        assertFalse(CryptoAddressGenerator.isValidAddress("addr1short", "ADA"));
+        assertFalse(CryptoAddressGenerator.isValidAddress("baddot", "Polkadot"));
+        assertFalse(CryptoAddressGenerator.isValidAddress("1short", "DOT"));
+        assertFalse(CryptoAddressGenerator.isValidAddress("badatom", "Cosmos"));
+        assertFalse(CryptoAddressGenerator.isValidAddress("cosmos1short", "ATOM"));
+        assertFalse(CryptoAddressGenerator.isValidAddress("badsol", "Solana"));
     }
 }

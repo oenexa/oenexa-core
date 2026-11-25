@@ -8,13 +8,13 @@ import (
 	"github.com/segmentio/kafka-go"
 )
 
-type MockMessageWriter struct {
+type FakeMessageWriter struct {
 	writeErr error
 	closeErr error
 	messages []kafka.Message
 }
 
-func (m *MockMessageWriter) WriteMessages(ctx context.Context, msgs ...kafka.Message) error {
+func (m *FakeMessageWriter) WriteMessages(ctx context.Context, msgs ...kafka.Message) error {
 	if m.writeErr != nil {
 		return m.writeErr
 	}
@@ -22,13 +22,13 @@ func (m *MockMessageWriter) WriteMessages(ctx context.Context, msgs ...kafka.Mes
 	return nil
 }
 
-func (m *MockMessageWriter) Close() error {
+func (m *FakeMessageWriter) Close() error {
 	return m.closeErr
 }
 
 func TestEventProducer_GivenValidOrder_WhenPublished_ThenWritesFormattedMessageToKafka(t *testing.T) {
 	// Given: initialized EventProducer with mock writer
-	mockWriter := &MockMessageWriter{}
+	mockWriter := &FakeMessageWriter{}
 	producer := NewEventProducerWithWriter(mockWriter)
 	defer producer.Close()
 
@@ -50,7 +50,7 @@ func TestEventProducer_GivenValidOrder_WhenPublished_ThenWritesFormattedMessageT
 
 func TestEventProducer_GivenFailingWriter_WhenPublishAttempted_ThenReturnsError(t *testing.T) {
 	// Given: EventProducer with failing writer
-	mockWriter := &MockMessageWriter{writeErr: errors.New("kafka network error")}
+	mockWriter := &FakeMessageWriter{writeErr: errors.New("kafka network error")}
 	producer := NewEventProducerWithWriter(mockWriter)
 
 	// When: PublishOrderCreated is attempted
@@ -64,7 +64,7 @@ func TestEventProducer_GivenFailingWriter_WhenPublishAttempted_ThenReturnsError(
 
 func TestEventProducer_GivenOpenOrNilWriter_WhenCloseIsInvoked_ThenHandlesCloseGracefully(t *testing.T) {
 	// Given: producer with close error
-	mockWriter := &MockMessageWriter{closeErr: errors.New("close failure")}
+	mockWriter := &FakeMessageWriter{closeErr: errors.New("close failure")}
 	producer := NewEventProducerWithWriter(mockWriter)
 
 	// When: Close is called

@@ -7,27 +7,26 @@ import org.oenexa.payment.dto.response.PaymentResponse;
 import org.oenexa.payment.entity.PaymentEntity;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 public interface PaymentService {
 
-    /**
-     * Initiates a payment transaction using validated enterprise DTO.
-     */
     PaymentResponse initiatePayment(InitiatePaymentRequest request);
 
-    /**
-     * Calculates fee details and returns structured calculation response.
-     */
+    PaymentResponse initiatePayment(InitiatePaymentRequest request, String idempotencyKey);
+
     FeeCalculationResponse calculateFeeDetails(FeeCalculationRequest request);
 
-    /**
-     * Legacy fee calculation by type and amount.
-     */
+    PaymentResponse getPayment(String uuid);
+
+    List<PaymentResponse> getUserPayments(Long userId);
+
+    PaymentResponse capturePayment(String uuid, String providerReference);
+
+    PaymentResponse refundPayment(String uuid, String reason);
+
     BigDecimal calculateFee(PaymentEntity.PaymentType type, BigDecimal amount);
 
-    /**
-     * Legacy payment initiation by raw parameters.
-     */
     PaymentEntity initiatePayment(
             Long userId,
             PaymentEntity.PaymentType type,

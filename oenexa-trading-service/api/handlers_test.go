@@ -19,7 +19,7 @@ func init() {
 	gin.SetMode(gin.TestMode)
 }
 
-type MockOrderProducer struct {
+type FakeOrderProducer struct {
 	publishErr       error
 	cancelErr        error
 	createCalls      int
@@ -28,12 +28,12 @@ type MockOrderProducer struct {
 	lastCancelUserID int64
 }
 
-func (m *MockOrderProducer) PublishOrderCreated(orderID string, userID int64, asset string, side string, size float64, price float64) error {
+func (m *FakeOrderProducer) PublishOrderCreated(orderID string, userID int64, asset string, side string, size float64, price float64) error {
 	m.createCalls++
 	return m.publishErr
 }
 
-func (m *MockOrderProducer) PublishOrderCancelled(orderID string, userID int64, asset string) error {
+func (m *FakeOrderProducer) PublishOrderCancelled(orderID string, userID int64, asset string) error {
 	m.cancelCalls++
 	m.lastCancelID = orderID
 	m.lastCancelUserID = userID
@@ -42,7 +42,7 @@ func (m *MockOrderProducer) PublishOrderCancelled(orderID string, userID int64, 
 
 func TestHealthEndpoint_GivenRunningService_WhenHealthChecked_ThenReturnsStatusUp(t *testing.T) {
 	wsHub := NewWSHub()
-	producer := &MockOrderProducer{}
+	producer := &FakeOrderProducer{}
 	router := NewRouter(producer, wsHub)
 	engine := router.SetupRoutes()
 
@@ -66,7 +66,7 @@ func TestHealthEndpoint_GivenRunningService_WhenHealthChecked_ThenReturnsStatusU
 
 func TestCreateOrder_GivenInvalidPayloads_WhenSubmitted_ThenReturns400BadRequest(t *testing.T) {
 	wsHub := NewWSHub()
-	producer := &MockOrderProducer{}
+	producer := &FakeOrderProducer{}
 	router := NewRouter(producer, wsHub)
 	engine := router.SetupRoutes()
 
@@ -119,7 +119,7 @@ func TestCreateOrder_GivenInvalidPayloads_WhenSubmitted_ThenReturns400BadRequest
 
 func TestCreateOrder_GivenValidOrderRequest_WhenSubmitted_ThenAcceptsOrderAndPublishesEvent(t *testing.T) {
 	wsHub := NewWSHub()
-	producer := &MockOrderProducer{}
+	producer := &FakeOrderProducer{}
 	router := NewRouter(producer, wsHub)
 	engine := router.SetupRoutes()
 
@@ -157,7 +157,7 @@ func TestCreateOrder_GivenValidOrderRequest_WhenSubmitted_ThenAcceptsOrderAndPub
 
 func TestCreateOrder_GivenIdempotencyKey_WhenSubmitted_ThenDerivesDeterministicOrderID(t *testing.T) {
 	wsHub := NewWSHub()
-	producer := &MockOrderProducer{}
+	producer := &FakeOrderProducer{}
 	router := NewRouter(producer, wsHub)
 	engine := router.SetupRoutes()
 
@@ -191,7 +191,7 @@ func TestCreateOrder_GivenIdempotencyKey_WhenSubmitted_ThenDerivesDeterministicO
 
 func TestCancelOrder_GivenValidOrderID_WhenDeleteCalled_ThenPublishesCancellation(t *testing.T) {
 	wsHub := NewWSHub()
-	producer := &MockOrderProducer{}
+	producer := &FakeOrderProducer{}
 	router := NewRouter(producer, wsHub)
 	engine := router.SetupRoutes()
 
@@ -219,7 +219,7 @@ func TestCancelOrder_GivenValidOrderID_WhenDeleteCalled_ThenPublishesCancellatio
 
 func TestCancelOrder_GivenFailingProducer_WhenDeleteCalled_ThenReturns500(t *testing.T) {
 	wsHub := NewWSHub()
-	producer := &MockOrderProducer{cancelErr: errors.New("kafka error")}
+	producer := &FakeOrderProducer{cancelErr: errors.New("kafka error")}
 	router := NewRouter(producer, wsHub)
 	engine := router.SetupRoutes()
 
@@ -235,7 +235,7 @@ func TestCancelOrder_GivenFailingProducer_WhenDeleteCalled_ThenReturns500(t *tes
 
 func TestCreateOrder_GivenFailingProducer_WhenOrderSubmitted_ThenReturns500InternalServerError(t *testing.T) {
 	wsHub := NewWSHub()
-	producer := &MockOrderProducer{publishErr: errors.New("kafka connection failure")}
+	producer := &FakeOrderProducer{publishErr: errors.New("kafka connection failure")}
 
 	router := NewRouter(producer, wsHub)
 	engine := router.SetupRoutes()
@@ -264,7 +264,7 @@ func TestWSHub_GivenConnectedClient_WhenDataBroadcast_ThenDeliversPayloadAndHand
 	wsHub := NewWSHub()
 	go wsHub.Run()
 
-	producer := &MockOrderProducer{}
+	producer := &FakeOrderProducer{}
 	router := NewRouter(producer, wsHub)
 	engine := router.SetupRoutes()
 
@@ -312,7 +312,7 @@ func TestWSHub_GivenConnectedClient_WhenDataBroadcast_ThenDeliversPayloadAndHand
 
 func TestWS_GivenNonWebsocketRequest_WhenAccessingWsRoute_ThenReturns400UpgradeError(t *testing.T) {
 	wsHub := NewWSHub()
-	producer := &MockOrderProducer{}
+	producer := &FakeOrderProducer{}
 	router := NewRouter(producer, wsHub)
 	engine := router.SetupRoutes()
 

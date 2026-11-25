@@ -8,8 +8,12 @@ import org.oenexa.compliance.dto.TravelRuleInitiateRequest;
 import org.oenexa.compliance.dto.TravelRuleProtocol;
 import org.oenexa.compliance.dto.TravelRuleStatus;
 import org.oenexa.compliance.dto.VaspLicensingStatus;
+import org.oenexa.compliance.service.fake.ComplianceTestSecretHelper;
+
+import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TravelRuleEngineTest {
 
@@ -17,6 +21,7 @@ class TravelRuleEngineTest {
 
     @BeforeEach
     void setUp() {
+        ComplianceTestSecretHelper.ensureTestSecret();
         engine = new TravelRuleEngine();
     }
 
@@ -24,7 +29,7 @@ class TravelRuleEngineTest {
     @DisplayName("Given transfer below $1000 threshold or null usdValue, When evaluated, Then exempt from travel rule and ACCEPTED")
     void testBelowThresholdTransfer() {
         TravelRuleInitiateRequest req = new TravelRuleInitiateRequest(
-                "0xtx1", "ETH", "USDT", 500.0, 500.0,
+                "0xtx1", "ETH", "USDT", new BigDecimal("500.0"), new BigDecimal("500.0"),
                 "c-1", "Alice Smith", "0xalice", "123 Main St", "US", "P123", "PASSPORT", "VASP-1",
                 "Bob Jones", "0xbob", "GB", "VASP-2"
         );
@@ -45,7 +50,7 @@ class TravelRuleEngineTest {
     @DisplayName("Given transfer >= $1000 with missing mandatory fields, When evaluated, Then REJECTED with missing fields reason")
     void testMissingMandatoryFields() {
         TravelRuleInitiateRequest reqMissingOrigName = new TravelRuleInitiateRequest(
-                "0xtx2", "ETH", "USDT", 2000.0, 2000.0,
+                "0xtx2", "ETH", "USDT", new BigDecimal("2000.0"), new BigDecimal("2000.0"),
                 "c-1", "", "0xalice", "123 Main St", "US", "P123", "PASSPORT", "VASP-1",
                 "Bob Jones", "0xbob", "GB", "VASP-2"
         );
@@ -60,7 +65,7 @@ class TravelRuleEngineTest {
 
         // Missing originator account
         TravelRuleInitiateRequest reqMissingOrigAccount = new TravelRuleInitiateRequest(
-                "0xtx2", "ETH", "USDT", 2000.0, 2000.0,
+                "0xtx2", "ETH", "USDT", new BigDecimal("2000.0"), new BigDecimal("2000.0"),
                 "c-1", "Alice", "   ", "123 Main St", "US", "P123", "PASSPORT", "VASP-1",
                 "Bob Jones", "0xbob", "GB", "VASP-2"
         );
@@ -68,7 +73,7 @@ class TravelRuleEngineTest {
 
         // Missing beneficiary name
         TravelRuleInitiateRequest reqMissingBeneName = new TravelRuleInitiateRequest(
-                "0xtx2", "ETH", "USDT", 2000.0, 2000.0,
+                "0xtx2", "ETH", "USDT", new BigDecimal("2000.0"), new BigDecimal("2000.0"),
                 "c-1", "Alice", "0xalice", "123 Main St", "US", "P123", "PASSPORT", "VASP-1",
                 null, "0xbob", "GB", "VASP-2"
         );
@@ -76,7 +81,7 @@ class TravelRuleEngineTest {
 
         // Missing beneficiary account
         TravelRuleInitiateRequest reqMissingBeneAccount = new TravelRuleInitiateRequest(
-                "0xtx2", "ETH", "USDT", 2000.0, 2000.0,
+                "0xtx2", "ETH", "USDT", new BigDecimal("2000.0"), new BigDecimal("2000.0"),
                 "c-1", "Alice", "0xalice", "123 Main St", "US", "P123", "PASSPORT", "VASP-1",
                 "Bob", null, "GB", "VASP-2"
         );
@@ -87,7 +92,7 @@ class TravelRuleEngineTest {
     @DisplayName("Given null beneficiary VASP, When evaluated, Then REJECTED with unknown VASP")
     void testUnknownBeneficiaryVasp() {
         TravelRuleInitiateRequest req = new TravelRuleInitiateRequest(
-                "0xtx3", "ETH", "USDT", 2000.0, 2000.0,
+                "0xtx3", "ETH", "USDT", new BigDecimal("2000.0"), new BigDecimal("2000.0"),
                 "c-1", "Alice Smith", "0xalice", "123 Main St", "US", "P123", "PASSPORT", "VASP-1",
                 "Bob Jones", "0xbob", "GB", "VASP-UNKNOWN"
         );
@@ -103,7 +108,7 @@ class TravelRuleEngineTest {
     @DisplayName("Given sanctioned beneficiary VASP or sanctioned country, When evaluated, Then REJECTED with sanction reason")
     void testSanctionedBeneficiaryVasp() {
         TravelRuleInitiateRequest req = new TravelRuleInitiateRequest(
-                "0xtx4", "ETH", "USDT", 2000.0, 2000.0,
+                "0xtx4", "ETH", "USDT", new BigDecimal("2000.0"), new BigDecimal("2000.0"),
                 "c-1", "Alice Smith", "0xalice", "123 Main St", "US", "P123", "PASSPORT", "VASP-1",
                 "Bob Jones", "0xbob", "RU", "VASP-SANCTIONED"
         );
@@ -131,7 +136,7 @@ class TravelRuleEngineTest {
     @DisplayName("Given unlicensed beneficiary VASP or low compliance score, When evaluated, Then REJECTED")
     void testUnlicensedBeneficiaryVasp() {
         TravelRuleInitiateRequest req = new TravelRuleInitiateRequest(
-                "0xtx5", "ETH", "USDT", 2000.0, 2000.0,
+                "0xtx5", "ETH", "USDT", new BigDecimal("2000.0"), new BigDecimal("2000.0"),
                 "c-1", "Alice Smith", "0xalice", "123 Main St", "US", "P123", "PASSPORT", "VASP-1",
                 "Bob Jones", "0xbob", "GB", "VASP-UNLICENSED"
         );
@@ -153,7 +158,7 @@ class TravelRuleEngineTest {
     @DisplayName("Given compliant licensed VASP transfer >= $1000, When evaluated, Then VASP_VERIFIED and IVMS 101 generated")
     void testCompliantTransfer() {
         TravelRuleInitiateRequest req = new TravelRuleInitiateRequest(
-                "0xtx6", "ETH", "USDT", 25000.0, 25000.0,
+                "0xtx6", "ETH", "USDT", new BigDecimal("25000.0"), new BigDecimal("25000.0"),
                 "c-1", "Alice Smith", "0xalice", "123 Main St", "US", "P123", "PASSPORT", "VASP-1",
                 "Bob Jones", "0xbob", "GB", "VASP-2"
         );
@@ -170,7 +175,7 @@ class TravelRuleEngineTest {
 
         // Test with optional fields null in request to cover fallback branches in buildIvms101Payload
         TravelRuleInitiateRequest reqNullOptionals = new TravelRuleInitiateRequest(
-                "0xtx7", "ETH", "ETH", 10.0, 20000.0,
+                "0xtx7", "ETH", "ETH", new BigDecimal("10.0"), new BigDecimal("20000.0"),
                 "c-2", "Charlie", "0xcharlie", null, null, null, null, "VASP-1",
                 "David", "0xdavid", null, "VASP-2"
         );
@@ -189,7 +194,7 @@ class TravelRuleEngineTest {
     }
 
     @Test
-    @DisplayName("Given computeSignature, When called with valid, blank, null and invalid algorithm, Then handles fallback")
+    @DisplayName("Given computeSignature, When called with valid, blank, null and invalid algorithm, Then fails closed on invalid")
     void testComputeSignature() {
         String valid = engine.computeSignature("test");
         assertThat(valid).isNotBlank();
@@ -200,8 +205,9 @@ class TravelRuleEngineTest {
         String nullAlgo = engine.computeSignature("test", null);
         assertThat(nullAlgo).isNotBlank();
 
-        String fallback = engine.computeSignature("test", "INVALID_ALGORITHM_XYZ");
-        assertThat(fallback).startsWith("SIG-TRAVEL-FALLBACK-");
+        assertThatThrownBy(() -> engine.computeSignature("test", "INVALID_ALGORITHM_XYZ"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Compliance HMAC signing failed");
     }
 
     @Test

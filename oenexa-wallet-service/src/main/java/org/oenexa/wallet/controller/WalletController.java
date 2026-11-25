@@ -20,13 +20,11 @@ public class WalletController {
     private final WalletService walletService;
     private final UserWalletProvisioningService userWalletProvisioningService;
 
-    public WalletController(WalletService walletService) {
-        this(walletService, null);
-    }
-
     @Autowired
-    public WalletController(WalletService walletService,
-                            @Autowired(required = false) UserWalletProvisioningService userWalletProvisioningService) {
+    public WalletController(
+            WalletService walletService,
+            UserWalletProvisioningService userWalletProvisioningService
+    ) {
         this.walletService = walletService;
         this.userWalletProvisioningService = userWalletProvisioningService;
     }
@@ -114,9 +112,6 @@ public class WalletController {
     @PostMapping("/provision/{userId}")
     public ResponseEntity<ApiResponse<UserWalletProvisionResponse>> provisionUserWallets(
             @PathVariable Long userId) {
-        if (userWalletProvisioningService == null) {
-            throw new IllegalStateException("UserWalletProvisioningService is not configured");
-        }
         UserWalletProvisionResponse response = userWalletProvisioningService.provisionUserWallets(userId);
         return ResponseEntity.ok(ApiResponse.success("Multi-coin user wallets provisioned successfully", response));
     }
@@ -124,9 +119,6 @@ public class WalletController {
     @GetMapping("/user/{userId}/addresses")
     public ResponseEntity<ApiResponse<List<UserWalletSummaryDto>>> getUserAddresses(
             @PathVariable Long userId) {
-        if (userWalletProvisioningService == null) {
-            throw new IllegalStateException("UserWalletProvisioningService is not configured");
-        }
         List<UserWalletSummaryDto> list = userWalletProvisioningService.getUserAddresses(userId);
         return ResponseEntity.ok(ApiResponse.success("User deposit addresses retrieved successfully", list));
     }

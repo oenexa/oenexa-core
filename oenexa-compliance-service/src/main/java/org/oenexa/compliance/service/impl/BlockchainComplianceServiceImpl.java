@@ -1,6 +1,5 @@
 package org.oenexa.compliance.service.impl;
 
-import lombok.RequiredArgsConstructor;
 import org.oenexa.common.constant.BlockchainRiskCategory;
 import org.oenexa.common.event.PlatformEvent;
 import org.oenexa.compliance.dto.BlockchainScreeningRequest;
@@ -14,27 +13,49 @@ import org.oenexa.compliance.repository.BlockchainScreeningRepository;
 import org.oenexa.compliance.service.BlockchainComplianceService;
 import org.oenexa.compliance.service.BlockchainRiskEngine;
 import org.oenexa.compliance.service.TravelRuleEngine;
+import org.oenexa.compliance.service.helper.ComplianceAuditSigner;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 @Service
-@RequiredArgsConstructor
 public class BlockchainComplianceServiceImpl implements BlockchainComplianceService {
 
     private final BlockchainScreeningRepository blockchainScreeningRepository;
     private final BlockchainRiskEngine blockchainRiskEngine;
     private final TravelRuleEngine travelRuleEngine;
     private final BlockchainComplianceEventPublisher eventPublisher;
+    private final ComplianceAuditSigner auditSigner;
+
+    public BlockchainComplianceServiceImpl(
+            BlockchainScreeningRepository blockchainScreeningRepository,
+            BlockchainRiskEngine blockchainRiskEngine,
+            TravelRuleEngine travelRuleEngine,
+            BlockchainComplianceEventPublisher eventPublisher
+    ) {
+        this(blockchainScreeningRepository, blockchainRiskEngine, travelRuleEngine, eventPublisher, new ComplianceAuditSigner());
+    }
+
+    @Autowired
+    public BlockchainComplianceServiceImpl(
+            BlockchainScreeningRepository blockchainScreeningRepository,
+            BlockchainRiskEngine blockchainRiskEngine,
+            TravelRuleEngine travelRuleEngine,
+            BlockchainComplianceEventPublisher eventPublisher,
+            ComplianceAuditSigner auditSigner
+    ) {
+        this.blockchainScreeningRepository = blockchainScreeningRepository;
+        this.blockchainRiskEngine = blockchainRiskEngine;
+        this.travelRuleEngine = travelRuleEngine;
+        this.eventPublisher = eventPublisher;
+        this.auditSigner = auditSigner;
+    }
 
     @Override
     @Transactional
@@ -208,16 +229,7 @@ public class BlockchainComplianceServiceImpl implements BlockchainComplianceServ
     }
 
     public String computeHmacSignature(String payload, String algorithm) {
-        String algo = (algorithm != null && !algorithm.isBlank()) ? algorithm : "HmacSHA256";
-        try {
-            Mac mac = Mac.getInstance(algo);
-            SecretKeySpec key = new SecretKeySpec("OENEXA-BANKING-CHAIN-COMPLIANCE-KEY-2026".getBytes(StandardCharsets.UTF_8), algo);
-            mac.init(key);
-            byte[] bytes = mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(bytes);
-        } catch (Exception e) {
-            return "SIG-CHAIN-FALLBACK-" + Math.abs(payload.hashCode());
-        }
+        return auditSigner.sign(payload, algorithm);
     }
 
     public String computeHmacSignature(String payload) {

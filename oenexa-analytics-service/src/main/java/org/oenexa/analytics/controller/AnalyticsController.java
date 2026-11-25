@@ -18,10 +18,6 @@ public class AnalyticsController {
 
     private final AnalyticsService analyticsService;
 
-    public AnalyticsController() {
-        this.analyticsService = null;
-    }
-
     @GetMapping("/platform")
     public ResponseEntity<ApiResponse<PlatformMetricsResponse>> getPlatformMetrics() {
         PlatformMetricsResponse response = analyticsService.getPlatformMetrics();

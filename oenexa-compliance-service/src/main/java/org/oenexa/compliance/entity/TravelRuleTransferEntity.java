@@ -11,6 +11,8 @@ import lombok.Setter;
 import org.oenexa.common.entity.AuditableEntity;
 import org.oenexa.compliance.dto.TravelRuleStatus;
 
+import java.math.BigDecimal;
+
 @Entity
 @Table(name = "travel_rule_transfers")
 @Getter
@@ -30,11 +32,11 @@ public class TravelRuleTransferEntity extends AuditableEntity {
     @Column(name = "asset_symbol", nullable = false, length = 20)
     private String assetSymbol;
 
-    @Column(name = "amount", nullable = false)
-    private Double amount;
+    @Column(name = "amount", nullable = false, precision = 24, scale = 8)
+    private BigDecimal amount;
 
-    @Column(name = "usd_value", nullable = false)
-    private Double usdValue;
+    @Column(name = "usd_value", nullable = false, precision = 19, scale = 4)
+    private BigDecimal usdValue;
 
     @Column(name = "originator_customer_id", nullable = false, length = 64)
     private String originatorCustomerId;
@@ -98,11 +100,11 @@ public class TravelRuleTransferEntity extends AuditableEntity {
     public String getAssetSymbol() { return assetSymbol; }
     public void setAssetSymbol(String assetSymbol) { this.assetSymbol = assetSymbol; }
 
-    public Double getAmount() { return amount; }
-    public void setAmount(Double amount) { this.amount = amount; }
+    public BigDecimal getAmount() { return amount; }
+    public void setAmount(BigDecimal amount) { this.amount = amount; }
 
-    public Double getUsdValue() { return usdValue; }
-    public void setUsdValue(Double usdValue) { this.usdValue = usdValue; }
+    public BigDecimal getUsdValue() { return usdValue; }
+    public void setUsdValue(BigDecimal usdValue) { this.usdValue = usdValue; }
 
     public String getOriginatorCustomerId() { return originatorCustomerId; }
     public void setOriginatorCustomerId(String originatorCustomerId) { this.originatorCustomerId = originatorCustomerId; }

@@ -215,8 +215,10 @@ public class AuthControllerIntegrationTest {
         HttpResponse<String> resBogusVerify = httpClient.send(reqBogusVerify, HttpResponse.BodyHandlers.ofString());
         assertThat(resBogusVerify.statusCode()).isNotEqualTo(200);
 
-        // When: verify MFA
-        VerifyMfaRequest verifyReq = new VerifyMfaRequest(regData.uuid(), mfaSecret);
+        // When: verify MFA with genuine RFC 6238 TOTP code
+        String totpCode = org.oenexa.common.util.TotpUtils.generateTotp(
+                mfaSecret, java.time.Instant.now().getEpochSecond());
+        VerifyMfaRequest verifyReq = new VerifyMfaRequest(regData.uuid(), totpCode);
         HttpRequest reqVerify = HttpRequest.newBuilder()
                 .uri(new URI("http://localhost:" + port + "/api/v1/auth/mfa/verify"))
                 .header("Content-Type", "application/json")
@@ -237,8 +239,10 @@ public class AuthControllerIntegrationTest {
         LoginResponse mfaChallengeRes = objectMapper.readValue(resChallenge.body(), LoginResponse.class);
         assertThat(mfaChallengeRes.mfaRequired()).isTrue();
 
-        // When: login with MFA code -> succeeds
-        LoginRequest reqWithMfa = new LoginRequest("lucas@example.com", "Password123!", mfaSecret, null, null);
+        // When: login with MFA TOTP code -> succeeds
+        String loginTotp = org.oenexa.common.util.TotpUtils.generateTotp(
+                mfaSecret, java.time.Instant.now().getEpochSecond());
+        LoginRequest reqWithMfa = new LoginRequest("lucas@example.com", "Password123!", loginTotp, null, null);
         HttpRequest reqLoginSuccess = HttpRequest.newBuilder()
                 .uri(new URI("http://localhost:" + port + "/api/v1/auth/login"))
                 .header("Content-Type", "application/json")

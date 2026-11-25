@@ -86,7 +86,7 @@ public class UserWalletProvisioningService {
             String chain = spec.blockchain();
 
             // 1. Locate or create Spot Wallet for currency
-            WalletEntity wallet = walletRepository.findByUserIdAndCurrency(userId, curr)
+            WalletEntity wallet = walletRepository.findByUserIdAndWalletTypeAndCurrency(userId, WalletType.SPOT, curr)
                     .orElseGet(() -> {
                         WalletEntity newWallet = WalletEntity.builder()
                                 .uuid(UUID.randomUUID().toString())

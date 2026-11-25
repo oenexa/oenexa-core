@@ -9,6 +9,8 @@ import org.oenexa.compliance.dto.BlockchainNetwork;
 import org.oenexa.compliance.dto.BlockchainScreeningRequest;
 import org.oenexa.compliance.dto.ComplianceAction;
 
+import java.math.BigDecimal;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class BlockchainRiskEngineTest {
@@ -61,7 +63,7 @@ class BlockchainRiskEngineTest {
 
         // Explicit flag on random address
         BlockchainScreeningRequest reqFlag = new BlockchainScreeningRequest(
-                "0xabc", "ETH", "USDT", 10.0, 10.0, false, false, true, false, "cust-1"
+                "0xabc", "ETH", "USDT", new BigDecimal("10.0"), new BigDecimal("10.0"), false, false, true, false, "cust-1"
         );
         BlockchainRiskEngine.RiskEvaluationResult resFlag = engine.evaluate(reqFlag);
         assertThat(resFlag.riskScore()).isEqualTo(100);
@@ -85,7 +87,7 @@ class BlockchainRiskEngineTest {
 
         // Explicit flag
         BlockchainScreeningRequest reqFlag = new BlockchainScreeningRequest(
-                "0xrandom", "ETH", "ETH", 1.0, 2000.0, false, false, false, true, "cust-1"
+                "0xrandom", "ETH", "ETH", new BigDecimal("1.0"), new BigDecimal("2000.0"), false, false, false, true, "cust-1"
         );
         BlockchainRiskEngine.RiskEvaluationResult resFlag = engine.evaluate(reqFlag);
         assertThat(resFlag.riskScore()).isEqualTo(98);

@@ -258,4 +258,53 @@ class LedgerServiceTest {
         assertEquals(0, audit.discrepancy().compareTo(BigDecimal.ZERO));
         assertEquals(0, audit.totalDebits().compareTo(audit.totalCredits()));
     }
+
+    @Test
+    @DisplayName("Given duplicate referenceIds, filters, and invalid edge inputs, When ledger operations execute, Then enforce idempotency and validation")
+    void testIdempotencyQueriesAndEdgeBranches() {
+        // Idempotent repeat calls return original journal without double posting
+        LedgerCreditRequest depReq = LedgerCreditRequest.builder()
+                .userId(SENDER_ID).currency("usdt").amount(new BigDecimal("200.00")).referenceId("IDEM-DEP-1").build();
+        LedgerJournalResponse dep1 = ledgerService.recordDepositCredit(depReq);
+        LedgerJournalResponse dep2 = ledgerService.recordDepositCredit(depReq);
+        assertEquals(dep1.journalUuid(), dep2.journalUuid());
+
+        LedgerDebitRequest wthReq = LedgerDebitRequest.builder()
+                .userId(SENDER_ID).currency("USDT").amount(new BigDecimal("50.00")).referenceId("IDEM-WTH-1").build();
+        LedgerJournalResponse wth1 = ledgerService.recordWithdrawalDebit(wthReq);
+        LedgerJournalResponse wth2 = ledgerService.recordWithdrawalDebit(wthReq);
+        assertEquals(wth1.journalUuid(), wth2.journalUuid());
+
+        LedgerTransferRequest trdReq = LedgerTransferRequest.builder()
+                .fromUserId(SENDER_ID).toUserId(RECIPIENT_ID).currency("USDT")
+                .amount(new BigDecimal("25.00")).feeAmount(BigDecimal.ZERO).referenceId("IDEM-TRD-1").build();
+        LedgerJournalResponse trd1 = ledgerService.recordTradeTransfer(trdReq);
+        LedgerJournalResponse trd2 = ledgerService.recordTradeTransfer(trdReq);
+        assertEquals(trd1.journalUuid(), trd2.journalUuid());
+
+        // getAllUserBalances & journal query variants & init idempotency & null audit currency default
+        ledgerService.initDefaultAccountsIfEmpty();
+        assertFalse(ledgerService.getAllUserBalances(SENDER_ID).isEmpty());
+        assertFalse(ledgerService.getJournals(null, "DEPOSIT").isEmpty());
+        assertFalse(ledgerService.getJournals(" ", " ").isEmpty());
+        assertEquals("USDT", ledgerService.auditReconcile(null).currency());
+
+        // Validation & insufficient balance / lock guards
+        assertThrows(BusinessException.class, () -> ledgerService.recordDepositCredit(
+                LedgerCreditRequest.builder().userId(SENDER_ID).currency("USDT").amount(BigDecimal.ZERO).build()));
+        assertThrows(BusinessException.class, () -> ledgerService.recordWithdrawalDebit(
+                LedgerDebitRequest.builder().userId(SENDER_ID).currency("USDT").amount(BigDecimal.ZERO).build()));
+        assertThrows(BusinessException.class, () -> ledgerService.recordTradeTransfer(
+                LedgerTransferRequest.builder().fromUserId(SENDER_ID).toUserId(RECIPIENT_ID).currency("USDT").amount(BigDecimal.ZERO).build()));
+        assertThrows(InsufficientBalanceException.class, () -> ledgerService.recordTradeTransfer(
+                LedgerTransferRequest.builder().fromUserId(SENDER_ID).toUserId(RECIPIENT_ID).currency("USDT").amount(new BigDecimal("9999.00")).build()));
+        assertThrows(BusinessException.class, () -> ledgerService.lockBalance(
+                LedgerLockRequest.builder().userId(SENDER_ID).currency("USDT").amount(BigDecimal.ZERO).build()));
+        assertThrows(InsufficientBalanceException.class, () -> ledgerService.lockBalance(
+                LedgerLockRequest.builder().userId(SENDER_ID).currency("USDT").amount(new BigDecimal("9999.00")).build()));
+        assertThrows(BusinessException.class, () -> ledgerService.unlockBalance(
+                LedgerLockRequest.builder().userId(SENDER_ID).currency("USDT").amount(BigDecimal.ZERO).build()));
+        assertThrows(BusinessException.class, () -> ledgerService.unlockBalance(
+                LedgerLockRequest.builder().userId(SENDER_ID).currency("USDT").amount(new BigDecimal("500.00")).build()));
+    }
 }

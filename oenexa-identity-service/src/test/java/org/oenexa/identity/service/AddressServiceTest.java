@@ -5,6 +5,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.oenexa.identity.dto.AddressCreationRequest;
 import org.oenexa.identity.dto.AddressDto;
+import org.oenexa.identity.repository.fake.InMemoryIdentityVerificationRepos.FakeAddressRepository;
 import org.oenexa.identity.service.impl.AddressServiceImpl;
 
 import java.util.List;
@@ -13,12 +14,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class AddressServiceTest {
 
-    private IdentityManagementServiceTest.FakeAddressRepository addressRepo;
+    private FakeAddressRepository addressRepo;
     private AddressService addressService;
 
     @BeforeEach
     void setUp() {
-        addressRepo = new IdentityManagementServiceTest.FakeAddressRepository();
+        addressRepo = new FakeAddressRepository();
         addressService = new AddressServiceImpl(addressRepo);
     }
 

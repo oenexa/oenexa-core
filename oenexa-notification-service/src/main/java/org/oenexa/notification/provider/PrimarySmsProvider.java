@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 public class PrimarySmsProvider implements SmsProvider {
 
     @Setter
-    private boolean simulateFailure = false;
+    private volatile boolean simulateFailure = false;
 
     @Override
     public String getProviderName() {

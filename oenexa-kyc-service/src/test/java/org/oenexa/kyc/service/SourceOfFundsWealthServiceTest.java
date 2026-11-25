@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest
 @ActiveProfiles("test")
 @Import(TestKafkaConfig.class)
-@DisplayName("SourceOfFundsWealthService Test Suite - Zero Mockito")
+@DisplayName("SourceOfFundsWealthService Integration Test Suite")
 class SourceOfFundsWealthServiceTest {
 
     @Autowired

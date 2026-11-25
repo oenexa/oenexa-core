@@ -267,11 +267,15 @@ public final class CryptoAddressGenerator {
     }
 
     private static byte[] sha256(byte[] data) {
+        return digest(data, "SHA-256");
+    }
+
+    static byte[] digest(byte[] data, String algorithm) {
         try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            MessageDigest digest = MessageDigest.getInstance(algorithm);
             return digest.digest(data);
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 algorithm unavailable", e);
+            throw new IllegalStateException("Digest algorithm unavailable: " + algorithm, e);
         }
     }
 }

@@ -4,6 +4,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.util.Map;
 
@@ -43,6 +44,14 @@ class GlobalAssetExceptionHandlerTest {
         ResponseEntity<Map<String, Object>> response = handler.handleInvalidOperation(new InvalidAssetOperationException("Deposit disabled"));
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertEquals("Deposit disabled", response.getBody().get("message"));
+    }
+
+    @Test
+    @DisplayName("Handle AccessDeniedException returns 403")
+    void testAccessDenied() {
+        ResponseEntity<Map<String, Object>> response = handler.handleAccessDenied(new AccessDeniedException("Forbidden"));
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+        assertEquals("Forbidden", response.getBody().get("message"));
     }
 
     @Test

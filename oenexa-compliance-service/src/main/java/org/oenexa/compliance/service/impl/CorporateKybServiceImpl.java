@@ -22,16 +22,15 @@ import org.oenexa.compliance.repository.CorporateShareholderRepository;
 import org.oenexa.compliance.service.CorporateKybService;
 import org.oenexa.compliance.service.CorporateRiskEngine;
 import org.oenexa.compliance.service.UboTraversalEngine;
+import org.oenexa.compliance.service.helper.ComplianceAuditSigner;
+import org.oenexa.compliance.service.helper.CorporateKybMapper;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -46,6 +45,8 @@ public class CorporateKybServiceImpl implements CorporateKybService {
     private final UboTraversalEngine uboTraversalEngine;
     private final CorporateRiskEngine corporateRiskEngine;
     private final KybEventPublisher eventPublisher;
+    private final CorporateKybMapper mapper;
+    private final ComplianceAuditSigner auditSigner;
 
     public CorporateKybServiceImpl(
             CorporateKybRepository corporateKybRepository,
@@ -54,8 +55,22 @@ public class CorporateKybServiceImpl implements CorporateKybService {
             CorporateDocumentRepository documentRepository,
             UboTraversalEngine uboTraversalEngine,
             CorporateRiskEngine corporateRiskEngine,
-            KybEventPublisher eventPublisher
-    ) {
+            KybEventPublisher eventPublisher) {
+        this(corporateKybRepository, shareholderRepository, officerRepository, documentRepository,
+                uboTraversalEngine, corporateRiskEngine, eventPublisher, new CorporateKybMapper(), new ComplianceAuditSigner());
+    }
+
+    @Autowired
+    public CorporateKybServiceImpl(
+            CorporateKybRepository corporateKybRepository,
+            CorporateShareholderRepository shareholderRepository,
+            CorporateOfficerRepository officerRepository,
+            CorporateDocumentRepository documentRepository,
+            UboTraversalEngine uboTraversalEngine,
+            CorporateRiskEngine corporateRiskEngine,
+            KybEventPublisher eventPublisher,
+            CorporateKybMapper mapper,
+            ComplianceAuditSigner auditSigner) {
         this.corporateKybRepository = corporateKybRepository;
         this.shareholderRepository = shareholderRepository;
         this.officerRepository = officerRepository;
@@ -63,6 +78,8 @@ public class CorporateKybServiceImpl implements CorporateKybService {
         this.uboTraversalEngine = uboTraversalEngine;
         this.corporateRiskEngine = corporateRiskEngine;
         this.eventPublisher = eventPublisher;
+        this.mapper = mapper;
+        this.auditSigner = auditSigner;
     }
 
     @Override
@@ -168,13 +185,13 @@ public class CorporateKybServiceImpl implements CorporateKybService {
 
         List<CorporateOfficerDto> officerDtos = new ArrayList<>();
         for (CorporateOfficerEntity o : officers) {
-            officerDtos.add(mapOfficerToDto(o));
+            officerDtos.add(mapper.toOfficerDto(o));
         }
 
         List<CorporateShareholderEntity> directShareholders = shareholderRepository.findByBusinessId(businessId);
         List<CorporateShareholderDto> shareholderDtos = new ArrayList<>();
         for (CorporateShareholderEntity s : directShareholders) {
-            shareholderDtos.add(mapShareholderToDto(s));
+            shareholderDtos.add(mapper.toShareholderDto(s));
         }
 
         return new CorporateTreeSummaryDto(
@@ -211,7 +228,7 @@ public class CorporateKybServiceImpl implements CorporateKybService {
         entity.setVerifiedAt(LocalDateTime.now());
 
         CorporateOfficerEntity saved = officerRepository.save(entity);
-        return mapOfficerToDto(saved);
+        return mapper.toOfficerDto(saved);
     }
 
     @Override
@@ -220,7 +237,7 @@ public class CorporateKybServiceImpl implements CorporateKybService {
         List<CorporateOfficerEntity> list = officerRepository.findByBusinessId(businessId);
         List<CorporateOfficerDto> dtos = new ArrayList<>();
         for (CorporateOfficerEntity e : list) {
-            dtos.add(mapOfficerToDto(e));
+            dtos.add(mapper.toOfficerDto(e));
         }
         return dtos;
     }
@@ -243,7 +260,7 @@ public class CorporateKybServiceImpl implements CorporateKybService {
         entity.setSanctionListed(dto.isSanctionListed());
 
         CorporateShareholderEntity saved = shareholderRepository.save(entity);
-        return mapShareholderToDto(saved);
+        return mapper.toShareholderDto(saved);
     }
 
     @Override
@@ -252,7 +269,7 @@ public class CorporateKybServiceImpl implements CorporateKybService {
         List<CorporateShareholderEntity> list = shareholderRepository.findByBusinessId(businessId);
         List<CorporateShareholderDto> dtos = new ArrayList<>();
         for (CorporateShareholderEntity s : list) {
-            dtos.add(mapShareholderToDto(s));
+            dtos.add(mapper.toShareholderDto(s));
         }
         return dtos;
     }
@@ -274,7 +291,7 @@ public class CorporateKybServiceImpl implements CorporateKybService {
         entity.setRejectionReason(dto.rejectionReason());
 
         CorporateDocumentEntity saved = documentRepository.save(entity);
-        return mapDocumentToDto(saved);
+        return mapper.toDocumentDto(saved);
     }
 
     @Override
@@ -283,7 +300,7 @@ public class CorporateKybServiceImpl implements CorporateKybService {
         List<CorporateDocumentEntity> list = documentRepository.findByBusinessId(businessId);
         List<CorporateDocumentDto> dtos = new ArrayList<>();
         for (CorporateDocumentEntity d : list) {
-            dtos.add(mapDocumentToDto(d));
+            dtos.add(mapper.toDocumentDto(d));
         }
         return dtos;
     }
@@ -347,92 +364,11 @@ public class CorporateKybServiceImpl implements CorporateKybService {
     }
 
     private CorporateKybDto mapToDto(CorporateKybEntity entity, List<UboResolutionDto> ubos) {
-        return new CorporateKybDto(
-                entity.getBusinessId(),
-                entity.getCompanyRegistrationNumber(),
-                entity.getLegalName(),
-                entity.getJurisdiction(),
-                entity.isRegistrationVerified(),
-                entity.isUboIdentified(),
-                entity.isDirectorsVerified(),
-                entity.getUboDetails(),
-                entity.getCorporateRiskRating(),
-                entity.getDecision(),
-                entity.getUpdatedAt(),
-                entity.getTradeRegistryName(),
-                entity.getTaxId(),
-                entity.getBusinessType(),
-                entity.getIndustryCategory(),
-                entity.getRiskScore(),
-                entity.getDecisionReason(),
-                entity.getAuditSignature(),
-                ubos
-        );
-    }
-
-    private CorporateOfficerDto mapOfficerToDto(CorporateOfficerEntity entity) {
-        return new CorporateOfficerDto(
-                entity.getOfficerId(),
-                entity.getBusinessId(),
-                entity.getName(),
-                entity.getRole(),
-                entity.getDateOfBirth(),
-                entity.getNationality(),
-                entity.getResidenceCountry(),
-                entity.getIdentificationType(),
-                entity.getIdentificationNumber(),
-                entity.isPep(),
-                entity.isSanctionListed(),
-                entity.isDisqualified(),
-                entity.getVerificationStatus(),
-                entity.getVerifiedAt()
-        );
-    }
-
-    private CorporateShareholderDto mapShareholderToDto(CorporateShareholderEntity entity) {
-        return new CorporateShareholderDto(
-                entity.getShareholderId(),
-                entity.getBusinessId(),
-                entity.getOwnerEntityId(),
-                entity.getOwnerName(),
-                entity.getOwnerType(),
-                entity.getDirectPercentage(),
-                entity.getVotingRightsPercentage(),
-                entity.getShareClass(),
-                entity.isNominee(),
-                entity.getJurisdiction(),
-                entity.isPep(),
-                entity.isSanctionListed()
-        );
-    }
-
-    private CorporateDocumentDto mapDocumentToDto(CorporateDocumentEntity entity) {
-        return new CorporateDocumentDto(
-                entity.getDocumentId(),
-                entity.getBusinessId(),
-                entity.getDocumentType(),
-                entity.getDocumentReference(),
-                entity.getFileName(),
-                entity.getIssuingAuthority(),
-                entity.getIssuingCountry(),
-                entity.getIssueDate(),
-                entity.getExpiryDate(),
-                entity.getVerificationStatus(),
-                entity.getRejectionReason()
-        );
+        return mapper.toDto(entity, ubos);
     }
 
     public String computeHmacSignature(String payload, String algorithm) {
-        String algo = (algorithm != null && !algorithm.isBlank()) ? algorithm : "HmacSHA256";
-        try {
-            Mac mac = Mac.getInstance(algo);
-            SecretKeySpec secretKey = new SecretKeySpec("OENEXA-BANKING-KYB-KEY-2026".getBytes(StandardCharsets.UTF_8), algo);
-            mac.init(secretKey);
-            byte[] hmacBytes = mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hmacBytes);
-        } catch (Exception e) {
-            return "SIG-FALLBACK-" + Math.abs(payload.hashCode());
-        }
+        return auditSigner.sign(payload, algorithm);
     }
 
     private String computeHmacSignature(String payload) {

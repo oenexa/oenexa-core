@@ -57,7 +57,7 @@ public record BlockchainScreeningResponse(
                 blocked,
                 clusterLabel,
                 "Direct: " + (blocked ? "100.0%" : "0.0%"),
-                "SIG-SCREEN-" + Math.abs((screeningId != null ? screeningId : "chain").hashCode()),
+                "UNVERIFIED-SUMMARY",
                 screenedAt
         );
     }

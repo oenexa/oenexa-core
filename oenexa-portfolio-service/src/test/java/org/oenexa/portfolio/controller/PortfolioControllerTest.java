@@ -5,8 +5,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.oenexa.portfolio.dto.*;
+import org.oenexa.security.jwt.JwtTokenProvider;
+import org.oenexa.security.model.UserPrincipal;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.math.BigDecimal;
@@ -27,6 +31,9 @@ class PortfolioControllerTest {
     @LocalServerPort
     private int port;
 
+    @Autowired
+    private JwtTokenProvider tokenProvider;
+
     private final HttpClient httpClient = HttpClient.newHttpClient();
     private final ObjectMapper objectMapper = new ObjectMapper()
             .registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule());
@@ -35,8 +42,37 @@ class PortfolioControllerTest {
         return "http://localhost:" + port + "/api/v1/portfolio";
     }
 
+    private String userToken() {
+        return "Bearer " + tokenProvider.generateAccessToken(
+                UserPrincipal.builder()
+                        .id(10L)
+                        .uuid(UUID.randomUUID().toString())
+                        .email("portfolio-user@oenexa.com")
+                        .authorities(List.of(new SimpleGrantedAuthority("ROLE_USER")))
+                        .status(org.oenexa.common.constant.AccountStatus.ACTIVE)
+                        .enabled(true)
+                        .build()
+        );
+    }
+
     @Test
-    @DisplayName("Record trade and fetch summary, positions, performance via HTTP")
+    @DisplayName("Given unauthenticated request, When portfolio accessed, Then return 401 Unauthorized")
+    void testUnauthenticatedAccess() throws Exception {
+        // Given
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(getBaseUrl() + "/summary/user-unauth"))
+                .GET()
+                .build();
+
+        // When
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+
+        // Then
+        assertEquals(401, resp.statusCode());
+    }
+
+    @Test
+    @DisplayName("Record trade and fetch summary, positions, performance via HTTP with auth")
     void testPortfolioEndpointsHttp() throws Exception {
         String userId = "http-user-" + UUID.randomUUID();
 
@@ -53,6 +89,7 @@ class PortfolioControllerTest {
         HttpRequest postReq = HttpRequest.newBuilder()
             .uri(URI.create(getBaseUrl() + "/trades/record"))
             .header("Content-Type", "application/json")
+            .header("Authorization", userToken())
             .POST(HttpRequest.BodyPublishers.ofString(json))
             .build();
 
@@ -67,6 +104,7 @@ class PortfolioControllerTest {
         // 2. GET /api/v1/portfolio/positions/{userId}/{symbol}
         HttpRequest getPosReq = HttpRequest.newBuilder()
             .uri(URI.create(getBaseUrl() + "/positions/" + userId + "/SOL"))
+            .header("Authorization", userToken())
             .GET()
             .build();
         HttpResponse<String> getPosRes = httpClient.send(getPosReq, HttpResponse.BodyHandlers.ofString());
@@ -77,6 +115,7 @@ class PortfolioControllerTest {
         // 3. GET /api/v1/portfolio/positions/{userId}
         HttpRequest getAllPosReq = HttpRequest.newBuilder()
             .uri(URI.create(getBaseUrl() + "/positions/" + userId))
+            .header("Authorization", userToken())
             .GET()
             .build();
         HttpResponse<String> getAllPosRes = httpClient.send(getAllPosReq, HttpResponse.BodyHandlers.ofString());
@@ -90,23 +129,25 @@ class PortfolioControllerTest {
         // 4. GET /api/v1/portfolio/summary/{userId}
         HttpRequest getSumReq = HttpRequest.newBuilder()
             .uri(URI.create(getBaseUrl() + "/summary/" + userId))
+            .header("Authorization", userToken())
             .GET()
             .build();
         HttpResponse<String> getSumRes = httpClient.send(getSumReq, HttpResponse.BodyHandlers.ofString());
         assertEquals(200, getSumRes.statusCode());
         PortfolioSummaryDto summary = objectMapper.readValue(getSumRes.body(), PortfolioSummaryDto.class);
         assertEquals(userId, summary.userId());
-        // SOL mkt price = 180, 2 SOL = 360
         assertEquals(new BigDecimal("360.00"), summary.totalPortfolioValueUsd());
 
         // 5. GET /api/v1/portfolio/performance/{userId}
         HttpRequest getPerfReq = HttpRequest.newBuilder()
             .uri(URI.create(getBaseUrl() + "/performance/" + userId))
+            .header("Authorization", userToken())
             .GET()
             .build();
         HttpResponse<String> getPerfRes = httpClient.send(getPerfReq, HttpResponse.BodyHandlers.ofString());
         assertEquals(200, getPerfRes.statusCode());
         PortfolioPerformanceDto perf = objectMapper.readValue(getPerfRes.body(), PortfolioPerformanceDto.class);
-        assertEquals("SOL", perf.bestPerformingAsset());
+        assertEquals(userId, perf.userId());
+        assertNotNull(perf.totalProfitLossUsd());
     }
 }

@@ -4,10 +4,14 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.oenexa.security.jwt.JwtTokenProvider;
+import org.oenexa.security.model.UserPrincipal;
 import org.oenexa.withdrawal.dto.*;
 import org.oenexa.withdrawal.entity.WithdrawalStatus;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.math.BigDecimal;
@@ -28,6 +32,9 @@ class WithdrawalControllerTest {
     @LocalServerPort
     private int port;
 
+    @Autowired
+    private JwtTokenProvider tokenProvider;
+
     private final HttpClient httpClient = HttpClient.newHttpClient();
     private final ObjectMapper objectMapper = new ObjectMapper()
             .registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule());
@@ -36,8 +43,67 @@ class WithdrawalControllerTest {
         return "http://localhost:" + port + "/api/v1/withdrawals";
     }
 
+    private String userToken() {
+        return "Bearer " + tokenProvider.generateAccessToken(
+                UserPrincipal.builder()
+                        .id(10L)
+                        .uuid(UUID.randomUUID().toString())
+                        .email("user@oenexa.com")
+                        .authorities(List.of(new SimpleGrantedAuthority("ROLE_USER")))
+                        .status(org.oenexa.common.constant.AccountStatus.ACTIVE)
+                        .enabled(true)
+                        .build()
+        );
+    }
+
+    private String adminToken() {
+        return "Bearer " + tokenProvider.generateAccessToken(
+                UserPrincipal.builder()
+                        .id(1L)
+                        .uuid(UUID.randomUUID().toString())
+                        .email("admin@oenexa.com")
+                        .authorities(List.of(new SimpleGrantedAuthority("ROLE_ADMIN")))
+                        .status(org.oenexa.common.constant.AccountStatus.ACTIVE)
+                        .enabled(true)
+                        .build()
+        );
+    }
+
     @Test
-    @DisplayName("Submit withdrawal, manage whitelist, and query via HTTP")
+    @DisplayName("Given unauthenticated request, When withdrawals accessed, Then return 401 Unauthorized")
+    void testUnauthenticatedAccess() throws Exception {
+        // Given
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(getBaseUrl() + "/pending"))
+                .GET()
+                .build();
+
+        // When
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+
+        // Then
+        assertEquals(401, resp.statusCode());
+    }
+
+    @Test
+    @DisplayName("Given regular user token, When pending review accessed, Then return 403 Forbidden")
+    void testForbiddenForNonAdmin() throws Exception {
+        // Given
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(getBaseUrl() + "/pending"))
+                .header("Authorization", userToken())
+                .GET()
+                .build();
+
+        // When
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+
+        // Then
+        assertEquals(403, resp.statusCode());
+    }
+
+    @Test
+    @DisplayName("Submit withdrawal, manage whitelist, and query via HTTP with auth")
     void testWithdrawalLifecycleHttp() throws Exception {
         String userId = "http-with-user-" + UUID.randomUUID();
 
@@ -52,6 +118,7 @@ class WithdrawalControllerTest {
         HttpRequest wlHttp = HttpRequest.newBuilder()
             .uri(URI.create(getBaseUrl() + "/whitelist"))
             .header("Content-Type", "application/json")
+            .header("Authorization", userToken())
             .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(wlReq)))
             .build();
 
@@ -63,6 +130,7 @@ class WithdrawalControllerTest {
         // 2. GET /api/v1/withdrawals/whitelist/user/{userId}
         HttpRequest listWlHttp = HttpRequest.newBuilder()
             .uri(URI.create(getBaseUrl() + "/whitelist/user/" + userId))
+            .header("Authorization", userToken())
             .GET()
             .build();
         HttpResponse<String> listWlRes = httpClient.send(listWlHttp, HttpResponse.BodyHandlers.ofString());
@@ -85,6 +153,7 @@ class WithdrawalControllerTest {
         HttpRequest withHttp = HttpRequest.newBuilder()
             .uri(URI.create(getBaseUrl() + "/request"))
             .header("Content-Type", "application/json")
+            .header("Authorization", userToken())
             .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(withReq)))
             .build();
 
@@ -98,6 +167,7 @@ class WithdrawalControllerTest {
         // 4. GET /api/v1/withdrawals/{withdrawalId}
         HttpRequest getWithHttp = HttpRequest.newBuilder()
             .uri(URI.create(getBaseUrl() + "/" + withDto.id()))
+            .header("Authorization", userToken())
             .GET()
             .build();
         HttpResponse<String> getWithRes = httpClient.send(getWithHttp, HttpResponse.BodyHandlers.ofString());
@@ -108,6 +178,7 @@ class WithdrawalControllerTest {
         // 5. GET /api/v1/withdrawals/user/{userId}
         HttpRequest getUserWithHttp = HttpRequest.newBuilder()
             .uri(URI.create(getBaseUrl() + "/user/" + userId))
+            .header("Authorization", userToken())
             .GET()
             .build();
         HttpResponse<String> getUserWithRes = httpClient.send(getUserWithHttp, HttpResponse.BodyHandlers.ofString());
@@ -120,7 +191,7 @@ class WithdrawalControllerTest {
     }
 
     @Test
-    @DisplayName("Large withdrawal pending admin review and approval via HTTP")
+    @DisplayName("Large withdrawal pending admin review and approval via HTTP with admin auth")
     void testAdminApprovalHttp() throws Exception {
         String userId = "http-large-user-" + UUID.randomUUID();
 
@@ -137,6 +208,7 @@ class WithdrawalControllerTest {
         HttpRequest withHttp = HttpRequest.newBuilder()
             .uri(URI.create(getBaseUrl() + "/request"))
             .header("Content-Type", "application/json")
+            .header("Authorization", userToken())
             .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(withReq)))
             .build();
 
@@ -146,9 +218,10 @@ class WithdrawalControllerTest {
         assertEquals(WithdrawalStatus.PENDING_ADMIN_APPROVAL, withDto.status());
         assertTrue(withDto.requiresAdminApproval());
 
-        // GET /api/v1/withdrawals/pending
+        // GET /api/v1/withdrawals/pending (Admin required)
         HttpRequest pendingHttp = HttpRequest.newBuilder()
             .uri(URI.create(getBaseUrl() + "/pending"))
+            .header("Authorization", adminToken())
             .GET()
             .build();
         HttpResponse<String> pendingRes = httpClient.send(pendingHttp, HttpResponse.BodyHandlers.ofString());
@@ -169,6 +242,7 @@ class WithdrawalControllerTest {
         HttpRequest reviewHttp = HttpRequest.newBuilder()
             .uri(URI.create(getBaseUrl() + "/" + withDto.id() + "/review"))
             .header("Content-Type", "application/json")
+            .header("Authorization", adminToken())
             .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(reviewReq)))
             .build();
 

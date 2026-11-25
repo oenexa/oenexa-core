@@ -3,6 +3,7 @@ package org.oenexa.kyc.service;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.oenexa.common.exception.ResourceNotFoundException;
 import org.oenexa.kyc.config.TestKafkaConfig;
 import org.oenexa.kyc.dto.request.AdminReviewRequest;
 import org.oenexa.kyc.dto.response.KycProfileDto;
@@ -27,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest
 @ActiveProfiles("test")
 @Import(TestKafkaConfig.class)
-@DisplayName("InternalKycProviderServiceImpl Test Suite - Zero Mockito")
+@DisplayName("InternalKycProviderServiceImpl Integration Test Suite")
 class InternalKycProviderServiceImplTest {
 
     @Autowired
@@ -107,12 +108,12 @@ class InternalKycProviderServiceImplTest {
     }
 
     @Test
-    @DisplayName("Given non-existent user, When processAdminReview is called, Then throw RuntimeException")
+    @DisplayName("Given non-existent user, When processAdminReview is called, Then throw ResourceNotFoundException")
     void testProcessAdminReview_NotFound() {
         UUID userId = UUID.randomUUID();
         AdminReviewRequest req = new AdminReviewRequest(KycStatus.VERIFIED, null);
         assertThatThrownBy(() -> providerService.processAdminReview(userId, req))
-                .isInstanceOf(RuntimeException.class)
+                .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("KYC profile not found");
     }
 }

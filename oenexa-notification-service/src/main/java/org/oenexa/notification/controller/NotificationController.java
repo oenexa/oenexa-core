@@ -11,6 +11,7 @@ import org.oenexa.notification.dto.TemplateRenderResponse;
 import org.oenexa.notification.service.NotificationService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -21,10 +22,6 @@ import java.util.List;
 public class NotificationController {
 
     private final NotificationService notificationService;
-
-    public NotificationController() {
-        this.notificationService = null;
-    }
 
     @PostMapping("/send")
     public ResponseEntity<ApiResponse<SendNotificationResponse>> sendNotification(
@@ -44,12 +41,14 @@ public class NotificationController {
     }
 
     @GetMapping("/dlq")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<List<DlqRecordDto>>> getDlqRecords() {
         List<DlqRecordDto> dlqRecords = notificationService.getActiveDlqRecords();
         return ResponseEntity.ok(ApiResponse.success("Active DLQ records retrieved", dlqRecords));
     }
 
     @PostMapping("/dlq/{dlqId}/reprocess")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Boolean>> reprocessDlq(
             @PathVariable("dlqId") String dlqId
     ) {

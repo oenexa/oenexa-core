@@ -1,21 +1,23 @@
 server:
-  port: 8092
+  port: ${SERVER_PORT:8092}
 
 spring:
   application:
     name: oenexa-compliance-service
   datasource:
-    url: jdbc:h2:mem:compliance_db;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE;MODE=MySQL
-    driver-class-name: org.h2.Driver
-    username: sa
-    password: ""
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3307}/${MYSQL_DB:compliance_db}?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
-    database-platform: org.hibernate.dialect.H2Dialect
     hibernate:
-      ddl-auto: create-drop
+      ddl-auto: ${SPRING_JPA_HIBERNATE_DDL_AUTO:validate}
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
     show-sql: false
   kafka:
-    bootstrap-servers: localhost:9092
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     consumer:
       group-id: compliance-service-group
       auto-offset-reset: earliest
@@ -27,7 +29,13 @@ spring:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
   flyway:
-    enabled: false
+    enabled: ${FLYWAY_ENABLED:false}
+
+oenexa:
+  audit:
+    hmac-secret: ${OENEXA_AUDIT_HMAC_SECRET:}
+  gateway:
+    trust-secret: ${OENEXA_GATEWAY_TRUST_SECRET:}
 
 management:
   endpoints:

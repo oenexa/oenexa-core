@@ -9,6 +9,7 @@ import org.oenexa.kyc.repository.SanctionsScreeningRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.*;
 
 @Service
@@ -43,12 +44,14 @@ public class PepSanctionsScreeningService {
         this.pepRepository = pepRepository;
     }
 
+    private static final BigDecimal BENEFICIAL_OWNERSHIP_THRESHOLD = new BigDecimal("50.00");
+
     @Transactional
     public List<SanctionsScreeningEntity> screenSanctions(
             UUID customerId,
             String fullName,
             String country,
-            double ownershipPercentage
+            BigDecimal ownershipPercentage
     ) {
         List<SanctionsScreeningEntity> results = new ArrayList<>();
         if (fullName == null || fullName.trim().isEmpty()) {
@@ -58,13 +61,15 @@ public class PepSanctionsScreeningService {
         String target = normalize(fullName);
         String targetSoundex = soundex(target);
 
-        if (ownershipPercentage >= 50.0) {
+        if (ownershipPercentage != null && ownershipPercentage.compareTo(BENEFICIAL_OWNERSHIP_THRESHOLD) >= 0) {
             SanctionsScreeningEntity ownershipHit = new SanctionsScreeningEntity();
             ownershipHit.setCustomerId(customerId);
             ownershipHit.setSanctioned(true);
             ownershipHit.setListName("OFAC");
             ownershipHit.setMatchType(SanctionsMatchType.OWNERSHIP_MATCH);
-            ownershipHit.setMatchedEntityName("Ownership Threshold Exceeded (" + ownershipPercentage + "%)");
+            ownershipHit.setMatchedEntityName(
+                    "Ownership Threshold Exceeded (" + ownershipPercentage.stripTrailingZeros().toPlainString() + "%)"
+            );
             ownershipHit.setMatchScore(100.0);
             ownershipHit.setSanctionProgram("50_PERCENT_RULE");
             results.add(sanctionsRepository.save(ownershipHit));

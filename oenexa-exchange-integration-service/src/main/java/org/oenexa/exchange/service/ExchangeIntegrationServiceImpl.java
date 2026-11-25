@@ -32,6 +32,9 @@ public class ExchangeIntegrationServiceImpl implements ExchangeIntegrationServic
     private final ExchangeOrderRepository orderRepository;
     private final ExchangeEventPublisher eventPublisher;
 
+    @org.springframework.beans.factory.annotation.Value("${oenexa.exchange.encryption-key:c2VjcmV0LWtleS1leGNoYW5nZS1pbnRlZ3JhdGlvbi0zMmJ5dGVzIQ==}")
+    private String encryptionKey = "c2VjcmV0LWtleS1leGNoYW5nZS1pbnRlZ3JhdGlvbi0zMmJ5dGVzIQ==";
+
     public ExchangeIntegrationServiceImpl(
             ExchangeConnectorRegistry connectorRegistry,
             ExchangeCredentialsRepository credentialsRepository,
@@ -195,9 +198,9 @@ public class ExchangeIntegrationServiceImpl implements ExchangeIntegrationServic
         ExchangeCredentialsEntity entity = new ExchangeCredentialsEntity();
         entity.setExchangeId(request.exchangeId());
         entity.setAccountLabel(request.accountLabel());
-        entity.setApiKeyEncrypted(request.apiKey()); // In production, AES-256 encrypted
-        entity.setApiSecretEncrypted(request.apiSecret());
-        entity.setPassphraseEncrypted(request.passphrase());
+        entity.setApiKeyEncrypted(request.apiKey() != null ? org.oenexa.common.util.AesEncryptionUtils.encrypt(request.apiKey(), encryptionKey) : null);
+        entity.setApiSecretEncrypted(request.apiSecret() != null ? org.oenexa.common.util.AesEncryptionUtils.encrypt(request.apiSecret(), encryptionKey) : null);
+        entity.setPassphraseEncrypted(request.passphrase() != null ? org.oenexa.common.util.AesEncryptionUtils.encrypt(request.passphrase(), encryptionKey) : null);
         entity.setIsTestnet(request.isTestnet() != null && request.isTestnet());
         entity.setStatus(ExchangeCredentialsStatus.ACTIVE);
         entity.setTradingEnabled(true);
@@ -257,8 +260,16 @@ public class ExchangeIntegrationServiceImpl implements ExchangeIntegrationServic
 
     private ExchangeCredentialsResponse mapToCredentialsResponse(ExchangeCredentialsEntity entity) {
         String key = entity.getApiKeyEncrypted();
-        String masked = (key != null && key.length() > 8)
-            ? key.substring(0, 4) + "..." + key.substring(key.length() - 4)
+        String plainKey = key;
+        if (key != null && key.startsWith("v1:")) {
+            try {
+                plainKey = org.oenexa.common.util.AesEncryptionUtils.decrypt(key, encryptionKey);
+            } catch (Exception ex) {
+                plainKey = key;
+            }
+        }
+        String masked = (plainKey != null && plainKey.length() > 8)
+            ? plainKey.substring(0, 4) + "..." + plainKey.substring(plainKey.length() - 4)
             : "****";
 
         return new ExchangeCredentialsResponse(

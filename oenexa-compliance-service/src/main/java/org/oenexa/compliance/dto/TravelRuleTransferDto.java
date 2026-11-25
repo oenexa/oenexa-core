@@ -1,5 +1,6 @@
 package org.oenexa.compliance.dto;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 public record TravelRuleTransferDto(
@@ -7,8 +8,8 @@ public record TravelRuleTransferDto(
         String transactionHash,
         String network,
         String assetSymbol,
-        Double amount,
-        Double usdValue,
+        BigDecimal amount,
+        BigDecimal usdValue,
         String originatorCustomerId,
         String originatorLegalName,
         String originatorAccountOrWallet,

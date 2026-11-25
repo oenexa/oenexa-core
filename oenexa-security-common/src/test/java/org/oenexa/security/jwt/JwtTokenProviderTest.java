@@ -136,5 +136,65 @@ class JwtTokenProviderTest {
         // Dual-validation: legacy HS256 token from existing secret is still accepted
         String legacyHs256Token = tokenProvider.generateAccessToken(testUser);
         assertTrue(rsaProvider.validateToken(legacyHs256Token));
+
+        // RS256 refresh token & null/blank role filter branch
+        String rs256Refresh = rsaProvider.generateRefreshToken(richUser);
+        assertTrue(rsaProvider.validateToken(rs256Refresh));
+        assertEquals("unified@oenexa.com", rsaProvider.getUserIdFromToken(rs256Refresh));
+    }
+
+    @Test
+    @DisplayName("Given configured PEM RSA keys, When generating and validating tokens, Then parse PEM keys cleanly")
+    void testExplicitPemRsaKeysAndEdgeBranches() throws Exception {
+        // Given: real RSA 2048 PEM key pair
+        java.security.KeyPairGenerator kpg = java.security.KeyPairGenerator.getInstance("RSA");
+        kpg.initialize(2048);
+        java.security.KeyPair kp = kpg.generateKeyPair();
+        String privPem = "-----BEGIN PRIVATE KEY-----\n"
+                + java.util.Base64.getMimeEncoder(64, "\n".getBytes()).encodeToString(kp.getPrivate().getEncoded())
+                + "\n-----END PRIVATE KEY-----";
+        String pubPem = "-----BEGIN PUBLIC KEY-----\n"
+                + java.util.Base64.getMimeEncoder(64, "\n".getBytes()).encodeToString(kp.getPublic().getEncoded())
+                + "\n-----END PUBLIC KEY-----";
+
+        JwtProperties pemProps = new JwtProperties();
+        pemProps.setAsymmetricEnabled(true);
+        pemProps.setAllowLegacyHs256(false);
+        pemProps.setPrivateKeyPem(privPem);
+        pemProps.setPublicKeyPem(pubPem);
+        JwtTokenProvider pemProvider = new JwtTokenProvider(pemProps);
+
+        UserPrincipal minimalUser = UserPrincipal.builder()
+                .id(88L)
+                .email("pem@oenexa.com")
+                .authorities(java.util.List.of(() -> "  ", () -> null))
+                .enabled(true)
+                .status(AccountStatus.ACTIVE)
+                .build();
+
+        // When
+        String token = pemProvider.generateAccessToken(minimalUser);
+
+        // Then
+        assertTrue(pemProvider.validateToken(token));
+        assertEquals("pem@oenexa.com", pemProvider.getSubjectUuidFromToken(token));
+        assertEquals(java.util.List.of(), pemProvider.getRolesFromToken(token));
+        assertFalse(pemProvider.validateToken(tokenProvider.generateAccessToken(testUser)));
+
+        // Asymmetric disabled -> empty JWK set & missing keys fail closed
+        assertEquals(java.util.List.of(), tokenProvider.getJwkSet().get("keys"));
+        JwtProperties emptyProps = new JwtProperties();
+        emptyProps.setSecret("   ");
+        JwtTokenProvider unconfigured = new JwtTokenProvider(emptyProps);
+        assertThrows(IllegalStateException.class, () -> unconfigured.generateAccessToken(testUser));
+        assertThrows(IllegalStateException.class, () -> unconfigured.generateRefreshToken(testUser));
+        assertThrows(IllegalStateException.class, () -> unconfigured.extractClaims("a.b.c"));
+
+        JwtProperties badPemProps = new JwtProperties();
+        badPemProps.setAsymmetricEnabled(true);
+        badPemProps.setPrivateKeyPem("NOT_A_VALID_KEY");
+        badPemProps.setPublicKeyPem("NOT_A_VALID_KEY");
+        JwtTokenProvider badPemProvider = new JwtTokenProvider(badPemProps);
+        assertThrows(IllegalStateException.class, () -> badPemProvider.generateAccessToken(testUser));
     }
 }

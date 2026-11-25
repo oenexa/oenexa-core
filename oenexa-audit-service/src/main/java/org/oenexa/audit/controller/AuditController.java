@@ -23,10 +23,6 @@ public class AuditController {
 
     private final AuditService auditService;
 
-    public AuditController() {
-        this.auditService = null;
-    }
-
     @PostMapping("/logs")
     public ResponseEntity<ApiResponse<AuditLogResponse>> recordAudit(
             @Valid @RequestBody RecordAuditRequest request

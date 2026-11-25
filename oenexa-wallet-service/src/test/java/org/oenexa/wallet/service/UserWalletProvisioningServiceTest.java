@@ -121,8 +121,9 @@ class UserWalletProvisioningServiceTest {
     }
 
     @Test
-    @DisplayName("Given null user ID, When provisionUserWallets is called, Then throws IllegalArgumentException")
-    void testProvisionUserWallets_NullUserId() {
+    @DisplayName("Given null user ID or unprovisioned user, When queried or provisioned, Then enforce guards and return empty list")
+    void testProvisionUserWallets_NullAndEmptyQueries() {
         assertThrows(IllegalArgumentException.class, () -> provisioningService.provisionUserWallets(null));
+        assertTrue(provisioningService.getUserAddresses(999999L).isEmpty());
     }
 }

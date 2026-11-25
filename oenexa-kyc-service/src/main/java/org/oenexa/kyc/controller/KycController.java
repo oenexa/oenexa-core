@@ -10,6 +10,10 @@ import org.oenexa.kyc.entity.KycTier;
 import org.oenexa.kyc.service.KycService;
 import org.oenexa.security.common.util.SecurityUtils;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -40,7 +44,7 @@ public class KycController {
     public ResponseEntity<ApiResponse<EnterpriseKycProfileDto>> getEnterpriseKycStatus(
             @RequestParam(value = "userId", required = false) UUID targetUserId
     ) {
-        UUID userId = targetUserId != null ? targetUserId : SecurityUtils.getCurrentUserId();
+        UUID userId = resolveAuthorizedUserId(targetUserId);
         EnterpriseKycProfileDto profile = kycService.getEnterpriseKycStatus(userId);
         return ResponseEntity.ok(ApiResponse.success("Enterprise KYC profile status retrieved", profile));
     }
@@ -53,7 +57,7 @@ public class KycController {
     public ResponseEntity<ApiResponse<RealKycOverviewDto>> getRealKycOverview(
             @RequestParam(value = "userId", required = false) UUID targetUserId
     ) {
-        UUID userId = targetUserId != null ? targetUserId : SecurityUtils.getCurrentUserId();
+        UUID userId = resolveAuthorizedUserId(targetUserId);
         RealKycOverviewDto overview = kycService.getRealKycOverview(userId);
         return ResponseEntity.ok(ApiResponse.success("Real scenario KYC overview retrieved", overview));
     }
@@ -63,7 +67,7 @@ public class KycController {
             @RequestParam(value = "userId", required = false) UUID targetUserId,
             @Validated @RequestBody RealTier1SubmissionRequest request
     ) {
-        UUID userId = targetUserId != null ? targetUserId : SecurityUtils.getCurrentUserId();
+        UUID userId = resolveAuthorizedUserId(targetUserId);
         RealKycOverviewDto overview = kycService.submitTier1(userId, request);
         return ResponseEntity.ok(ApiResponse.success("Tier 1 Basic Identity verification completed", overview));
     }
@@ -73,7 +77,7 @@ public class KycController {
             @RequestParam(value = "userId", required = false) UUID targetUserId,
             @Validated @RequestBody RealTier2SubmissionRequest request
     ) {
-        UUID userId = targetUserId != null ? targetUserId : SecurityUtils.getCurrentUserId();
+        UUID userId = resolveAuthorizedUserId(targetUserId);
         RealKycOverviewDto overview = kycService.submitTier2(userId, request);
         return ResponseEntity.ok(ApiResponse.success("Tier 2 Government ID and Biometric verification evaluated", overview));
     }
@@ -83,7 +87,7 @@ public class KycController {
             @RequestParam(value = "userId", required = false) UUID targetUserId,
             @Validated @RequestBody RealTier3SubmissionRequest request
     ) {
-        UUID userId = targetUserId != null ? targetUserId : SecurityUtils.getCurrentUserId();
+        UUID userId = resolveAuthorizedUserId(targetUserId);
         RealKycOverviewDto overview = kycService.submitTier3(userId, request);
         return ResponseEntity.ok(ApiResponse.success("Tier 3 Proof of Address verification completed", overview));
     }
@@ -130,6 +134,7 @@ public class KycController {
     }
 
     @PostMapping("/approve")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<EnterpriseKycProfileDto>> approveKyc(
             @RequestParam(value = "userId", required = false) UUID targetUserId,
             @Validated @RequestBody KycApprovalRequest request
@@ -140,6 +145,7 @@ public class KycController {
     }
 
     @PostMapping("/reject")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<EnterpriseKycProfileDto>> rejectKyc(
             @RequestParam(value = "userId", required = false) UUID targetUserId,
             @Validated @RequestBody KycRejectionRequest request
@@ -150,6 +156,7 @@ public class KycController {
     }
 
     @PostMapping("/review")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<EnterpriseKycProfileDto>> reviewKyc(
             @RequestParam(value = "userId", required = false) UUID targetUserId,
             @Validated @RequestBody KycReviewDtoRequest request
@@ -170,6 +177,7 @@ public class KycController {
     }
 
     @PostMapping("/admin/review/{userId}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<KycProfileDto>> adminReview(
             @PathVariable UUID userId,
             @Validated @RequestBody AdminReviewRequest request
@@ -191,5 +199,19 @@ public class KycController {
                 .collect(Collectors.toList());
 
         return ResponseEntity.ok(ApiResponse.success("KYC compliance tiers retrieved", tiers));
+    }
+
+    private UUID resolveAuthorizedUserId(UUID targetUserId) {
+        UUID currentUserId = SecurityUtils.getCurrentUserId();
+        if (targetUserId == null || targetUserId.equals(currentUserId)) {
+            return currentUserId;
+        }
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        boolean isAdmin = authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+        if (!isAdmin) {
+            throw new AccessDeniedException("Only admins can access another user's KYC profile");
+        }
+        return targetUserId;
     }
 }

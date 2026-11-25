@@ -92,4 +92,24 @@ class CryptoUtilsTest {
         assertEquals("SHA-256 algorithm not found", ex.getMessage());
         assertInstanceOf(java.security.NoSuchAlgorithmException.class, ex.getCause());
     }
+
+    @Test
+    @DisplayName("Given HMAC-SHA256 inputs and constant-time comparisons, When invoked, Then verifies digests and invalid arguments safely")
+    void testHmacAndConstantTimeEqualsAndValidation() {
+        // Given
+        String mac1 = CryptoUtils.hmacSha256("order:123", "secret-key-256");
+        String mac2 = CryptoUtils.hmacSha256("order:123", "secret-key-256");
+
+        // When & Then
+        assertEquals(64, mac1.length());
+        assertTrue(CryptoUtils.constantTimeEquals(mac1, mac2));
+        assertFalse(CryptoUtils.constantTimeEquals(mac1, "wrong"));
+        assertFalse(CryptoUtils.constantTimeEquals(null, mac2));
+        assertFalse(CryptoUtils.constantTimeEquals(mac1, null));
+        assertThrows(IllegalArgumentException.class, () -> CryptoUtils.sha256(null));
+        assertThrows(IllegalArgumentException.class, () -> CryptoUtils.generateRandomToken(0));
+        assertThrows(IllegalArgumentException.class, () -> CryptoUtils.hmacSha256(null, "k"));
+        assertThrows(IllegalArgumentException.class, () -> CryptoUtils.hmacSha256("p", null));
+        assertThrows(IllegalArgumentException.class, () -> CryptoUtils.hmacSha256("p", "   "));
+    }
 }

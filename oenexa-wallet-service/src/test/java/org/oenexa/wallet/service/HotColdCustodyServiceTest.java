@@ -156,4 +156,40 @@ class HotColdCustodyServiceTest {
         BigDecimal finalHotRatio = finalHot.getBalance().divide(total, 2, java.math.RoundingMode.HALF_UP);
         assertEquals(new BigDecimal("0.05"), finalHotRatio);
     }
+
+    @Test
+    @DisplayName("Given hot deficit, zero vault totals, missing vaults, and sweep queries, When custody operations run, Then cover all branches")
+    void testHotDeficitReplenishSweepsAndEdgeCases() {
+        // Hot deficit (hot = 0, cold = 950 -> replenish from cold to hot)
+        CustodyVaultEntity hotEth = custodyVaultRepository
+                .findByVaultTypeAndCurrencyAndBlockchain(VaultType.HOT, "ETH", "Ethereum").orElseThrow();
+        hotEth.setBalance(BigDecimal.ZERO);
+        custodyVaultRepository.save(hotEth);
+
+        RebalanceCustodyResponse replenished = custodyService.rebalanceCustody("ETH");
+        assertTrue(replenished.rebalanceRequired());
+        assertTrue(replenished.actionTaken().contains("Replenished Hot Vault"));
+
+        // getSweeps with and without filter
+        assertFalse(custodyService.getSweeps("ETH").isEmpty());
+        assertFalse(custodyService.getSweeps(null).isEmpty());
+        assertFalse(custodyService.getSweeps("  ").isEmpty());
+
+        // Zero balance vault check + null currency fallback
+        CustodyVaultEntity coldEth = custodyVaultRepository
+                .findByVaultTypeAndCurrencyAndBlockchain(VaultType.COLD, "ETH", "Ethereum").orElseThrow();
+        hotEth.setBalance(BigDecimal.ZERO);
+        coldEth.setBalance(BigDecimal.ZERO);
+        custodyVaultRepository.save(hotEth);
+        custodyVaultRepository.save(coldEth);
+        assertFalse(custodyService.rebalanceCustody("ETH").rebalanceRequired());
+        assertEquals("USDT", custodyService.rebalanceCustody(null).currency());
+
+        // Invalid sweep & missing vaults
+        assertThrows(org.oenexa.common.exception.BusinessException.class, () -> custodyService.executeSweep(
+                CustodySweepRequest.builder().amount(BigDecimal.ZERO).currency("BTC").blockchain("Bitcoin").destinationType("COLD").build()));
+        assertThrows(org.oenexa.common.exception.ResourceNotFoundException.class, () -> custodyService.executeSweep(
+                CustodySweepRequest.builder().amount(BigDecimal.ONE).currency("UNKNOWN").blockchain("UnknownChain").destinationType("COLD").sourceAddress("0xnone").sourceType("HOT").build()));
+        assertThrows(org.oenexa.common.exception.BusinessException.class, () -> custodyService.rebalanceCustody("MISSING_COIN"));
+    }
 }

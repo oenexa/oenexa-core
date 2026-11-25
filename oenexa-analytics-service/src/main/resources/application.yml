@@ -1,11 +1,26 @@
 server:
   port: 8095
+
 spring:
   application:
     name: oenexa-analytics-service
   datasource:
     url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3307}/analytics_db?createDatabaseIfNotExist=true
-    username: root
-    password: ${MYSQL_PASSWORD:verysecret}
+    username: ${DB_USER:root}
+    password: ${MYSQL_PASSWORD:}
+  flyway:
+    enabled: ${FLYWAY_ENABLED:false}
+    baseline-on-migrate: true
+    locations: classpath:db/migration
   elasticsearch:
     uris: http://localhost:9200
+
+oenexa:
+  jwt:
+    secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics

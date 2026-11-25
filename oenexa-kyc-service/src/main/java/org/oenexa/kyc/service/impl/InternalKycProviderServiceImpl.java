@@ -1,5 +1,6 @@
 package org.oenexa.kyc.service.impl;
 
+import org.oenexa.common.exception.ResourceNotFoundException;
 import org.oenexa.kyc.dto.request.AdminReviewRequest;
 import org.oenexa.kyc.dto.response.DocumentDto;
 import org.oenexa.kyc.dto.response.KycProfileDto;
@@ -38,7 +39,7 @@ public class InternalKycProviderServiceImpl implements KycProviderService {
     @Transactional
     public KycProfileDto processAdminReview(UUID userId, AdminReviewRequest request) {
         KycProfileEntity profile = kycProfileRepository.findByUserId(userId)
-                .orElseThrow(() -> new RuntimeException("KYC profile not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("KYC profile not found"));
         
         profile.setStatus(request.status());
         if (request.status() == KycStatus.VERIFIED) {

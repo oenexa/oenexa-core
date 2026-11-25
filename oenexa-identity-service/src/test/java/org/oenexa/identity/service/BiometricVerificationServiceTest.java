@@ -5,6 +5,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.oenexa.identity.dto.BiometricVerificationDto;
 import org.oenexa.identity.dto.BiometricVerificationDtoRequest;
+import org.oenexa.identity.repository.fake.InMemoryIdentityVerificationRepos.FakeBiometricVerificationRepository;
+import org.oenexa.identity.repository.fake.InMemoryIdentityVerificationRepos.FakeIdentityEventPublisher;
 import org.oenexa.identity.service.impl.BiometricVerificationServiceImpl;
 
 import java.util.List;
@@ -13,14 +15,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class BiometricVerificationServiceTest {
 
-    private IdentityManagementServiceTest.FakeBiometricVerificationRepository bioRepo;
-    private IdentityManagementServiceTest.FakeIdentityEventPublisher eventPublisher;
+    private FakeBiometricVerificationRepository bioRepo;
+    private FakeIdentityEventPublisher eventPublisher;
     private BiometricVerificationService bioService;
 
     @BeforeEach
     void setUp() {
-        bioRepo = new IdentityManagementServiceTest.FakeBiometricVerificationRepository();
-        eventPublisher = new IdentityManagementServiceTest.FakeIdentityEventPublisher();
+        bioRepo = new FakeBiometricVerificationRepository();
+        eventPublisher = new FakeIdentityEventPublisher();
         bioService = new BiometricVerificationServiceImpl(bioRepo, eventPublisher);
     }
 

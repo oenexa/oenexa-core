@@ -4,7 +4,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.oenexa.common.constant.FraudType;
-import org.oenexa.common.event.PlatformEvent;
 import org.oenexa.compliance.dto.AccountTakeoverEvaluationRequest;
 import org.oenexa.compliance.dto.AccountTakeoverEvaluationResponse;
 import org.oenexa.compliance.dto.FraudAction;
@@ -14,19 +13,14 @@ import org.oenexa.compliance.dto.FraudScreeningResponse;
 import org.oenexa.compliance.dto.TransactionFraudEvaluationRequest;
 import org.oenexa.compliance.dto.TransactionFraudEvaluationResponse;
 import org.oenexa.compliance.entity.FraudAssessmentEntity;
-import org.oenexa.compliance.kafka.FraudComplianceEventPublisher;
-import org.oenexa.compliance.repository.FraudAssessmentRepository;
+import org.oenexa.compliance.service.fake.ComplianceTestSecretHelper;
+import org.oenexa.compliance.service.fake.FakeBlockchainAndFraudRepositories.FakeFraudAssessmentRepository;
+import org.oenexa.compliance.service.fake.FakeBlockchainAndFraudRepositories.FakeFraudComplianceEventPublisher;
 import org.oenexa.compliance.service.impl.FraudDetectionServiceImpl;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -40,6 +34,7 @@ class FraudDetectionServiceTest {
 
     @BeforeEach
     void setUp() {
+        ComplianceTestSecretHelper.ensureTestSecret();
         fakeRepo = new FakeFraudAssessmentRepository();
         fakePublisher = new FakeFraudComplianceEventPublisher();
         engine = new FraudEvaluationEngine();
@@ -133,7 +128,7 @@ class FraudDetectionServiceTest {
     @DisplayName("Given clean transaction, When evaluateTransactionFraud called, Then ALLOW action and saved to repo")
     void testEvaluateTransactionFraud_Clean() {
         TransactionFraudEvaluationRequest req = new TransactionFraudEvaluationRequest(
-                "c-clean", "tx-clean", 50.0, "USD", "CARD_CHARGE", "1.1.1.1", "fp", "US", "US"
+                "c-clean", "tx-clean", new BigDecimal("50.0"), "USD", "CARD_CHARGE", "1.1.1.1", "fp", "US", "US"
         );
 
         TransactionFraudEvaluationResponse resp = fraudService.evaluateTransactionFraud(req);
@@ -149,8 +144,8 @@ class FraudDetectionServiceTest {
     @DisplayName("Given high-risk carding and volume surge, When evaluateTransactionFraud called, Then signals breakdown saved and action event published")
     void testEvaluateTransactionFraud_HighRisk() {
         TransactionFraudEvaluationRequest req = new TransactionFraudEvaluationRequest(
-                "c-card", "tx-card", 6000.0, "USD", "TRANSFER", "2.2.2.2", "fp", "GB", "US",
-                5, 7200, 1800, 4000.0, 1000.0, true, true
+                "c-card", "tx-card", new BigDecimal("6000.0"), "USD", "TRANSFER", "2.2.2.2", "fp", "GB", "US",
+                5, 7200, 1800, new BigDecimal("4000.0"), new BigDecimal("1000.0"), true, true
         );
 
         TransactionFraudEvaluationResponse resp = fraudService.evaluateTransactionFraud(req);
@@ -251,89 +246,5 @@ class FraudDetectionServiceTest {
         assertThatThrownBy(() -> fraudService.getAssessmentById("FRAUD-NONEXISTENT"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Fraud assessment not found: FRAUD-NONEXISTENT");
-    }
-
-    // --- Fake Repository and Publisher ---
-
-    public static class FakeFraudComplianceEventPublisher implements FraudComplianceEventPublisher {
-        public final List<PlatformEvent> evaluatedEvents = new ArrayList<>();
-        public final List<PlatformEvent> highRiskEvents = new ArrayList<>();
-        public final List<PlatformEvent> actionTriggeredEvents = new ArrayList<>();
-
-        @Override
-        public void publishFraudEvaluated(PlatformEvent event) { evaluatedEvents.add(event); }
-
-        @Override
-        public void publishHighRiskDetected(PlatformEvent event) { highRiskEvents.add(event); }
-
-        @Override
-        public void publishActionTriggered(PlatformEvent event) { actionTriggeredEvents.add(event); }
-    }
-
-    public static class FakeFraudAssessmentRepository implements FraudAssessmentRepository {
-        private final Map<String, FraudAssessmentEntity> storage = new ConcurrentHashMap<>();
-        private final AtomicLong seq = new AtomicLong(1);
-        public boolean autoSetDates = true;
-
-        @Override
-        public Optional<FraudAssessmentEntity> findByAssessmentId(String assessmentId) {
-            return Optional.ofNullable(storage.get(assessmentId));
-        }
-
-        @Override
-        public List<FraudAssessmentEntity> findByCustomerId(String customerId) {
-            return storage.values().stream()
-                    .filter(f -> customerId.equals(f.getCustomerId()))
-                    .toList();
-        }
-
-        @Override
-        public Optional<FraudAssessmentEntity> findByTransactionId(String transactionId) {
-            return storage.values().stream()
-                    .filter(f -> transactionId.equals(f.getTransactionId()))
-                    .findFirst();
-        }
-
-        @Override
-        public <S extends FraudAssessmentEntity> S save(S entity) {
-            if (entity.getId() == null) {
-                entity.setId(seq.getAndIncrement());
-            }
-            if (autoSetDates && entity.getCreatedAt() == null) {
-                entity.setCreatedAt(LocalDateTime.now());
-            }
-            storage.put(entity.getAssessmentId(), entity);
-            return entity;
-        }
-
-        @Override public Optional<FraudAssessmentEntity> findById(Long id) { return Optional.empty(); }
-        @Override public boolean existsById(Long id) { return false; }
-        @Override public List<FraudAssessmentEntity> findAll() { return new ArrayList<>(storage.values()); }
-        @Override public List<FraudAssessmentEntity> findAllById(Iterable<Long> ids) { return List.of(); }
-        @Override public long count() { return storage.size(); }
-        @Override public void deleteById(Long id) {}
-        @Override public void delete(FraudAssessmentEntity entity) { storage.remove(entity.getAssessmentId()); }
-        @Override public void deleteAllById(Iterable<? extends Long> ids) {}
-        @Override public void deleteAll(Iterable<? extends FraudAssessmentEntity> entities) {}
-        @Override public void deleteAll() { storage.clear(); }
-        @Override public void flush() {}
-        @Override public <S extends FraudAssessmentEntity> S saveAndFlush(S entity) { return save(entity); }
-        @Override public <S extends FraudAssessmentEntity> List<S> saveAllAndFlush(Iterable<S> entities) { return List.of(); }
-        @Override public void deleteAllInBatch(Iterable<FraudAssessmentEntity> entities) {}
-        @Override public void deleteAllByIdInBatch(Iterable<Long> ids) {}
-        @Override public void deleteAllInBatch() {}
-        @Override public FraudAssessmentEntity getOne(Long id) { return null; }
-        @Override public FraudAssessmentEntity getById(Long id) { return null; }
-        @Override public FraudAssessmentEntity getReferenceById(Long id) { return null; }
-        @Override public <S extends FraudAssessmentEntity> Optional<S> findOne(org.springframework.data.domain.Example<S> example) { return Optional.empty(); }
-        @Override public <S extends FraudAssessmentEntity> List<S> findAll(org.springframework.data.domain.Example<S> example) { return List.of(); }
-        @Override public <S extends FraudAssessmentEntity> List<S> findAll(org.springframework.data.domain.Example<S> example, org.springframework.data.domain.Sort sort) { return List.of(); }
-        @Override public <S extends FraudAssessmentEntity> org.springframework.data.domain.Page<S> findAll(org.springframework.data.domain.Example<S> example, org.springframework.data.domain.Pageable pageable) { return null; }
-        @Override public <S extends FraudAssessmentEntity> long count(org.springframework.data.domain.Example<S> example) { return 0; }
-        @Override public <S extends FraudAssessmentEntity> boolean exists(org.springframework.data.domain.Example<S> example) { return false; }
-        @Override public <S extends FraudAssessmentEntity, R> R findBy(org.springframework.data.domain.Example<S> example, java.util.function.Function<org.springframework.data.repository.query.FluentQuery.FetchableFluentQuery<S>, R> queryFunction) { return null; }
-        @Override public <S extends FraudAssessmentEntity> List<S> saveAll(Iterable<S> entities) { return List.of(); }
-        @Override public List<FraudAssessmentEntity> findAll(org.springframework.data.domain.Sort sort) { return List.of(); }
-        @Override public org.springframework.data.domain.Page<FraudAssessmentEntity> findAll(org.springframework.data.domain.Pageable pageable) { return null; }
     }
 }

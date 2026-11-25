@@ -48,7 +48,7 @@ logstash-logback = "8.1"
 testcontainers = "1.21.1"
 assertj = "3.27.3"
 rest-assured = "5.5.1"
-cucumber = "7.15.0"
+cucumber = "7.21.1"
 junit-platform = "1.10.2"
 
 [libraries]

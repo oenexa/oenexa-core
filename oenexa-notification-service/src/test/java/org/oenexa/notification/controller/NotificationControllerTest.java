@@ -1,5 +1,6 @@
 package org.oenexa.notification.controller;
 
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,7 @@ import org.springframework.http.ResponseEntity;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -37,7 +39,6 @@ import static org.junit.jupiter.api.Assertions.*;
 class NotificationControllerTest {
 
     private NotificationController controller;
-    private NotificationServiceImpl notificationService;
     private PrimaryEmailProvider primaryEmailProvider;
     private FallbackEmailProvider fallbackEmailProvider;
 
@@ -50,6 +51,12 @@ class NotificationControllerTest {
         EmailServiceImpl emailService = new EmailServiceImpl(primaryEmailProvider, fallbackEmailProvider, emailLogRepo);
 
         PrimarySmsProvider primarySms = new PrimarySmsProvider();
+        NotificationServiceImpl notificationService = getNotificationService(primarySms, templateEngine, emailService);
+
+        controller = new NotificationController(notificationService);
+    }
+
+    private static @NonNull NotificationServiceImpl getNotificationService(PrimarySmsProvider primarySms, TemplateEngine templateEngine, EmailServiceImpl emailService) {
         FallbackSmsProvider fallbackSms = new FallbackSmsProvider();
         InMemorySmsLogRepository smsLogRepo = new InMemorySmsLogRepository();
         SmsServiceImpl smsService = new SmsServiceImpl(primarySms, fallbackSms, smsLogRepo);
@@ -58,7 +65,7 @@ class NotificationControllerTest {
         InMemoryNotificationRepository notifRepo = new InMemoryNotificationRepository();
         InMemoryDlqRecordRepository dlqRepo = new InMemoryDlqRecordRepository();
 
-        notificationService = new NotificationServiceImpl(
+        return new NotificationServiceImpl(
                 templateEngine,
                 emailService,
                 smsService,
@@ -66,15 +73,6 @@ class NotificationControllerTest {
                 notifRepo,
                 dlqRepo
         );
-
-        controller = new NotificationController(notificationService);
-    }
-
-    @Test
-    @DisplayName("Given default constructor, When instantiated, Then controller is not null")
-    void testDefaultConstructor() {
-        NotificationController defaultController = new NotificationController();
-        assertNotNull(defaultController);
     }
 
     @Test
@@ -161,7 +159,7 @@ class NotificationControllerTest {
                 .build();
         controller.sendNotification(request);
 
-        String dlqId = controller.getDlqRecords().getBody().getData().get(0).getDlqId();
+        String dlqId = Objects.requireNonNull(controller.getDlqRecords().getBody()).getData().get(0).getDlqId();
 
         // Restore provider so reprocess succeeds
         fallbackEmailProvider.setSimulateFailure(false);
@@ -170,8 +168,33 @@ class NotificationControllerTest {
 
         assertNotNull(response);
         assertEquals(HttpStatus.OK, response.getStatusCode());
+        assert response.getBody() != null;
         assertTrue(response.getBody().isSuccess());
         assertTrue(response.getBody().getData());
+    }
+
+    @Test
+    @DisplayName("Given DLQ record while providers stay down, When reprocessDlq called, Then return 200 OK with false data")
+    void testReprocessDlqEndpoint_Failure() {
+        // Given
+        primaryEmailProvider.setSimulateFailure(true);
+        fallbackEmailProvider.setSimulateFailure(true);
+        controller.sendNotification(SendNotificationRequest.builder()
+                .userId(100L)
+                .channel(NotificationChannel.EMAIL)
+                .recipient("still_failing@oenexa.org")
+                .rawContent("Fail Body")
+                .build());
+        String dlqId = Objects.requireNonNull(controller.getDlqRecords().getBody()).getData().getFirst().getDlqId();
+
+        // When
+        ResponseEntity<ApiResponse<Boolean>> response = controller.reprocessDlq(dlqId);
+
+        // Then
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertFalse(response.getBody().getData());
+        assertEquals("DLQ reprocess failed", response.getBody().getMessage());
     }
 
     @Test
@@ -184,12 +207,14 @@ class NotificationControllerTest {
                 .rawContent("SMS Hello")
                 .build();
         ResponseEntity<ApiResponse<SendNotificationResponse>> created = controller.sendNotification(request);
+        assert created.getBody() != null;
         Long id = created.getBody().getData().getId();
 
         ResponseEntity<ApiResponse<SendNotificationResponse>> fetched = controller.getNotificationById(id);
 
         assertNotNull(fetched);
         assertEquals(HttpStatus.OK, fetched.getStatusCode());
+        assert fetched.getBody() != null;
         assertEquals(id, fetched.getBody().getData().getId());
     }
 
@@ -208,7 +233,8 @@ class NotificationControllerTest {
 
         assertNotNull(fetched);
         assertEquals(HttpStatus.OK, fetched.getStatusCode());
+        assert fetched.getBody() != null;
         assertEquals(1, fetched.getBody().getData().size());
-        assertEquals(88L, fetched.getBody().getData().get(0).getUserId());
+        assertEquals(88L, fetched.getBody().getData().getFirst().getUserId());
     }
 }

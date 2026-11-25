@@ -91,7 +91,7 @@ public class WithdrawalServiceImpl implements WithdrawalService {
         String network = request.network().toUpperCase().trim();
 
         // 1. 2FA Verification
-        if (request.twoFactorCode() == null || request.twoFactorCode().trim().length() < 6) {
+        if (request.twoFactorCode() == null || !request.twoFactorCode().matches("\\d{6}")) {
             throw new IllegalArgumentException("Invalid 2FA security authentication code");
         }
 

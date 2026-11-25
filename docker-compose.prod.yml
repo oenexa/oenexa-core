@@ -46,7 +46,7 @@ services:
       - SPRING_PROFILES_ACTIVE=prod
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/identity_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf-8&useSSL=false
       - SPRING_DATASOURCE_USERNAME=${IDENTITY_DB_USER:-oenexa}
-      - SPRING_DATASOURCE_PASSWORD=${IDENTITY_DB_PASSWORD:-oenexa_password}
+      - SPRING_DATASOURCE_PASSWORD=${IDENTITY_DB_PASSWORD:?IDENTITY_DB_PASSWORD required}
       - SPRING_JPA_HIBERNATE_DDL_AUTO=${SPRING_JPA_HIBERNATE_DDL_AUTO:-validate}
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
       - SPRING_REDIS_HOST=redis
@@ -74,7 +74,7 @@ services:
       - SPRING_PROFILES_ACTIVE=prod
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/asset_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf-8&useSSL=false
       - SPRING_DATASOURCE_USERNAME=oenexa
-      - SPRING_DATASOURCE_PASSWORD=oenexa_password
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:?MYSQL_PASSWORD required}
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
     depends_on:
       - mysql
@@ -95,7 +95,7 @@ services:
       - SERVER_PORT=8087
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/ledger_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf-8&useSSL=false
       - SPRING_DATASOURCE_USERNAME=oenexa
-      - SPRING_DATASOURCE_PASSWORD=oenexa_password
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:?MYSQL_PASSWORD required}
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
     depends_on:
       - mysql
@@ -116,7 +116,7 @@ services:
       - SERVER_PORT=8088
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/oenexa_monitoring?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf-8&useSSL=false
       - SPRING_DATASOURCE_USERNAME=oenexa
-      - SPRING_DATASOURCE_PASSWORD=oenexa_password
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:?MYSQL_PASSWORD required}
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
     depends_on:
       - mysql
@@ -136,7 +136,7 @@ services:
       - SPRING_PROFILES_ACTIVE=prod
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/oenexa_exchange_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf-8&useSSL=false
       - SPRING_DATASOURCE_USERNAME=oenexa
-      - SPRING_DATASOURCE_PASSWORD=oenexa_password
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:?MYSQL_PASSWORD required}
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
     depends_on:
       - mysql
@@ -174,7 +174,7 @@ services:
       - SPRING_PROFILES_ACTIVE=prod
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/oenexa_oms_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf-8&useSSL=false
       - SPRING_DATASOURCE_USERNAME=oenexa
-      - SPRING_DATASOURCE_PASSWORD=oenexa_password
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:?MYSQL_PASSWORD required}
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
     depends_on:
       - mysql
@@ -195,7 +195,7 @@ services:
       - SPRING_PROFILES_ACTIVE=prod
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/oenexa_settlement_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf-8&useSSL=false
       - SPRING_DATASOURCE_USERNAME=oenexa
-      - SPRING_DATASOURCE_PASSWORD=oenexa_password
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:?MYSQL_PASSWORD required}
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
     depends_on:
       - mysql
@@ -215,7 +215,7 @@ services:
       - SPRING_PROFILES_ACTIVE=prod
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/oenexa_portfolio_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf-8&useSSL=false
       - SPRING_DATASOURCE_USERNAME=oenexa
-      - SPRING_DATASOURCE_PASSWORD=oenexa_password
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:?MYSQL_PASSWORD required}
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
     depends_on:
       - mysql
@@ -235,7 +235,7 @@ services:
       - SPRING_PROFILES_ACTIVE=prod
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/oenexa_withdrawal_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf-8&useSSL=false
       - SPRING_DATASOURCE_USERNAME=oenexa
-      - SPRING_DATASOURCE_PASSWORD=oenexa_password
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:?MYSQL_PASSWORD required}
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
     depends_on:
       - mysql
@@ -256,7 +256,7 @@ services:
       - SERVER_PORT=8084
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/wallet_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf-8&useSSL=false
       - SPRING_DATASOURCE_USERNAME=oenexa
-      - SPRING_DATASOURCE_PASSWORD=oenexa_password
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:?MYSQL_PASSWORD required}
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
     depends_on:
       - mysql
@@ -298,10 +298,10 @@ services:
     ports:
       - "3307:3306"
     environment:
-      MYSQL_ROOT_PASSWORD: verysecret
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD required}
       MYSQL_DATABASE: identity_db
       MYSQL_USER: oenexa
-      MYSQL_PASSWORD: oenexa_password
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD required}
     volumes:
       - mysql_data:/var/lib/mysql
       - ./scripts/init-databases.sql:/docker-entrypoint-initdb.d/init.sql

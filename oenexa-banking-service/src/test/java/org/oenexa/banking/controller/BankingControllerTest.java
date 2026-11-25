@@ -9,6 +9,9 @@ import org.oenexa.banking.dto.request.InitiateTransferRequest;
 import org.oenexa.banking.dto.response.*;
 import org.oenexa.banking.entity.BankingRail;
 import org.oenexa.banking.entity.TransferEntity;
+import org.oenexa.banking.repository.fake.InMemoryBankLedgerRepository;
+import org.oenexa.banking.repository.fake.InMemoryBeneficiaryRepository;
+import org.oenexa.banking.repository.fake.InMemoryTransferRepository;
 import org.oenexa.banking.service.BankingService;
 import org.oenexa.banking.service.impl.BankingServiceImpl;
 import org.oenexa.common.dto.ApiResponse;
@@ -22,12 +25,20 @@ import static org.junit.jupiter.api.Assertions.*;
 @DisplayName("BankingController BDD Test Suite - Zero Mockito")
 class BankingControllerTest {
 
+    private static BankingController createController() {
+        BankingService bankingService = new BankingServiceImpl(
+                new InMemoryBeneficiaryRepository(),
+                new InMemoryTransferRepository(),
+                new InMemoryBankLedgerRepository()
+        );
+        return new BankingController(bankingService);
+    }
+
     @Test
     @DisplayName("Given valid transfer request DTO, When transfer endpoint is called, Then return 201 CREATED with ApiResponse envelope")
     void testTransferEndpoint_Success() {
-        BankingService bankingService = new BankingServiceImpl();
-        BankingController controller = new BankingController(bankingService);
-
+        // Given
+        BankingController controller = createController();
         InitiateTransferRequest request = InitiateTransferRequest.builder()
                 .userId(1L)
                 .bankAccountId(2L)
@@ -38,8 +49,10 @@ class BankingControllerTest {
                 .reference("REF-1")
                 .build();
 
+        // When
         ResponseEntity<ApiResponse<TransferResponse>> response = controller.transfer(request);
 
+        // Then
         assertNotNull(response);
         assertEquals(201, response.getStatusCode().value());
         assertNotNull(response.getBody());
@@ -55,11 +68,13 @@ class BankingControllerTest {
     @Test
     @DisplayName("Given valid IBAN query param, When validateIban is called, Then return 200 OK with validation DTO")
     void testValidateIbanEndpoint_Valid() {
-        BankingService bankingService = new BankingServiceImpl();
-        BankingController controller = new BankingController(bankingService);
+        // Given
+        BankingController controller = createController();
 
+        // When
         ResponseEntity<ApiResponse<IbanValidationResponse>> response = controller.validateIban("GB82WEST12345698765432");
 
+        // Then
         assertNotNull(response);
         assertEquals(200, response.getStatusCode().value());
         assertNotNull(response.getBody());
@@ -74,12 +89,14 @@ class BankingControllerTest {
     @Test
     @DisplayName("Given currency and rail, When getDepositInstructions endpoint is called, Then return 200 OK with virtual account details")
     void testGetDepositInstructionsEndpoint() {
-        BankingService bankingService = new BankingServiceImpl();
-        BankingController controller = new BankingController(bankingService);
+        // Given
+        BankingController controller = createController();
 
+        // When
         ResponseEntity<ApiResponse<BankDepositInstructionsDto>> response =
                 controller.getDepositInstructions(10L, "EUR", BankingRail.SEPA_INSTANT);
 
+        // Then
         assertNotNull(response);
         assertEquals(200, response.getStatusCode().value());
         assertNotNull(response.getBody());
@@ -93,20 +110,21 @@ class BankingControllerTest {
     @Test
     @DisplayName("Given ConfirmBankDepositRequest, When confirmDeposit is called, Then return 201 CREATED with deposit receipt")
     void testConfirmDepositEndpoint() {
-        BankingService bankingService = new BankingServiceImpl();
-        BankingController controller = new BankingController(bankingService);
-
+        // Given
+        BankingController controller = createController();
         ConfirmBankDepositRequest request = ConfirmBankDepositRequest.builder()
                 .userId(10L)
                 .amount(new BigDecimal("2500.00"))
                 .currency("EUR")
                 .bankingRail(BankingRail.SEPA_INSTANT)
                 .paymentReference("ONXC-EUR-10")
-                .senderLegalName("Alexander Vance")
+                .senderLegalName("Claire Moreau")
                 .build();
 
+        // When
         ResponseEntity<ApiResponse<BankDepositReceiptDto>> response = controller.confirmDeposit(request);
 
+        // Then
         assertNotNull(response);
         assertEquals(201, response.getStatusCode().value());
         assertNotNull(response.getBody());
@@ -119,22 +137,23 @@ class BankingControllerTest {
     @Test
     @DisplayName("Given InitiateBankWithdrawalRequest, When initiateWithdrawal is called, Then return 201 CREATED with withdrawal receipt")
     void testInitiateWithdrawalEndpoint() {
-        BankingService bankingService = new BankingServiceImpl();
-        BankingController controller = new BankingController(bankingService);
-
+        // Given
+        BankingController controller = createController();
         InitiateBankWithdrawalRequest request = InitiateBankWithdrawalRequest.builder()
                 .userId(10L)
                 .amount(new BigDecimal("500.00"))
                 .currency("EUR")
                 .bankingRail(BankingRail.SEPA_INSTANT)
-                .beneficiaryName("Alexander Vance")
+                .beneficiaryName("Claire Moreau")
                 .beneficiaryIban("FR7630006000011234567890189")
                 .beneficiaryBankName("BNP Paribas")
                 .twoFactorPin("123456")
                 .build();
 
+        // When
         ResponseEntity<ApiResponse<BankWithdrawalReceiptDto>> response = controller.initiateWithdrawal(request);
 
+        // Then
         assertNotNull(response);
         assertEquals(201, response.getStatusCode().value());
         assertNotNull(response.getBody());
@@ -149,23 +168,24 @@ class BankingControllerTest {
     @Test
     @DisplayName("Given AddBeneficiaryRequest, When addBeneficiary and getBeneficiaries are called, Then return 201 and 200 OK")
     void testBeneficiaryEndpoints() {
-        BankingService bankingService = new BankingServiceImpl();
-        BankingController controller = new BankingController(bankingService);
-
+        // Given
+        BankingController controller = createController();
         AddBeneficiaryRequest req = AddBeneficiaryRequest.builder()
                 .userId(77L)
-                .name("Alexander Vance")
+                .name("Claire Moreau")
                 .accountNumber("GB82WEST12345698765432")
                 .bankName("NatWest")
                 .build();
 
+        // When
         ResponseEntity<ApiResponse<BeneficiaryResponse>> addRes = controller.addBeneficiary(req);
+        ResponseEntity<ApiResponse<List<BeneficiaryResponse>>> listRes = controller.getBeneficiaries(77L);
+
+        // Then
         assertNotNull(addRes);
         assertEquals(201, addRes.getStatusCode().value());
-
-        ResponseEntity<ApiResponse<List<BeneficiaryResponse>>> listRes = controller.getBeneficiaries(77L);
         assertNotNull(listRes);
         assertEquals(200, listRes.getStatusCode().value());
-        assertFalse(listRes.getBody().getData().isEmpty());
+        assertEquals(1, listRes.getBody().getData().size());
     }
 }

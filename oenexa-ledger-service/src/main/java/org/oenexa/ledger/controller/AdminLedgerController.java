@@ -4,6 +4,7 @@ import org.oenexa.common.dto.ApiResponse;
 import org.oenexa.ledger.dto.AuditReconciliationResponse;
 import org.oenexa.ledger.service.LedgerService;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -17,6 +18,7 @@ public class AdminLedgerController {
     }
 
     @GetMapping("/audit")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<AuditReconciliationResponse>> auditReconciliation(
             @RequestParam(required = false, defaultValue = "USDT") String currency) {
         AuditReconciliationResponse response = ledgerService.auditReconcile(currency);

@@ -36,13 +36,6 @@ class AuditControllerTest {
     }
 
     @Test
-    @DisplayName("Given default constructor, When instantiated, Then controller is not null")
-    void testDefaultConstructor() {
-        AuditController defaultController = new AuditController();
-        assertNotNull(defaultController);
-    }
-
-    @Test
     @DisplayName("Given valid RecordAuditRequest, When recordAudit called, Then return 201 CREATED with ApiResponse")
     void testRecordAuditEndpoint() {
         RecordAuditRequest request = RecordAuditRequest.builder()

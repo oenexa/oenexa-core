@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.oenexa.common.exception.ResourceNotFoundException;
 import org.oenexa.identity.dto.PersonalProfileDto;
 import org.oenexa.identity.dto.PersonalProfileRequest;
+import org.oenexa.identity.repository.fake.InMemoryIdentityCoreRepos.FakePersonalProfileRepository;
 import org.oenexa.identity.service.impl.PersonalProfileServiceImpl;
 
 import java.time.LocalDate;
@@ -15,12 +16,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class PersonalProfileServiceTest {
 
-    private IdentityManagementServiceTest.FakePersonalProfileRepository profileRepo;
+    private FakePersonalProfileRepository profileRepo;
     private PersonalProfileService profileService;
 
     @BeforeEach
     void setUp() {
-        profileRepo = new IdentityManagementServiceTest.FakePersonalProfileRepository();
+        profileRepo = new FakePersonalProfileRepository();
         profileService = new PersonalProfileServiceImpl(profileRepo);
     }
 

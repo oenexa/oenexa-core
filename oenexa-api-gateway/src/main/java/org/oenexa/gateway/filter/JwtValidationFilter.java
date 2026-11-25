@@ -1,50 +1,77 @@
 package org.oenexa.gateway.filter;
 
 import io.jsonwebtoken.Claims;
+import lombok.extern.slf4j.Slf4j;
+import org.oenexa.security.gateway.GatewayTrustVerifier;
 import org.oenexa.security.jwt.JwtTokenProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
-import java.util.Locale;
+import java.util.stream.Collectors;
 
+/**
+ * Edge JWT authentication filter. Blocks external /actuator access, strips spoofed identity/trust
+ * headers on all routes, verifies non-refresh JWTs, and propagates verified identity headers
+ * optionally signed with {@link GatewayTrustVerifier}.
+ */
+@Slf4j
 @Component
 public class JwtValidationFilter implements GlobalFilter, Ordered {
 
     private final JwtTokenProvider jwtTokenProvider;
+    private final String gatewayTrustSecret;
 
     public JwtValidationFilter(JwtTokenProvider jwtTokenProvider) {
+        this(jwtTokenProvider, "");
+    }
+
+    @Autowired
+    public JwtValidationFilter(
+            JwtTokenProvider jwtTokenProvider,
+            @Value("${oenexa.gateway.trust-secret:}") String gatewayTrustSecret
+    ) {
         this.jwtTokenProvider = jwtTokenProvider;
+        this.gatewayTrustSecret = gatewayTrustSecret != null ? gatewayTrustSecret : "";
+    }
+
+    @Override
+    public int getOrder() {
+        return -1;
     }
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         String path = exchange.getRequest().getURI().getPath();
 
-        // Always strip untrusted client identity headers at the gateway edge
-        var sanitizedRequestBuilder = exchange.getRequest().mutate()
-                .headers(headers -> List.copyOf(headers.headerNames()).stream()
-                        .filter(name -> {
-                            String lower = name.toLowerCase(Locale.ROOT);
-                            return lower.startsWith("x-user-") || lower.startsWith("x-oenexa-");
-                        })
-                        .forEach(headers::remove));
+        ServerHttpRequest.Builder requestBuilder = exchange.getRequest().mutate()
+                .headers(headers -> {
+                    headers.remove("X-User-Id");
+                    headers.remove("X-User-Roles");
+                    headers.remove("X-Oenexa-Sub");
+                    headers.remove("X-Oenexa-Kyc-Tier");
+                    headers.remove("X-Oenexa-Amr");
+                    headers.remove("X-Oenexa-Token-Id");
+                    headers.remove(GatewayTrustVerifier.HEADER_GATEWAY_SIGNATURE);
+                    headers.remove(GatewayTrustVerifier.HEADER_GATEWAY_TIMESTAMP);
+                });
 
-        // Block external access to Spring Boot Actuator endpoints at the edge
-        if (path.startsWith("/actuator/") || path.equals("/actuator")) {
+        if (path.startsWith("/actuator/") || "/actuator".equals(path)) {
             exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
             return exchange.getResponse().setComplete();
         }
 
-        // Skip auth check for public identity/discovery endpoints
         if (path.startsWith("/api/v1/auth/") || path.startsWith("/.well-known/")) {
-            return chain.filter(exchange.mutate().request(sanitizedRequestBuilder.build()).build());
+            return chain.filter(exchange.mutate().request(requestBuilder.build()).build());
         }
 
         String authHeader = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
@@ -65,51 +92,43 @@ public class JwtValidationFilter implements GlobalFilter, Ordered {
             return exchange.getResponse().setComplete();
         }
 
-        String userId = claims.getSubject();
-        String subUuid = claims.get("uuid", String.class);
-        String effectiveSub = (subUuid != null && !subUuid.isBlank()) ? subUuid : userId;
-
-        Object rawRoles = claims.get("roles");
-        String rolesHeader = rawRoles instanceof List<?> list
-                ? String.join(",", list.stream().map(String::valueOf).toList())
-                : "";
-
+        String subject = claims.getSubject();
+        String uuid = claims.get("uuid", String.class);
+        String resolvedSub = (uuid != null && !uuid.isBlank()) ? uuid : (subject != null ? subject : "");
+        String roles = joinClaimList(claims.get("roles"));
         String kycTier = claims.get("kyc_tier", String.class);
-        Object rawAmr = claims.get("amr");
-        String amrHeader = rawAmr instanceof List<?> list
-                ? String.join(",", list.stream().map(String::valueOf).toList())
-                : (rawAmr instanceof String s ? s : "");
-        String tokenId = claims.getId();
+        String amr = joinClaimList(claims.get("amr"));
+        String tokenId = claims.getId() != null ? claims.getId() : "";
 
-        // Pass verified identity claims to downstream microservices via trusted gateway headers
-        if (userId != null) {
-            sanitizedRequestBuilder.header("X-User-Id", userId);
-        }
-        if (effectiveSub != null) {
-            sanitizedRequestBuilder.header("X-Oenexa-Sub", effectiveSub);
-        }
-        if (!rolesHeader.isBlank()) {
-            sanitizedRequestBuilder.header("X-User-Roles", rolesHeader);
-        }
-        if (kycTier != null && !kycTier.isBlank()) {
-            sanitizedRequestBuilder.header("X-Oenexa-Kyc-Tier", kycTier);
-        }
-        if (!amrHeader.isBlank()) {
-            sanitizedRequestBuilder.header("X-Oenexa-Amr", amrHeader);
-        }
-        if (tokenId != null && !tokenId.isBlank()) {
-            sanitizedRequestBuilder.header("X-Oenexa-Token-Id", tokenId);
+        requestBuilder
+                .header("X-User-Id", subject != null ? subject : resolvedSub)
+                .header("X-Oenexa-Sub", resolvedSub)
+                .header("X-User-Roles", roles)
+                .header("X-Oenexa-Kyc-Tier", kycTier != null ? kycTier : "TIER0")
+                .header("X-Oenexa-Amr", amr)
+                .header("X-Oenexa-Token-Id", tokenId);
+
+        if (!gatewayTrustSecret.isBlank()) {
+            long ts = System.currentTimeMillis();
+            String sig = GatewayTrustVerifier.signIdentityHeaders(
+                    resolvedSub,
+                    subject != null ? subject : resolvedSub,
+                    roles,
+                    ts,
+                    gatewayTrustSecret
+            );
+            requestBuilder
+                    .header(GatewayTrustVerifier.HEADER_GATEWAY_TIMESTAMP, String.valueOf(ts))
+                    .header(GatewayTrustVerifier.HEADER_GATEWAY_SIGNATURE, sig);
         }
 
-        ServerWebExchange modifiedExchange = exchange.mutate()
-                .request(sanitizedRequestBuilder.build())
-                .build();
-
-        return chain.filter(modifiedExchange);
+        return chain.filter(exchange.mutate().request(requestBuilder.build()).build());
     }
 
-    @Override
-    public int getOrder() {
-        return -1;
+    private static String joinClaimList(Object claimValue) {
+        if (claimValue instanceof List<?> list) {
+            return list.stream().map(String::valueOf).collect(Collectors.joining(","));
+        }
+        return "";
     }
 }

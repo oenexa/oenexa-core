@@ -22,6 +22,7 @@ import org.oenexa.compliance.service.BlockchainComplianceService;
 import org.oenexa.compliance.service.TravelRuleService;
 import org.springframework.http.ResponseEntity;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -59,7 +60,7 @@ public class BlockchainComplianceControllerTest {
     @DisplayName("Given tx evaluation request, When evaluateTransaction called, Then evaluation response returned")
     void testEvaluateTransaction() {
         OnChainTransactionEvaluationRequest req = new OnChainTransactionEvaluationRequest(
-                "0xtx1", "ETH", "USDT", "0xfrom", "0xto", 50.0, 50.0, "c-1"
+                "0xtx1", "ETH", "USDT", "0xfrom", "0xto", new BigDecimal("50.0"), new BigDecimal("50.0"), "c-1"
         );
 
         ResponseEntity<ApiResponse<OnChainTransactionEvaluationResponse>> resp = controller.evaluateTransaction(req);
@@ -78,7 +79,7 @@ public class BlockchainComplianceControllerTest {
     @DisplayName("Given travel rule initiate request, When initiateTravelRule called, Then transfer returned")
     void testInitiateTravelRule() {
         TravelRuleInitiateRequest req = new TravelRuleInitiateRequest(
-                "0xtx1", "ETH", "USDT", 5000.0, 5000.0,
+                "0xtx1", "ETH", "USDT", new BigDecimal("5000.0"), new BigDecimal("5000.0"),
                 "c-1", "Alice", "0xalice", "123 St", "US", "P1", "PASSPORT", "VASP-1",
                 "Bob", "0xbob", "US", "VASP-2"
         );
@@ -158,7 +159,7 @@ public class BlockchainComplianceControllerTest {
         @Override
         public TravelRuleTransferDto verifyTravelRule(TravelRuleVerificationRequest request) {
             return new TravelRuleTransferDto(
-                    request.transferId(), "0xtx", "ETH", "USDT", 5000.0, 5000.0, "c-1",
+                    request.transferId(), "0xtx", "ETH", "USDT", new BigDecimal("5000.0"), new BigDecimal("5000.0"), "c-1",
                     "Alice", "0xalice", "VASP-1", "VASP1", "Bob", "0xbob", "VASP-2", "VASP2",
                     "APPROVE".equalsIgnoreCase(request.decision()) ? TravelRuleStatus.COMPLETED : TravelRuleStatus.REJECTED,
                     null, "{}", "SIG-4", LocalDateTime.now(), LocalDateTime.now()
@@ -168,7 +169,7 @@ public class BlockchainComplianceControllerTest {
         @Override
         public TravelRuleTransferDto getTransfer(String transferId) {
             return new TravelRuleTransferDto(
-                    transferId, "0xtx", "ETH", "USDT", 5000.0, 5000.0, "c-1",
+                    transferId, "0xtx", "ETH", "USDT", new BigDecimal("5000.0"), new BigDecimal("5000.0"), "c-1",
                     "Alice", "0xalice", "VASP-1", "VASP1", "Bob", "0xbob", "VASP-2", "VASP2",
                     TravelRuleStatus.VASP_VERIFIED, null, "{}", "SIG-5", LocalDateTime.now(), LocalDateTime.now()
             );

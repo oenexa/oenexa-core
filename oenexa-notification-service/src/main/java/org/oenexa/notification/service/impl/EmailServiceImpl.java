@@ -51,7 +51,7 @@ public class EmailServiceImpl implements EmailService {
             }
         }
 
-        // 2. Fallover to backup provider (SendGrid)
+        // 2. Fall over to back up provider (SendGrid)
         log.warn("Primary email provider failed. Initiating automated failover to secondary provider...");
         if (fallbackEmailProvider != null) {
             try {

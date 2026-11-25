@@ -2,6 +2,8 @@ package org.oenexa.compliance.dto;
 
 import jakarta.validation.constraints.NotBlank;
 
+import java.math.BigDecimal;
+
 public record BlockchainScreeningRequest(
     @NotBlank(message = "Wallet address is required")
     String walletAddress,
@@ -10,8 +12,8 @@ public record BlockchainScreeningRequest(
     String network,
 
     String assetSymbol,
-    Double amount,
-    Double usdValue,
+    BigDecimal amount,
+    BigDecimal usdValue,
 
     boolean checkMixerExposure,
     boolean checkDarknetExposure,
@@ -26,6 +28,6 @@ public record BlockchainScreeningRequest(
             boolean checkDarknetExposure,
             boolean checkSanctionExposure
     ) {
-        this(walletAddress, network, "ETH", 0.0, 0.0, checkMixerExposure, checkDarknetExposure, checkSanctionExposure, false, null);
+        this(walletAddress, network, "ETH", BigDecimal.ZERO, BigDecimal.ZERO, checkMixerExposure, checkDarknetExposure, checkSanctionExposure, false, null);
     }
 }

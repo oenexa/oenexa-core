@@ -8,6 +8,8 @@ import org.oenexa.common.exception.ResourceNotFoundException;
 import org.oenexa.identity.dto.DocumentUploadDtoRequest;
 import org.oenexa.identity.dto.DocumentVerificationDtoRequest;
 import org.oenexa.identity.dto.IdentityDocumentDto;
+import org.oenexa.identity.repository.fake.InMemoryIdentityVerificationRepos.FakeIdentityDocumentRepository;
+import org.oenexa.identity.repository.fake.InMemoryIdentityVerificationRepos.FakeIdentityEventPublisher;
 import org.oenexa.identity.service.impl.IdentityDocumentServiceImpl;
 
 import java.time.LocalDate;
@@ -18,14 +20,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class IdentityDocumentServiceTest {
 
-    private IdentityManagementServiceTest.FakeIdentityDocumentRepository docRepo;
-    private IdentityManagementServiceTest.FakeIdentityEventPublisher eventPublisher;
+    private FakeIdentityDocumentRepository docRepo;
+    private FakeIdentityEventPublisher eventPublisher;
     private IdentityDocumentService docService;
 
     @BeforeEach
     void setUp() {
-        docRepo = new IdentityManagementServiceTest.FakeIdentityDocumentRepository();
-        eventPublisher = new IdentityManagementServiceTest.FakeIdentityEventPublisher();
+        docRepo = new FakeIdentityDocumentRepository();
+        eventPublisher = new FakeIdentityEventPublisher();
         docService = new IdentityDocumentServiceImpl(docRepo, eventPublisher);
     }
 

@@ -7,15 +7,14 @@ import org.oenexa.compliance.dto.FraudAction;
 import org.oenexa.compliance.dto.FraudRiskTier;
 import org.oenexa.compliance.dto.TransactionFraudEvaluationRequest;
 import org.oenexa.compliance.dto.TransactionFraudEvaluationResponse;
+import org.oenexa.compliance.service.helper.ComplianceAuditSigner;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -23,7 +22,19 @@ import java.util.UUID;
 @Component
 public class FraudEvaluationEngine {
 
-    private static final String DEFAULT_SECRET = "OENEXA-BANKING-FRAUD-ENGINE-SECRET-KEY-2026";
+    private static final BigDecimal HIGH_AMOUNT_MULTIPLIER = new BigDecimal("5.0");
+    private static final BigDecimal HIGH_VELOCITY_MULTIPLIER = new BigDecimal("3.0");
+
+    private final ComplianceAuditSigner auditSigner;
+
+    public FraudEvaluationEngine() {
+        this(new ComplianceAuditSigner());
+    }
+
+    @Autowired
+    public FraudEvaluationEngine(ComplianceAuditSigner auditSigner) {
+        this.auditSigner = auditSigner;
+    }
 
     public TransactionFraudEvaluationResponse evaluateTransaction(TransactionFraudEvaluationRequest req) {
         int score = 50;
@@ -71,11 +82,16 @@ public class FraudEvaluationEngine {
 
         // 3. Transaction Volume Anomaly
         int anomalyScore = 0;
-        if (req.average30dVolume() > 0 && req.amount() >= (req.average30dVolume() * 5.0)) {
+        BigDecimal amount = req.amount() != null ? req.amount() : BigDecimal.ZERO;
+        BigDecimal rolling1h = req.rolling1hVolume() != null ? req.rolling1hVolume() : BigDecimal.ZERO;
+        BigDecimal avg30d = req.average30dVolume() != null ? req.average30dVolume() : BigDecimal.ZERO;
+        if (avg30d.compareTo(BigDecimal.ZERO) > 0
+                && amount.compareTo(avg30d.multiply(HIGH_AMOUNT_MULTIPLIER)) >= 0) {
             anomalyScore += 250;
             signals.add("TRANSACTION_AMOUNT_500PCT_ABOVE_HISTORICAL_AVERAGE");
         }
-        if (req.average30dVolume() > 0 && req.rolling1hVolume() >= (req.average30dVolume() * 3.0)) {
+        if (avg30d.compareTo(BigDecimal.ZERO) > 0
+                && rolling1h.compareTo(avg30d.multiply(HIGH_VELOCITY_MULTIPLIER)) >= 0) {
             anomalyScore += 200;
             signals.add("ROLLING_1H_VOLUME_SURGE");
         }
@@ -187,16 +203,7 @@ public class FraudEvaluationEngine {
     }
 
     public String computeSignature(String payload, String algorithm) {
-        String algo = (algorithm != null && !algorithm.isBlank()) ? algorithm : "HmacSHA256";
-        try {
-            Mac mac = Mac.getInstance(algo);
-            SecretKeySpec key = new SecretKeySpec(DEFAULT_SECRET.getBytes(StandardCharsets.UTF_8), algo);
-            mac.init(key);
-            byte[] bytes = mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(bytes);
-        } catch (Exception e) {
-            return "SIG-FRAUD-FALLBACK-" + Math.abs(payload.hashCode());
-        }
+        return auditSigner.sign(payload, algorithm);
     }
 
     public String computeSignature(String payload) {

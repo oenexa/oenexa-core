@@ -6,6 +6,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.oenexa.exchange.dto.*;
 import org.oenexa.exchange.entity.*;
+import org.oenexa.security.jwt.JwtTokenProvider;
+import org.oenexa.security.model.UserPrincipal;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.ActiveProfiles;
@@ -16,6 +19,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -27,6 +31,9 @@ class ExchangeTradeControllerTest {
     @LocalServerPort
     private int port;
 
+    @Autowired
+    private JwtTokenProvider tokenProvider;
+
     private final HttpClient httpClient = HttpClient.newHttpClient();
     private final ObjectMapper objectMapper = new ObjectMapper()
             .registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule());
@@ -35,9 +42,24 @@ class ExchangeTradeControllerTest {
         return "http://localhost:" + port + "/api/v1/exchanges";
     }
 
+    private String authHeader() {
+        String token = tokenProvider.generateAccessToken(
+                UserPrincipal.builder()
+                        .id(101L)
+                        .uuid(UUID.randomUUID().toString())
+                        .email("trader@oenexa.com")
+                        .authorities(List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_USER")))
+                        .status(org.oenexa.common.constant.AccountStatus.ACTIVE)
+                        .enabled(true)
+                        .build()
+        );
+        return "Bearer " + token;
+    }
+
     @Test
-    @DisplayName("POST /api/v1/exchanges/{exchangeId}/orders places and executes order")
+    @DisplayName("Given order request, When posted with valid auth, Then order is placed and filled")
     void testPlaceOrderHttp() throws Exception {
+        // Given
         ExchangeOrderRequestDto reqPayload = new ExchangeOrderRequestDto(
             "HTTP-ORD-101",
             "BTC-USDT",
@@ -46,17 +68,19 @@ class ExchangeTradeControllerTest {
             new BigDecimal("68450.00"),
             new BigDecimal("1.5")
         );
-
         String json = objectMapper.writeValueAsString(reqPayload);
         HttpRequest req = HttpRequest.newBuilder()
             .uri(URI.create(getBaseUrl() + "/BINANCE/orders"))
             .header("Content-Type", "application/json")
+            .header("Authorization", authHeader())
             .POST(HttpRequest.BodyPublishers.ofString(json))
             .build();
 
+        // When
         HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
-        assertEquals(200, resp.statusCode());
 
+        // Then
+        assertEquals(200, resp.statusCode());
         ExchangeOrderResponseDto order = objectMapper.readValue(resp.body(), ExchangeOrderResponseDto.class);
         assertEquals("HTTP-ORD-101", order.clientOrderId());
         assertEquals(ExchangeId.BINANCE, order.exchangeId());
@@ -65,32 +89,40 @@ class ExchangeTradeControllerTest {
     }
 
     @Test
-    @DisplayName("DELETE /api/v1/exchanges/{exchangeId}/orders/{orderId} cancels order")
+    @DisplayName("Given active order, When cancel requested with valid auth, Then order is cancelled")
     void testCancelOrderHttp() throws Exception {
+        // Given
         HttpRequest req = HttpRequest.newBuilder()
             .uri(URI.create(getBaseUrl() + "/KRAKEN/orders/EXCH-ORD-777?symbol=BTC-USDT"))
+            .header("Authorization", authHeader())
             .DELETE()
             .build();
 
+        // When
         HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
-        assertEquals(200, resp.statusCode());
 
+        // Then
+        assertEquals(200, resp.statusCode());
         ExchangeOrderResponseDto order = objectMapper.readValue(resp.body(), ExchangeOrderResponseDto.class);
         assertEquals(ExchangeId.KRAKEN, order.exchangeId());
         assertEquals(ExchangeOrderStatus.CANCELLED, order.status());
     }
 
     @Test
-    @DisplayName("GET /api/v1/exchanges/{exchangeId}/balances returns multi-coin balances")
+    @DisplayName("Given exchange account, When balances queried with valid auth, Then multi-coin balances returned")
     void testGetBalancesHttp() throws Exception {
+        // Given
         HttpRequest req = HttpRequest.newBuilder()
             .uri(URI.create(getBaseUrl() + "/OKX/balances"))
+            .header("Authorization", authHeader())
             .GET()
             .build();
 
+        // When
         HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
-        assertEquals(200, resp.statusCode());
 
+        // Then
+        assertEquals(200, resp.statusCode());
         List<ExchangeBalanceDto> balances = objectMapper.readValue(resp.body(), new TypeReference<>() {});
         assertFalse(balances.isEmpty());
         assertEquals(ExchangeId.OKX, balances.get(0).exchangeId());

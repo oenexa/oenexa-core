@@ -10,9 +10,13 @@ import org.oenexa.asset.repository.AssetNetworkRepository;
 import org.oenexa.asset.repository.AssetRepository;
 import org.oenexa.asset.repository.FeeScheduleRepository;
 import org.oenexa.asset.service.AssetService;
+import org.oenexa.common.constant.AccountStatus;
+import org.oenexa.security.jwt.JwtTokenProvider;
+import org.oenexa.security.model.UserPrincipal;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.math.BigDecimal;
@@ -22,6 +26,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -49,6 +54,11 @@ class AssetControllerTest {
     @Autowired
     private FeeScheduleRepository feeRepository;
 
+    @Autowired
+    private JwtTokenProvider assetJwtTokenProvider;
+
+    private String userToken;
+
     private String getBaseUrl() {
         return "http://localhost:" + port + "/api/v1/assets";
     }
@@ -62,6 +72,15 @@ class AssetControllerTest {
         feeRepository.deleteAll();
         networkRepository.deleteAll();
         assetRepository.deleteAll();
+
+        userToken = assetJwtTokenProvider.generateAccessToken(UserPrincipal.builder()
+                .id(10L)
+                .uuid(UUID.randomUUID().toString())
+                .email("trader@oenexa.com")
+                .authorities(List.of(new SimpleGrantedAuthority("ROLE_USER")))
+                .enabled(true)
+                .status(AccountStatus.ACTIVE)
+                .build());
 
         // Seed BTC
         assetService.createAsset(CreateAssetRequest.builder()
@@ -148,10 +167,17 @@ class AssetControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/assets/BTC/validate-deposit - valid deposit")
+    @DisplayName("POST /api/v1/assets/BTC/validate-deposit - requires authentication and validates deposit")
     void testValidateDepositValid() throws Exception {
+        HttpRequest unauthenticated = HttpRequest.newBuilder()
+                .uri(URI.create(getBaseUrl() + "/BTC/validate-deposit?blockchain=BITCOIN&amount=0.001"))
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build();
+        assertEquals(401, httpClient.send(unauthenticated, HttpResponse.BodyHandlers.ofString()).statusCode());
+
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(getBaseUrl() + "/BTC/validate-deposit?blockchain=BITCOIN&amount=0.001"))
+                .header("Authorization", "Bearer " + userToken)
                 .POST(HttpRequest.BodyPublishers.noBody())
                 .build();
 
@@ -167,6 +193,7 @@ class AssetControllerTest {
     void testValidateDepositInvalidAmount() throws Exception {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(getBaseUrl() + "/BTC/validate-deposit?blockchain=BITCOIN&amount=0.00001"))
+                .header("Authorization", "Bearer " + userToken)
                 .POST(HttpRequest.BodyPublishers.noBody())
                 .build();
 

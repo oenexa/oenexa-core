@@ -13,4 +13,5 @@ public interface WalletTransactionRepository extends JpaRepository<WalletTransac
     List<WalletTransactionEntity> findByUserIdOrderByCreatedAtDesc(Long userId);
     Optional<WalletTransactionEntity> findByUuid(String uuid);
     List<WalletTransactionEntity> findByReferenceId(String referenceId);
+    boolean existsByReferenceIdIgnoreCase(String referenceId);
 }

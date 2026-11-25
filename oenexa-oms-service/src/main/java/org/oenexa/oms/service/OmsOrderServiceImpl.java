@@ -107,9 +107,9 @@ public class OmsOrderServiceImpl implements OmsOrderService {
         BigDecimal totalQty = parentOrder.getQuantity();
         // Dynamic SOR venues: Binance (50%), OKX (30%), Coinbase (20%)
         String[] venues = new String[]{"BINANCE", "OKX", "COINBASE"};
-        double[] ratios = totalQty.compareTo(new BigDecimal("2.0")) > 0
-            ? new double[]{0.50, 0.30, 0.20}
-            : new double[]{0.70, 0.30};
+        BigDecimal[] ratios = totalQty.compareTo(new BigDecimal("2.0")) > 0
+            ? new BigDecimal[]{new BigDecimal("0.50"), new BigDecimal("0.30"), new BigDecimal("0.20")}
+            : new BigDecimal[]{new BigDecimal("0.70"), new BigDecimal("0.30")};
 
         BigDecimal totalExecuted = BigDecimal.ZERO;
         BigDecimal totalCost = BigDecimal.ZERO;
@@ -118,9 +118,10 @@ public class OmsOrderServiceImpl implements OmsOrderService {
         for (int i = 0; i < ratios.length; i++) {
             BigDecimal alloc = (i == ratios.length - 1)
                 ? totalQty.subtract(totalExecuted)
-                : totalQty.multiply(BigDecimal.valueOf(ratios[i])).setScale(6, RoundingMode.HALF_UP);
+                : totalQty.multiply(ratios[i]).setScale(6, RoundingMode.HALF_UP);
 
-            BigDecimal venuePrice = executionPrice.multiply(BigDecimal.valueOf(1.0 + (i * 0.0001)))
+            BigDecimal venueMultiplier = BigDecimal.ONE.add(BigDecimal.valueOf(i).multiply(new BigDecimal("0.0001")));
+            BigDecimal venuePrice = executionPrice.multiply(venueMultiplier)
                 .setScale(4, RoundingMode.HALF_UP);
             BigDecimal cost = alloc.multiply(venuePrice);
             BigDecimal fee = cost.multiply(new BigDecimal("0.001")).setScale(6, RoundingMode.HALF_UP);

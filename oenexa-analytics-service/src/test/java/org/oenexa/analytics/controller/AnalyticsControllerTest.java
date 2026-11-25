@@ -32,12 +32,7 @@ class AnalyticsControllerTest {
         controller = new AnalyticsController(analyticsService);
     }
 
-    @Test
-    @DisplayName("Given default constructor, When instantiated, Then controller is not null")
-    void testDefaultConstructor() {
-        AnalyticsController defaultController = new AnalyticsController();
-        assertNotNull(defaultController);
-    }
+
 
     @Test
     @DisplayName("Given platform metrics requested, When getPlatformMetrics called, Then return 200 OK with ApiResponse")

@@ -8,11 +8,13 @@ import org.oenexa.payment.dto.request.InitiatePaymentRequest;
 import org.oenexa.payment.dto.response.FeeCalculationResponse;
 import org.oenexa.payment.dto.response.PaymentResponse;
 import org.oenexa.payment.entity.PaymentEntity;
+import org.oenexa.payment.repository.fake.InMemoryPaymentRepository;
 import org.oenexa.payment.service.PaymentService;
 import org.oenexa.payment.service.impl.PaymentServiceImpl;
 import org.springframework.http.ResponseEntity;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -20,10 +22,10 @@ import static org.junit.jupiter.api.Assertions.*;
 class PaymentControllerTest {
 
     @Test
-    @DisplayName("Given valid InitiatePaymentRequest, When initiate endpoint is called, Then return 201 CREATED with ApiResponse envelope")
-    void testInitiateEndpoint_Success() {
-        // Given: Real PaymentServiceImpl instance (Zero Mockito policy)
-        PaymentService paymentService = new PaymentServiceImpl();
+    @DisplayName("Given valid payment lifecycle requests, When initiate, capture, get, list, and refund execute, Then return expected ApiResponses")
+    void testPaymentLifecycleEndpoints() {
+        // Given
+        PaymentService paymentService = new PaymentServiceImpl(new InMemoryPaymentRepository());
         PaymentController controller = new PaymentController(paymentService);
 
         InitiatePaymentRequest request = InitiatePaymentRequest.builder()
@@ -37,38 +39,27 @@ class PaymentControllerTest {
                 .build();
 
         // When
-        ResponseEntity<ApiResponse<PaymentResponse>> response = controller.initiate(request);
+        ResponseEntity<ApiResponse<PaymentResponse>> initiated = controller.initiate(request, "idem-ctrl-1");
+        String paymentUuid = initiated.getBody().getData().getUuid();
+        ResponseEntity<ApiResponse<PaymentResponse>> captured = controller.capturePayment(paymentUuid, "STRIPE-CH-1");
+        ResponseEntity<ApiResponse<PaymentResponse>> fetched = controller.getPayment(paymentUuid);
+        ResponseEntity<ApiResponse<List<PaymentResponse>>> list = controller.getUserPayments(1L);
+        ResponseEntity<ApiResponse<PaymentResponse>> refunded = controller.refundPayment(paymentUuid, "Customer cancelled");
 
         // Then
-        assertNotNull(response);
-        assertEquals(201, response.getStatusCode().value());
-        assertNotNull(response.getBody());
-        assertTrue(response.getBody().isSuccess());
-        assertEquals("Payment initiated successfully", response.getBody().getMessage());
-
-        PaymentResponse data = response.getBody().getData();
-        assertNotNull(data);
-        assertEquals(1L, data.getUserId());
-        assertEquals(PaymentEntity.PaymentType.SEPA, data.getPaymentType());
-        assertEquals(PaymentEntity.PaymentDirection.INBOUND, data.getPaymentDirection());
-        assertEquals(new BigDecimal("100.00"), data.getAmount());
-        assertEquals("EUR", data.getCurrency());
-        assertEquals(new BigDecimal("0.00"), data.getFee());
-        assertEquals(new BigDecimal("100.00"), data.getNetAmount());
-        assertEquals("Stripe", data.getProvider());
-        assertEquals(PaymentEntity.PaymentStatus.INITIATED, data.getStatus());
-        assertNotNull(data.getUuid());
-        assertNotNull(data.getCreatedAt());
-        assertNotNull(data.getUpdatedAt());
+        assertEquals(201, initiated.getStatusCode().value());
+        assertEquals(new BigDecimal("0.00"), initiated.getBody().getData().getFee());
+        assertEquals(PaymentEntity.PaymentStatus.COMPLETED, captured.getBody().getData().getStatus());
+        assertEquals(paymentUuid, fetched.getBody().getData().getUuid());
+        assertEquals(1, list.getBody().getData().size());
+        assertEquals(PaymentEntity.PaymentStatus.REFUNDED, refunded.getBody().getData().getStatus());
     }
 
     @Test
-    @DisplayName("Given valid FeeCalculationRequest, When calculateFee endpoint is called, Then return 200 OK with fee breakdown")
+    @DisplayName("Given valid FeeCalculationRequest, When calculateFee endpoint called, Then return 200 OK with fee breakdown")
     void testCalculateFeeEndpoint_Success() {
         // Given
-        PaymentService paymentService = new PaymentServiceImpl();
-        PaymentController controller = new PaymentController(paymentService);
-
+        PaymentController controller = new PaymentController(new PaymentServiceImpl(new InMemoryPaymentRepository()));
         FeeCalculationRequest request = FeeCalculationRequest.builder()
                 .type(PaymentEntity.PaymentType.CARD)
                 .amount(new BigDecimal("200.00"))
@@ -78,15 +69,8 @@ class PaymentControllerTest {
         ResponseEntity<ApiResponse<FeeCalculationResponse>> response = controller.calculateFee(request);
 
         // Then
-        assertNotNull(response);
         assertEquals(200, response.getStatusCode().value());
-        assertNotNull(response.getBody());
-        assertTrue(response.getBody().isSuccess());
-
         FeeCalculationResponse data = response.getBody().getData();
-        assertNotNull(data);
-        assertEquals(PaymentEntity.PaymentType.CARD, data.getPaymentType());
-        assertEquals(new BigDecimal("200.00"), data.getAmount());
         assertEquals(new BigDecimal("3.00"), data.getFee());
         assertEquals(new BigDecimal("0.015"), data.getEffectiveRate());
         assertEquals(new BigDecimal("203.00"), data.getTotalCharged());

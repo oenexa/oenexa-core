@@ -67,12 +67,14 @@ class DateUtilsTest {
     }
 
     @Test
-    @DisplayName("Given DateUtils class, When constructor is invoked, Then instance is created for coverage")
+    @DisplayName("Given DateUtils class, When constructor and null edge cases are invoked, Then UTC guarantees are enforced")
     void testConstructor() {
         // Given & When
         DateUtils instance = new DateUtils();
 
         // Then
         assertNotNull(instance);
+        assertNotNull(DateUtils.nowUtc());
+        assertThrows(IllegalArgumentException.class, () -> DateUtils.toEpochMilli(null));
     }
 }

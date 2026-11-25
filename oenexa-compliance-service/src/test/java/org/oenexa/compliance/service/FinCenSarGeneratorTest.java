@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.oenexa.common.constant.AmlPatternType;
 import org.oenexa.compliance.dto.SarFilingRequest;
 import org.oenexa.compliance.entity.AmlAlertEntity;
+import org.oenexa.compliance.service.fake.ComplianceTestSecretHelper;
 
 import java.math.BigDecimal;
 
@@ -17,6 +18,7 @@ class FinCenSarGeneratorTest {
 
     @BeforeEach
     void setUp() {
+        ComplianceTestSecretHelper.ensureTestSecret();
         generator = new FinCenSarGenerator();
     }
 

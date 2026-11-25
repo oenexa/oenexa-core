@@ -27,7 +27,15 @@ public class CoinMarketDataServiceImpl implements CoinMarketDataService {
 
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
-    private final Map<String, CoinMarketStats> cache = new ConcurrentHashMap<>();
+    private static final int MAX_CACHE_ENTRIES = 500;
+    private final Map<String, CoinMarketStats> cache = Collections.synchronizedMap(
+            new LinkedHashMap<>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, CoinMarketStats> eldest) {
+                    return size() > MAX_CACHE_ENTRIES;
+                }
+            }
+    );
     private volatile long lastFetchTime = 0;
     private static final long CACHE_TTL_MS = 15_000; // 15 seconds cache
 
@@ -249,13 +257,14 @@ public class CoinMarketDataServiceImpl implements CoinMarketDataService {
                     }
                     // Anchored stablecoin USDT
                     cache.put("USDT", BENCHMARK_FALLBACKS.get("USDT"));
-                    lastFetchTime = now;
                     log.debug("Successfully refreshed live market data from Binance 24hr API");
                 }
             }
         } catch (Exception e) {
             log.debug("Binance 24hr API unreachable ({}); using institutional benchmark cache", e.getMessage());
             // Benchmark fallbacks remain active in cache
+        } finally {
+            lastFetchTime = now;
         }
     }
 

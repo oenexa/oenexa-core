@@ -4,12 +4,16 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.oenexa.security.jwt.JwtTokenProvider;
+import org.oenexa.security.model.UserPrincipal;
 import org.oenexa.settlement.dto.ExchangeObligationDto;
 import org.oenexa.settlement.dto.SettleTradeRequest;
 import org.oenexa.settlement.dto.SettlementResponseDto;
 import org.oenexa.settlement.entity.SettlementStatus;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.math.BigDecimal;
@@ -30,6 +34,9 @@ class SettlementControllerTest {
     @LocalServerPort
     private int port;
 
+    @Autowired
+    private JwtTokenProvider tokenProvider;
+
     private final HttpClient httpClient = HttpClient.newHttpClient();
     private final ObjectMapper objectMapper = new ObjectMapper()
             .registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule());
@@ -38,9 +45,69 @@ class SettlementControllerTest {
         return "http://localhost:" + port + "/api/v1/settlement";
     }
 
+    private String userToken() {
+        return "Bearer " + tokenProvider.generateAccessToken(
+                UserPrincipal.builder()
+                        .id(10L)
+                        .uuid(UUID.randomUUID().toString())
+                        .email("trader@oenexa.com")
+                        .authorities(List.of(new SimpleGrantedAuthority("ROLE_USER")))
+                        .status(org.oenexa.common.constant.AccountStatus.ACTIVE)
+                        .enabled(true)
+                        .build()
+        );
+    }
+
+    private String adminToken() {
+        return "Bearer " + tokenProvider.generateAccessToken(
+                UserPrincipal.builder()
+                        .id(1L)
+                        .uuid(UUID.randomUUID().toString())
+                        .email("admin@oenexa.com")
+                        .authorities(List.of(new SimpleGrantedAuthority("ROLE_ADMIN")))
+                        .status(org.oenexa.common.constant.AccountStatus.ACTIVE)
+                        .enabled(true)
+                        .build()
+        );
+    }
+
     @Test
-    @DisplayName("POST /api/v1/settlement/trades settles trade over real HTTP")
+    @DisplayName("Given unauthenticated request, When obligations accessed, Then return 401 Unauthorized")
+    void testUnauthenticatedAccess() throws Exception {
+        // Given
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(getBaseUrl() + "/obligations"))
+                .GET()
+                .build();
+
+        // When
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+
+        // Then
+        assertEquals(401, resp.statusCode());
+    }
+
+    @Test
+    @DisplayName("Given regular user token, When obligations accessed, Then return 403 Forbidden")
+    void testForbiddenForNonAdmin() throws Exception {
+        // Given
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(getBaseUrl() + "/obligations"))
+                .header("Authorization", userToken())
+                .GET()
+                .build();
+
+        // When
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+
+        // Then
+        assertEquals(403, resp.statusCode());
+    }
+
+    @Test
+    @DisplayName("Given trade settlement request, When submitted over HTTP with auth, Then settle trade")
     void testSettleTradeHttp() throws Exception {
+        // Given
         String tradeId = "http-trade-" + UUID.randomUUID();
         String orderId = "http-order-" + UUID.randomUUID();
         String buyerId = "http-user-buyer";
@@ -64,12 +131,15 @@ class SettlementControllerTest {
         HttpRequest req = HttpRequest.newBuilder()
             .uri(URI.create(getBaseUrl() + "/trades"))
             .header("Content-Type", "application/json")
+            .header("Authorization", userToken())
             .POST(HttpRequest.BodyPublishers.ofString(json))
             .build();
 
+        // When
         HttpResponse<String> response = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
-        assertEquals(200, response.statusCode());
 
+        // Then
+        assertEquals(200, response.statusCode());
         SettlementResponseDto dto = objectMapper.readValue(response.body(), SettlementResponseDto.class);
         assertEquals(tradeId, dto.tradeId());
         assertEquals("ETH", dto.baseCurrency());
@@ -83,6 +153,7 @@ class SettlementControllerTest {
         // GET /api/v1/settlement/trades/{tradeId}
         HttpRequest getReq = HttpRequest.newBuilder()
             .uri(URI.create(getBaseUrl() + "/trades/" + tradeId))
+            .header("Authorization", userToken())
             .GET()
             .build();
         HttpResponse<String> getRes = httpClient.send(getReq, HttpResponse.BodyHandlers.ofString());
@@ -93,6 +164,7 @@ class SettlementControllerTest {
         // GET /api/v1/settlement/user/{userId}
         HttpRequest userReq = HttpRequest.newBuilder()
             .uri(URI.create(getBaseUrl() + "/user/" + buyerId))
+            .header("Authorization", userToken())
             .GET()
             .build();
         HttpResponse<String> userRes = httpClient.send(userReq, HttpResponse.BodyHandlers.ofString());
@@ -106,8 +178,9 @@ class SettlementControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/v1/settlement/obligations and reconcile over HTTP")
+    @DisplayName("Given obligations endpoint, When queried by admin, Then return and reconcile over HTTP")
     void testObligationsAndReconcileHttp() throws Exception {
+        // Given
         String exchangeId = "kraken";
         String tradeId = "http-ext-" + UUID.randomUUID();
 
@@ -129,17 +202,21 @@ class SettlementControllerTest {
         HttpRequest req = HttpRequest.newBuilder()
             .uri(URI.create(getBaseUrl() + "/trades"))
             .header("Content-Type", "application/json")
+            .header("Authorization", userToken())
             .POST(HttpRequest.BodyPublishers.ofString(json))
             .build();
         HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
         assertEquals(200, res.statusCode());
 
-        // GET obligations
+        // When GET obligations with admin token
         HttpRequest obReq = HttpRequest.newBuilder()
             .uri(URI.create(getBaseUrl() + "/obligations"))
+            .header("Authorization", adminToken())
             .GET()
             .build();
         HttpResponse<String> obRes = httpClient.send(obReq, HttpResponse.BodyHandlers.ofString());
+
+        // Then
         assertEquals(200, obRes.statusCode());
         List<ExchangeObligationDto> obligations = objectMapper.readValue(
             obRes.body(),
@@ -147,15 +224,16 @@ class SettlementControllerTest {
         );
         assertTrue(obligations.stream().anyMatch(o -> o.exchangeId().equals(exchangeId)));
 
-        // POST reconcile
+        // When POST reconcile with admin token
         HttpRequest recReq = HttpRequest.newBuilder()
-            .uri(URI.create(getBaseUrl() + "/obligations/reconcile?exchangeId=kraken&currency=USDT&clearAmount=3000.00"))
-            .header("Content-Type", "application/json")
+            .uri(URI.create(getBaseUrl() + "/obligations/reconcile?exchangeId=" + exchangeId + "&currency=USDT&clearAmount=1000.00"))
+            .header("Authorization", adminToken())
             .POST(HttpRequest.BodyPublishers.noBody())
             .build();
         HttpResponse<String> recRes = httpClient.send(recReq, HttpResponse.BodyHandlers.ofString());
         assertEquals(200, recRes.statusCode());
         ExchangeObligationDto recDto = objectMapper.readValue(recRes.body(), ExchangeObligationDto.class);
-        assertEquals(new BigDecimal("0.00000000"), recDto.netObligationAmount());
+        assertEquals(exchangeId, recDto.exchangeId());
+        assertEquals(new BigDecimal("2000.00000000"), recDto.netObligationAmount());
     }
 }

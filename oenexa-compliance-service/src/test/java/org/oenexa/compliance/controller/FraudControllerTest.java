@@ -16,6 +16,7 @@ import org.oenexa.compliance.dto.TransactionFraudEvaluationResponse;
 import org.oenexa.compliance.service.FraudDetectionService;
 import org.springframework.http.ResponseEntity;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -62,7 +63,7 @@ class FraudControllerTest {
     @DisplayName("Given valid transaction evaluation request, When evaluateTransactionFraud called, Then response returned")
     void testEvaluateTransactionFraud() {
         TransactionFraudEvaluationRequest request = new TransactionFraudEvaluationRequest(
-                "c-1", "tx-1", 100.0, "USD", "PAYMENT", "1.1.1.1", "fp-1", "US", "US"
+                "c-1", "tx-1", new BigDecimal("100.00"), "USD", "PAYMENT", "1.1.1.1", "fp-1", "US", "US"
         );
 
         ResponseEntity<ApiResponse<TransactionFraudEvaluationResponse>> response = controller.evaluateTransactionFraud(request);

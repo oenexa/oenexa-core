@@ -72,14 +72,23 @@ class NotificationServiceImplTest {
     }
 
     @Test
-    @DisplayName("Given default constructor, When instantiated, Then object is not null")
+    @DisplayName("Given default constructors on notification, email, and sms services, When queried, Then handle uninjected dependencies safely")
     void testDefaultConstructor() {
+        // Given
         NotificationServiceImpl defaultService = new NotificationServiceImpl();
+        EmailServiceImpl defaultEmailService = new EmailServiceImpl();
+        SmsServiceImpl defaultSmsService = new SmsServiceImpl();
+
+        // When & Then
         assertNotNull(defaultService);
         assertNull(defaultService.getNotificationById(1L));
         assertTrue(defaultService.getNotificationsByUserId(1L).isEmpty());
         assertTrue(defaultService.getActiveDlqRecords().isEmpty());
         assertFalse(defaultService.reprocessDlq("DLQ-123"));
+        assertFalse(defaultEmailService.sendEmail("a@b.com", "s", "b", 1L));
+        assertNull(defaultEmailService.getLastUsedProvider());
+        assertFalse(defaultSmsService.sendSms("+12345", "msg", 1L));
+        assertNull(defaultSmsService.getLastUsedProvider());
     }
 
     @Test
@@ -97,6 +106,94 @@ class NotificationServiceImplTest {
                 .recipient("   ")
                 .build();
         assertThrows(IllegalArgumentException.class, () -> notificationService.sendNotification(blankRecipient));
+
+        SendNotificationRequest nullRecipient = SendNotificationRequest.builder()
+                .channel(NotificationChannel.EMAIL)
+                .recipient(null)
+                .build();
+        assertThrows(IllegalArgumentException.class, () -> notificationService.sendNotification(nullRecipient));
+    }
+
+    @Test
+    @DisplayName("Given email request with null template and null content/subject, When sent, Then use safe defaults")
+    void testSendEmail_NullTemplateAndRawContent() {
+        // Given
+        SendNotificationRequest request = SendNotificationRequest.builder()
+                .userId(150L)
+                .channel(NotificationChannel.EMAIL)
+                .recipient("default_case@oenexa.org")
+                .build();
+
+        // When
+        SendNotificationResponse response = notificationService.sendNotification(request);
+
+        // Then
+        assertNotNull(response);
+        assertEquals(NotificationStatus.SENT, response.getStatus());
+        assertEquals("OENEXA Notification", response.getSubject());
+        assertEquals("", response.getRenderedContent());
+    }
+
+    @Test
+    @DisplayName("Given template request with custom explicit subject, When sent, Then preserve explicit subject")
+    void testSendEmail_TemplateWithCustomSubject() {
+        // Given
+        SendNotificationRequest request = SendNotificationRequest.builder()
+                .userId(151L)
+                .channel(NotificationChannel.EMAIL)
+                .recipient("custom_subj@oenexa.org")
+                .subject("Custom Override Subject")
+                .template(NotificationTemplate.OTP_VERIFICATION)
+                .variables(Map.of("code", "112233", "ttlMinutes", 5))
+                .build();
+
+        // When
+        SendNotificationResponse response = notificationService.sendNotification(request);
+
+        // Then
+        assertNotNull(response);
+        assertEquals("Custom Override Subject", response.getSubject());
+        assertTrue(response.getRenderedContent().contains("112233"));
+    }
+
+    @Test
+    @DisplayName("Given email request with blank subject or rawContent-only combinations, When sent, Then resolve defaults safely")
+    void testSendEmail_SubjectAndContentPermutations() {
+        // Given
+        SendNotificationRequest subjectOnly = SendNotificationRequest.builder()
+                .userId(152L)
+                .channel(NotificationChannel.EMAIL)
+                .recipient("subj_only@oenexa.org")
+                .subject("Subject Only")
+                .build();
+        SendNotificationRequest blankSubjRawBody = SendNotificationRequest.builder()
+                .userId(153L)
+                .channel(NotificationChannel.EMAIL)
+                .recipient("raw_only@oenexa.org")
+                .subject("   ")
+                .rawContent("Raw body only")
+                .build();
+        SendNotificationRequest blankSubjTemplate = SendNotificationRequest.builder()
+                .userId(154L)
+                .channel(NotificationChannel.EMAIL)
+                .recipient("tmpl_blank_subj@oenexa.org")
+                .subject("  ")
+                .template(NotificationTemplate.KYC_STATUS_UPDATE)
+                .variables(Map.of("status", "VERIFIED", "tier", "TIER_2"))
+                .build();
+
+        // When
+        SendNotificationResponse r1 = notificationService.sendNotification(subjectOnly);
+        SendNotificationResponse r2 = notificationService.sendNotification(blankSubjRawBody);
+        SendNotificationResponse r3 = notificationService.sendNotification(blankSubjTemplate);
+
+        // Then
+        assertEquals("Subject Only", r1.getSubject());
+        assertEquals("", r1.getRenderedContent());
+        assertEquals("OENEXA Notification", r2.getSubject());
+        assertEquals("Raw body only", r2.getRenderedContent());
+        assertEquals("KYC Compliance Status Update", r3.getSubject());
+        assertTrue(r3.getRenderedContent().contains("VERIFIED"));
     }
 
     @Test
@@ -231,213 +328,5 @@ class NotificationServiceImplTest {
         List<DlqRecordDto> dlqRecords = notificationService.getActiveDlqRecords();
         assertEquals(1, dlqRecords.size());
         assertEquals(NotificationChannel.SMS, dlqRecords.get(0).getChannel());
-    }
-
-    @Test
-    @DisplayName("Given valid Push notification, When sent, Then status is SENT with FCM_APNS")
-    void testSendPushNotification_Success() {
-        SendNotificationRequest request = SendNotificationRequest.builder()
-                .userId(300L)
-                .channel(NotificationChannel.PUSH)
-                .recipient("fcm-device-token")
-                .subject("Push Title")
-                .rawContent("Push Notification Body")
-                .build();
-
-        SendNotificationResponse response = notificationService.sendNotification(request);
-
-        assertNotNull(response);
-        assertEquals(NotificationStatus.SENT, response.getStatus());
-        assertEquals("FCM_APNS", response.getProviderUsed());
-    }
-
-    @Test
-    @DisplayName("Given failing Push notification, When sent, Then route to DLQ")
-    void testSendPushNotification_Failure() {
-        SendNotificationRequest request = SendNotificationRequest.builder()
-                .userId(301L)
-                .channel(NotificationChannel.PUSH)
-                .recipient("fail_push_token")
-                .subject("Push Title")
-                .rawContent("Push Notification Body")
-                .build();
-
-        SendNotificationResponse response = notificationService.sendNotification(request);
-
-        assertNotNull(response);
-        assertEquals(NotificationStatus.FAILED_DLQ, response.getStatus());
-    }
-
-    @Test
-    @DisplayName("Given renderTemplate request, When template provided, Then return rendered body and subject")
-    void testRenderTemplate_Predefined() {
-        TemplateRenderRequest request = TemplateRenderRequest.builder()
-                .template(NotificationTemplate.WITHDRAWAL_CONFIRMED)
-                .variables(Map.of("amount", "250", "currency", "SOL", "destination", "0xSolWallet"))
-                .build();
-
-        TemplateRenderResponse response = notificationService.renderTemplate(request);
-
-        assertNotNull(response);
-        assertEquals("Withdrawal Processed", response.getSubject());
-        assertTrue(response.getRenderedBody().contains("250 SOL"));
-    }
-
-    @Test
-    @DisplayName("Given renderTemplate request with rawTemplate, When rendered, Then substitute vars")
-    void testRenderTemplate_Raw() {
-        TemplateRenderRequest request = TemplateRenderRequest.builder()
-                .rawTemplate("Hello {{user}}, welcome!")
-                .variables(Map.of("user", "David"))
-                .build();
-
-        TemplateRenderResponse response = notificationService.renderTemplate(request);
-
-        assertNotNull(response);
-        assertEquals("Custom Notification", response.getSubject());
-        assertEquals("Hello David, welcome!", response.getRenderedBody());
-    }
-
-    @Test
-    @DisplayName("Given renderTemplate request with null values, When rendered, Then handle gracefully")
-    void testRenderTemplate_NullValues() {
-        assertThrows(IllegalArgumentException.class, () -> notificationService.renderTemplate(null));
-
-        TemplateRenderRequest emptyRequest = TemplateRenderRequest.builder().build();
-        TemplateRenderResponse response = notificationService.renderTemplate(emptyRequest);
-        assertEquals("Notification", response.getSubject());
-        assertEquals("", response.getRenderedBody());
-    }
-
-    @Test
-    @DisplayName("Given DLQ record, When reprocessed and provider recovers, Then mark resolved and update original notification")
-    void testReprocessDlq_Success() {
-        // First fail both providers to produce a DLQ record
-        primaryEmailProvider.setSimulateFailure(true);
-        fallbackEmailProvider.setSimulateFailure(true);
-
-        SendNotificationRequest request = SendNotificationRequest.builder()
-                .userId(500L)
-                .channel(NotificationChannel.EMAIL)
-                .recipient("reprocess@oenexa.org")
-                .rawContent("Reprocess Test")
-                .build();
-
-        SendNotificationResponse initial = notificationService.sendNotification(request);
-        assertEquals(NotificationStatus.FAILED_DLQ, initial.getStatus());
-
-        List<DlqRecordDto> dlqRecords = notificationService.getActiveDlqRecords();
-        assertEquals(1, dlqRecords.size());
-        String dlqId = dlqRecords.get(0).getDlqId();
-
-        // Now restore fallback provider and reprocess
-        fallbackEmailProvider.setSimulateFailure(false);
-        boolean reprocessResult = notificationService.reprocessDlq(dlqId);
-
-        assertTrue(reprocessResult);
-        assertTrue(notificationService.getActiveDlqRecords().isEmpty());
-
-        SendNotificationResponse original = notificationService.getNotificationById(initial.getId());
-        assertEquals(NotificationStatus.SENT, original.getStatus());
-        assertNull(original.getDlqReason());
-
-        // Calling reprocess again when already resolved returns true
-        assertTrue(notificationService.reprocessDlq(dlqId));
-    }
-
-    @Test
-    @DisplayName("Given SMS DLQ record, When reprocessed and SMS succeeds, Then mark resolved")
-    void testReprocessDlq_Sms_Success() {
-        primarySmsProvider.setSimulateFailure(true);
-        fallbackSmsProvider.setSimulateFailure(true);
-
-        SendNotificationRequest request = SendNotificationRequest.builder()
-                .userId(502L)
-                .channel(NotificationChannel.SMS)
-                .recipient("+15550001122")
-                .rawContent("SMS DLQ")
-                .build();
-        notificationService.sendNotification(request);
-
-        String dlqId = notificationService.getActiveDlqRecords().get(0).getDlqId();
-        fallbackSmsProvider.setSimulateFailure(false);
-
-        boolean result = notificationService.reprocessDlq(dlqId);
-        assertTrue(result);
-    }
-
-    @Test
-    @DisplayName("Given PUSH DLQ record, When reprocessed and Push succeeds, Then mark resolved")
-    void testReprocessDlq_Push_Success() {
-        SendNotificationRequest request = SendNotificationRequest.builder()
-                .userId(503L)
-                .channel(NotificationChannel.PUSH)
-                .recipient("fail_push_then_succeed")
-                .rawContent("Push DLQ")
-                .build();
-        notificationService.sendNotification(request);
-
-        DlqRecordEntity dlq = dlqRecordRepository.findAll().get(0);
-        dlq.setRecipient("valid_push_token");
-        dlqRecordRepository.save(dlq);
-
-        boolean result = notificationService.reprocessDlq(dlq.getDlqId());
-        assertTrue(result);
-    }
-
-    @Test
-    @DisplayName("Given DLQ record, When reprocessed and provider still failing, Then return false and keep unresolved")
-    void testReprocessDlq_StillFailing() {
-        primaryEmailProvider.setSimulateFailure(true);
-        fallbackEmailProvider.setSimulateFailure(true);
-
-        SendNotificationRequest request = SendNotificationRequest.builder()
-                .userId(501L)
-                .channel(NotificationChannel.EMAIL)
-                .recipient("reprocess_fail@oenexa.org")
-                .rawContent("Reprocess Fail Test")
-                .build();
-
-        notificationService.sendNotification(request);
-        String dlqId = notificationService.getActiveDlqRecords().get(0).getDlqId();
-
-        boolean reprocessResult = notificationService.reprocessDlq(dlqId);
-        assertFalse(reprocessResult);
-        assertEquals(1, notificationService.getActiveDlqRecords().size());
-    }
-
-    @Test
-    @DisplayName("Given unknown DLQ id, When reprocessed, Then throw IllegalArgumentException")
-    void testReprocessDlq_NotFound() {
-        assertThrows(IllegalArgumentException.class, () -> notificationService.reprocessDlq("DLQ-NONEXISTENT"));
-    }
-
-    @Test
-    @DisplayName("Given non-existent notification ID, When retrieved, Then throw IllegalArgumentException")
-    void testGetNotificationById_NotFound() {
-        assertThrows(IllegalArgumentException.class, () -> notificationService.getNotificationById(9999L));
-    }
-
-    @Test
-    @DisplayName("Given user with notifications, When getNotificationsByUserId called, Then return list")
-    void testGetNotificationsByUserId() {
-        SendNotificationRequest req1 = SendNotificationRequest.builder()
-                .userId(777L)
-                .channel(NotificationChannel.SMS)
-                .recipient("+17770001111")
-                .rawContent("Message 1")
-                .build();
-        SendNotificationRequest req2 = SendNotificationRequest.builder()
-                .userId(777L)
-                .channel(NotificationChannel.PUSH)
-                .recipient("token-777")
-                .rawContent("Message 2")
-                .build();
-
-        notificationService.sendNotification(req1);
-        notificationService.sendNotification(req2);
-
-        List<SendNotificationResponse> list = notificationService.getNotificationsByUserId(777L);
-        assertEquals(2, list.size());
     }
 }

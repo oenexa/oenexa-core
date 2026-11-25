@@ -20,7 +20,7 @@ class ComplianceEventConsumerTest {
     void testHandleCustomerCreated() {
         // Given
         AtomicReference<TrustScoreRequest> captured = new AtomicReference<>();
-        TrustEngineService stubService = new TrustEngineService() {
+        TrustEngineService fakeService = new TrustEngineService() {
             @Override
             public TrustScoreResponse evaluateAndRecordTrust(TrustScoreRequest request) {
                 captured.set(request);
@@ -40,7 +40,7 @@ class ComplianceEventConsumerTest {
             }
         };
 
-        ComplianceEventConsumer consumer = new ComplianceEventConsumer(stubService);
+        ComplianceEventConsumer consumer = new ComplianceEventConsumer(fakeService);
         Map<String, Object> event = Map.of(
                 "customerId", "cust-kafka-123",
                 "email", "kafka@oenexa.com"

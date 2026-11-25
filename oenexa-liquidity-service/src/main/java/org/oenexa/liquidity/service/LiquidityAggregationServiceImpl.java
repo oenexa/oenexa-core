@@ -162,14 +162,16 @@ public class LiquidityAggregationServiceImpl implements LiquidityAggregationServ
         List<LiquidityVenueDto> venues = venueRegistry.getAllVenues();
 
         for (int i = 1; i <= effectiveDepth; i++) {
-            BigDecimal baseSpread = midPrice.multiply(BigDecimal.valueOf(i * 0.00025)).setScale(4, RoundingMode.HALF_UP);
+            BigDecimal spreadStep = BigDecimal.valueOf(i).multiply(new BigDecimal("0.00025"));
+            BigDecimal baseSpread = midPrice.multiply(spreadStep).setScale(4, RoundingMode.HALF_UP);
             for (LiquidityVenueDto venue : venues) {
-                BigDecimal venueJitter = BigDecimal.valueOf((venue.latencyMs() % 4 - 2) * 0.05);
+                BigDecimal venueJitter = BigDecimal.valueOf(venue.latencyMs() % 4 - 2).multiply(new BigDecimal("0.05"));
 
                 BigDecimal bidPrice = midPrice.subtract(baseSpread).add(venueJitter).setScale(4, RoundingMode.HALF_UP);
                 BigDecimal askPrice = midPrice.add(baseSpread).add(venueJitter).setScale(4, RoundingMode.HALF_UP);
 
-                BigDecimal qty = BigDecimal.valueOf(0.5 + (i * 0.2)).setScale(4, RoundingMode.HALF_UP);
+                BigDecimal qtyStep = BigDecimal.valueOf(i).multiply(new BigDecimal("0.2"));
+                BigDecimal qty = new BigDecimal("0.5").add(qtyStep).setScale(4, RoundingMode.HALF_UP);
 
                 bids.add(new ConsolidatedPriceLevelDto(bidPrice, qty, venue.exchangeId()));
                 asks.add(new ConsolidatedPriceLevelDto(askPrice, qty, venue.exchangeId()));
@@ -215,9 +217,9 @@ public class LiquidityAggregationServiceImpl implements LiquidityAggregationServ
         BigDecimal totalFees = BigDecimal.ZERO;
 
         int priority = 1;
-        double[] weights = targetQty.compareTo(new BigDecimal("2.0")) > 0 
-            ? new double[]{0.45, 0.35, 0.20} 
-            : new double[]{0.60, 0.40};
+        BigDecimal[] weights = targetQty.compareTo(new BigDecimal("2.0")) > 0 
+            ? new BigDecimal[]{new BigDecimal("0.45"), new BigDecimal("0.35"), new BigDecimal("0.20")} 
+            : new BigDecimal[]{new BigDecimal("0.60"), new BigDecimal("0.40")};
 
         int venueCountToUse = Math.min(weights.length, venues.size());
 
@@ -225,16 +227,17 @@ public class LiquidityAggregationServiceImpl implements LiquidityAggregationServ
             LiquidityVenueDto v = venues.get(i);
             BigDecimal allocQty = (i == venueCountToUse - 1)
                 ? remainingQty
-                : targetQty.multiply(BigDecimal.valueOf(weights[i])).setScale(6, RoundingMode.HALF_UP);
+                : targetQty.multiply(weights[i]).setScale(6, RoundingMode.HALF_UP);
 
             if (allocQty.compareTo(remainingQty) > 0) {
                 allocQty = remainingQty;
             }
 
             BigDecimal percent = allocQty.divide(targetQty, 4, RoundingMode.HALF_UP).multiply(new BigDecimal("100"));
+            BigDecimal offset = BigDecimal.valueOf(i).multiply(new BigDecimal("0.0001"));
             BigDecimal venuePriceOffset = isBuy 
-                ? BigDecimal.valueOf(1.0 + (i * 0.0001)) 
-                : BigDecimal.valueOf(1.0 - (i * 0.0001));
+                ? BigDecimal.ONE.add(offset) 
+                : BigDecimal.ONE.subtract(offset);
             BigDecimal venuePrice = midPrice.multiply(venuePriceOffset).setScale(4, RoundingMode.HALF_UP);
 
             BigDecimal sliceCost = allocQty.multiply(venuePrice);

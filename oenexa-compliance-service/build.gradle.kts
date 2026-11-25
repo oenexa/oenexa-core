@@ -17,3 +17,7 @@ dependencies {
     compileOnly(libs.lombok)
     annotationProcessor(libs.lombok)
 }
+
+tasks.withType<Test> {
+    systemProperty("oenexa.audit.hmac-secret", "test-compliance-audit-hmac-secret-not-for-prod")
+}

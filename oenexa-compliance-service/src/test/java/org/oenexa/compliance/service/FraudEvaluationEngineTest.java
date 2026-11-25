@@ -11,8 +11,12 @@ import org.oenexa.compliance.dto.FraudRiskTier;
 import org.oenexa.compliance.dto.FraudVector;
 import org.oenexa.compliance.dto.TransactionFraudEvaluationRequest;
 import org.oenexa.compliance.dto.TransactionFraudEvaluationResponse;
+import org.oenexa.compliance.service.fake.ComplianceTestSecretHelper;
+
+import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class FraudEvaluationEngineTest {
 
@@ -20,6 +24,7 @@ class FraudEvaluationEngineTest {
 
     @BeforeEach
     void setUp() {
+        ComplianceTestSecretHelper.ensureTestSecret();
         engine = new FraudEvaluationEngine();
     }
 
@@ -27,7 +32,7 @@ class FraudEvaluationEngineTest {
     @DisplayName("Given clean transaction, When evaluateTransaction called, Then score is 50, tier LOW, action ALLOW")
     void testEvaluateTransaction_Clean() {
         TransactionFraudEvaluationRequest req = new TransactionFraudEvaluationRequest(
-                "c-clean", "tx-1", 100.0, "USD", "PAYMENT", "1.1.1.1", "fp-1", "US", "US"
+                "c-clean", "tx-1", new BigDecimal("100.0"), "USD", "PAYMENT", "1.1.1.1", "fp-1", "US", "US"
         );
 
         TransactionFraudEvaluationResponse resp = engine.evaluateTransaction(req);
@@ -46,13 +51,12 @@ class FraudEvaluationEngineTest {
     @DisplayName("Given withdrawal post password reset and MFA change, When evaluateTransaction called, Then ATO score and signals added")
     void testEvaluateTransaction_AtoPostPasswordResetAndMfa() {
         TransactionFraudEvaluationRequest req = new TransactionFraudEvaluationRequest(
-                "c-ato", "tx-2", 500.0, "USD", "WITHDRAWAL", "2.2.2.2", "fp-2", "US", "US",
-                0, 7200, 1800, 0.0, 0.0, false, false
+                "c-ato", "tx-2", new BigDecimal("500.0"), "USD", "WITHDRAWAL", "2.2.2.2", "fp-2", "US", "US",
+                0, 7200, 1800, BigDecimal.ZERO, BigDecimal.ZERO, false, false
         );
 
         TransactionFraudEvaluationResponse resp = engine.evaluateTransaction(req);
 
-        // base 50 + password reset (350) + mfa change (300) = 700
         assertThat(resp.fraudScore()).isEqualTo(700);
         assertThat(resp.riskTier()).isEqualTo(FraudRiskTier.HIGH);
         assertThat(resp.action()).isEqualTo(FraudAction.MANUAL_REVIEW);
@@ -65,12 +69,12 @@ class FraudEvaluationEngineTest {
     @DisplayName("Given transfer post password reset, When evaluateTransaction called, Then TRANSFER is treated as high-risk channel")
     void testEvaluateTransaction_TransferChannel() {
         TransactionFraudEvaluationRequest req = new TransactionFraudEvaluationRequest(
-                "c-transfer", "tx-2b", 500.0, "USD", "TRANSFER", "2.2.2.2", "fp-2", "US", "US",
-                0, -1, 1800, 0.0, 0.0, false, false
+                "c-transfer", "tx-2b", new BigDecimal("500.0"), "USD", "TRANSFER", "2.2.2.2", "fp-2", "US", "US",
+                0, -1, 1800, BigDecimal.ZERO, BigDecimal.ZERO, false, false
         );
 
         TransactionFraudEvaluationResponse resp = engine.evaluateTransaction(req);
-        assertThat(resp.fraudScore()).isEqualTo(400); // 50 + 350
+        assertThat(resp.fraudScore()).isEqualTo(400);
         assertThat(resp.flaggedSignals()).contains("RAPID_WITHDRAWAL_POST_PASSWORD_RESET");
     }
 
@@ -78,8 +82,8 @@ class FraudEvaluationEngineTest {
     @DisplayName("Given expired or negative password/MFA intervals, When evaluateTransaction called, Then no ATO signals")
     void testEvaluateTransaction_ExpiredPasswordMfaIntervals() {
         TransactionFraudEvaluationRequest req = new TransactionFraudEvaluationRequest(
-                "c-expired", "tx-2c", 500.0, "USD", "WITHDRAWAL", "2.2.2.2", "fp-2", "US", "US",
-                0, 100000, 5000, 0.0, 0.0, false, false
+                "c-expired", "tx-2c", new BigDecimal("500.0"), "USD", "WITHDRAWAL", "2.2.2.2", "fp-2", "US", "US",
+                0, 100000, 5000, BigDecimal.ZERO, BigDecimal.ZERO, false, false
         );
 
         TransactionFraudEvaluationResponse resp = engine.evaluateTransaction(req);
@@ -91,13 +95,12 @@ class FraudEvaluationEngineTest {
     @DisplayName("Given carding velocity with 5+ failed attempts and BIN geo mismatch, When evaluateTransaction called, Then carding score added")
     void testEvaluateTransaction_CardingVelocity5Attempts() {
         TransactionFraudEvaluationRequest req = new TransactionFraudEvaluationRequest(
-                "c-card", "tx-3", 200.0, "USD", "CARD_CHARGE", "3.3.3.3", "fp-3", "GB", "US",
-                5, -1, -1, 0.0, 0.0, false, false
+                "c-card", "tx-3", new BigDecimal("200.0"), "USD", "CARD_CHARGE", "3.3.3.3", "fp-3", "GB", "US",
+                5, -1, -1, BigDecimal.ZERO, BigDecimal.ZERO, false, false
         );
 
         TransactionFraudEvaluationResponse resp = engine.evaluateTransaction(req);
 
-        // base 50 + 5 failed attempts (350) + geo mismatch (150) = 550
         assertThat(resp.fraudScore()).isEqualTo(550);
         assertThat(resp.riskTier()).isEqualTo(FraudRiskTier.MEDIUM);
         assertThat(resp.action()).isEqualTo(FraudAction.STEP_UP_CHALLENGE);
@@ -110,12 +113,12 @@ class FraudEvaluationEngineTest {
     @DisplayName("Given carding velocity with 3 failed attempts and matching BIN geo, When evaluateTransaction called, Then moderate carding score")
     void testEvaluateTransaction_CardingVelocity3Attempts() {
         TransactionFraudEvaluationRequest req = new TransactionFraudEvaluationRequest(
-                "c-card3", "tx-3b", 200.0, "USD", "CARD_CHARGE", "3.3.3.3", "fp-3", "US", "US",
-                3, -1, -1, 0.0, 0.0, false, false
+                "c-card3", "tx-3b", new BigDecimal("200.0"), "USD", "CARD_CHARGE", "3.3.3.3", "fp-3", "US", "US",
+                3, -1, -1, BigDecimal.ZERO, BigDecimal.ZERO, false, false
         );
 
         TransactionFraudEvaluationResponse resp = engine.evaluateTransaction(req);
-        assertThat(resp.fraudScore()).isEqualTo(300); // 50 + 250
+        assertThat(resp.fraudScore()).isEqualTo(300);
         assertThat(resp.flaggedSignals()).contains("SUSPICIOUS_CARD_ATTEMPT_VELOCITY");
     }
 
@@ -123,14 +126,14 @@ class FraudEvaluationEngineTest {
     @DisplayName("Given blank or null BIN/User countries, When evaluateTransaction called, Then geo mismatch ignored")
     void testEvaluateTransaction_BlankCardBinOrUserCountry() {
         TransactionFraudEvaluationRequest req1 = new TransactionFraudEvaluationRequest(
-                "c-bin1", "tx-3c", 200.0, "USD", "CARD_CHARGE", "3.3.3.3", "fp-3", null, "US",
-                1, -1, -1, 0.0, 0.0, false, false
+                "c-bin1", "tx-3c", new BigDecimal("200.0"), "USD", "CARD_CHARGE", "3.3.3.3", "fp-3", null, "US",
+                1, -1, -1, BigDecimal.ZERO, BigDecimal.ZERO, false, false
         );
         assertThat(engine.evaluateTransaction(req1).fraudScore()).isEqualTo(50);
 
         TransactionFraudEvaluationRequest req2 = new TransactionFraudEvaluationRequest(
-                "c-bin2", "tx-3d", 200.0, "USD", "CARD_CHARGE", "3.3.3.3", "fp-3", "US", "",
-                1, -1, -1, 0.0, 0.0, false, false
+                "c-bin2", "tx-3d", new BigDecimal("200.0"), "USD", "CARD_CHARGE", "3.3.3.3", "fp-3", "US", "",
+                1, -1, -1, BigDecimal.ZERO, BigDecimal.ZERO, false, false
         );
         assertThat(engine.evaluateTransaction(req2).fraudScore()).isEqualTo(50);
     }
@@ -139,13 +142,12 @@ class FraudEvaluationEngineTest {
     @DisplayName("Given transaction 500% above 30d baseline and 1h surge, When evaluateTransaction called, Then anomaly score added")
     void testEvaluateTransaction_VolumeAnomaly() {
         TransactionFraudEvaluationRequest req = new TransactionFraudEvaluationRequest(
-                "c-vol", "tx-4", 6000.0, "USD", "PURCHASE", "4.4.4.4", "fp-4", "US", "US",
-                0, -1, -1, 4000.0, 1000.0, false, false
+                "c-vol", "tx-4", new BigDecimal("6000.0"), "USD", "PURCHASE", "4.4.4.4", "fp-4", "US", "US",
+                0, -1, -1, new BigDecimal("4000.0"), new BigDecimal("1000.0"), false, false
         );
 
         TransactionFraudEvaluationResponse resp = engine.evaluateTransaction(req);
 
-        // base 50 + amount 5x (250) + 1h surge 3x (200) = 500
         assertThat(resp.fraudScore()).isEqualTo(500);
         assertThat(resp.primaryFraudType()).isEqualTo(FraudType.TRANSACTION_FRAUD);
         assertThat(resp.flaggedSignals()).contains("TRANSACTION_AMOUNT_500PCT_ABOVE_HISTORICAL_AVERAGE", "ROLLING_1H_VOLUME_SURGE");
@@ -153,16 +155,26 @@ class FraudEvaluationEngineTest {
     }
 
     @Test
+    @DisplayName("Given null volume metrics, When evaluateTransaction called, Then null-safe defaults prevent errors")
+    void testEvaluateTransaction_NullMonetaryVolumes() {
+        TransactionFraudEvaluationRequest req = new TransactionFraudEvaluationRequest(
+                "c-null-vol", "tx-null-vol", null, "USD", "PURCHASE", "4.4.4.4", "fp-4", "US", "US",
+                0, -1, -1, null, null, false, false
+        );
+        TransactionFraudEvaluationResponse resp = engine.evaluateTransaction(req);
+        assertThat(resp.fraudScore()).isEqualTo(50);
+    }
+
+    @Test
     @DisplayName("Given Tor/VPN and emulator threats, When evaluateTransaction called, Then device score added")
     void testEvaluateTransaction_DeviceThreats() {
         TransactionFraudEvaluationRequest req = new TransactionFraudEvaluationRequest(
-                "c-dev", "tx-5", 100.0, "USD", "PURCHASE", "5.5.5.5", "fp-5", "US", "US",
-                0, -1, -1, 0.0, 0.0, true, true
+                "c-dev", "tx-5", new BigDecimal("100.0"), "USD", "PURCHASE", "5.5.5.5", "fp-5", "US", "US",
+                0, -1, -1, BigDecimal.ZERO, BigDecimal.ZERO, true, true
         );
 
         TransactionFraudEvaluationResponse resp = engine.evaluateTransaction(req);
 
-        // base 50 + tor (150) + emulator (200) = 400
         assertThat(resp.fraudScore()).isEqualTo(400);
         assertThat(resp.flaggedSignals()).contains("ANONYMIZED_IP_TOR_OR_VPN", "UNTRUSTED_DEVICE_EMULATOR_OR_ROOTED");
         assertThat(resp.signalBreakdown()).containsEntry("DEVICE_THREAT", 350);
@@ -172,8 +184,8 @@ class FraudEvaluationEngineTest {
     @DisplayName("Given massive multi-vector fraud, When evaluateTransaction called, Then score capped at 1000 and FREEZE_IMMEDIATE")
     void testEvaluateTransaction_CriticalCap() {
         TransactionFraudEvaluationRequest req = new TransactionFraudEvaluationRequest(
-                "c-max", "tx-max", 100000.0, "USD", "WITHDRAWAL", "6.6.6.6", "fp-6", "RU", "US",
-                10, 60, 60, 50000.0, 5000.0, true, true
+                "c-max", "tx-max", new BigDecimal("100000.0"), "USD", "WITHDRAWAL", "6.6.6.6", "fp-6", "RU", "US",
+                10, 60, 60, new BigDecimal("50000.0"), new BigDecimal("5000.0"), true, true
         );
 
         TransactionFraudEvaluationResponse resp = engine.evaluateTransaction(req);
@@ -188,7 +200,7 @@ class FraudEvaluationEngineTest {
     @DisplayName("Given null transactionType, When evaluateTransaction called, Then default type TRANSACTION used without error")
     void testEvaluateTransaction_NullTransactionType() {
         TransactionFraudEvaluationRequest req = new TransactionFraudEvaluationRequest(
-                "c-null-type", "tx-null", 100.0, "USD", null, "1.1.1.1", "fp", "US", "US"
+                "c-null-type", "tx-null", new BigDecimal("100.0"), "USD", null, "1.1.1.1", "fp", "US", "US"
         );
         TransactionFraudEvaluationResponse resp = engine.evaluateTransaction(req);
         assertThat(resp.fraudScore()).isEqualTo(50);
@@ -219,7 +231,6 @@ class FraudEvaluationEngineTest {
 
         AccountTakeoverEvaluationResponse resp = engine.evaluateAccountTakeover(req);
 
-        // base 50 + pwd 300 + mfa 250 + new dev/ip 250 + failed 200 + ips 250 + withdrawal 150 = 1450 -> 1000
         assertThat(resp.atoScore()).isEqualTo(1000);
         assertThat(resp.riskTier()).isEqualTo(FraudRiskTier.CRITICAL);
         assertThat(resp.action()).isEqualTo(FraudAction.FREEZE_IMMEDIATE);
@@ -241,7 +252,6 @@ class FraudEvaluationEngineTest {
                 "c-ato-api", "2.2.2.2", "fp-ato", true, true, 0, 0, 1200, -1, "API_KEY_CREATE"
         );
         AccountTakeoverEvaluationResponse respApi = engine.evaluateAccountTakeover(reqApi);
-        // base 50 + pwd 300 + dev/ip 250 = 600 (>=400) + api key 150 = 750
         assertThat(respApi.atoScore()).isEqualTo(750);
         assertThat(respApi.riskTier()).isEqualTo(FraudRiskTier.HIGH);
         assertThat(respApi.action()).isEqualTo(FraudAction.MANUAL_REVIEW);
@@ -263,8 +273,8 @@ class FraudEvaluationEngineTest {
     @DisplayName("Given recent password/MFA reset on normal payment, When evaluateTransaction called, Then no ATO signals")
     void testEvaluateTransaction_RecentPasswordReset_NormalPayment() {
         TransactionFraudEvaluationRequest req = new TransactionFraudEvaluationRequest(
-                "c-norm", "tx-norm", 100.0, "USD", "PAYMENT", "1.1.1.1", "fp-norm", "US", "US",
-                0, 3600, 1800, 0.0, 0.0, false, false
+                "c-norm", "tx-norm", new BigDecimal("100.0"), "USD", "PAYMENT", "1.1.1.1", "fp-norm", "US", "US",
+                0, 3600, 1800, BigDecimal.ZERO, BigDecimal.ZERO, false, false
         );
         TransactionFraudEvaluationResponse resp = engine.evaluateTransaction(req);
         assertThat(resp.fraudScore()).isEqualTo(50);
@@ -274,17 +284,15 @@ class FraudEvaluationEngineTest {
     @Test
     @DisplayName("Given card bin country edge cases, When evaluateTransaction called, Then handled without exceptions")
     void testEvaluateTransaction_CardBinCountryEdgeCases() {
-        // cardBinCountry != null && userCountry == null
         TransactionFraudEvaluationRequest req1 = new TransactionFraudEvaluationRequest(
-                "c-bin-null-user", "tx-b1", 100.0, "USD", "PAYMENT", "1.1.1.1", "fp", "US", null,
-                0, -1, -1, 0.0, 0.0, false, false
+                "c-bin-null-user", "tx-b1", new BigDecimal("100.0"), "USD", "PAYMENT", "1.1.1.1", "fp", "US", null,
+                0, -1, -1, BigDecimal.ZERO, BigDecimal.ZERO, false, false
         );
         assertThat(engine.evaluateTransaction(req1).fraudScore()).isEqualTo(50);
 
-        // cardBinCountry is blank
         TransactionFraudEvaluationRequest req2 = new TransactionFraudEvaluationRequest(
-                "c-bin-blank", "tx-b2", 100.0, "USD", "PAYMENT", "1.1.1.1", "fp", "   ", "US",
-                0, -1, -1, 0.0, 0.0, false, false
+                "c-bin-blank", "tx-b2", new BigDecimal("100.0"), "USD", "PAYMENT", "1.1.1.1", "fp", "   ", "US",
+                0, -1, -1, BigDecimal.ZERO, BigDecimal.ZERO, false, false
         );
         assertThat(engine.evaluateTransaction(req2).fraudScore()).isEqualTo(50);
     }
@@ -293,8 +301,8 @@ class FraudEvaluationEngineTest {
     @DisplayName("Given transaction within 30d baseline volume, When evaluateTransaction called, Then no anomaly signals")
     void testEvaluateTransaction_NormalVolumeWithin30dBaseline() {
         TransactionFraudEvaluationRequest req = new TransactionFraudEvaluationRequest(
-                "c-baseline", "tx-base", 500.0, "USD", "PAYMENT", "1.1.1.1", "fp", "US", "US",
-                0, -1, -1, 1000.0, 1000.0, false, false
+                "c-baseline", "tx-base", new BigDecimal("500.0"), "USD", "PAYMENT", "1.1.1.1", "fp", "US", "US",
+                0, -1, -1, new BigDecimal("1000.0"), new BigDecimal("1000.0"), false, false
         );
         TransactionFraudEvaluationResponse resp = engine.evaluateTransaction(req);
         assertThat(resp.fraudScore()).isEqualTo(50);
@@ -329,26 +337,21 @@ class FraudEvaluationEngineTest {
         AccountTakeoverEvaluationRequest req = new AccountTakeoverEvaluationRequest(
                 "c-gen-act", "1.1.1.1", "fp", true, true, 5, 0, -1, -1, "GENERAL"
         );
-        // base 50 + new dev/ip 250 + failed logins 200 = 500 (>= 400), but action is GENERAL
         AccountTakeoverEvaluationResponse resp = engine.evaluateAccountTakeover(req);
         assertThat(resp.atoScore()).isEqualTo(500);
         assertThat(resp.flaggedSignals()).doesNotContain("HIGH_RISK_ACTION_ATTEMPTED_DURING_ATO_WINDOW");
     }
 
     @Test
-    @DisplayName("Given computeSignature, When called with valid, blank, null, and invalid algorithms, Then handles correctly")
+    @DisplayName("Given computeSignature, When called with valid, blank, null, and invalid algorithms, Then fails closed on invalid")
     void testComputeSignature() {
-        String valid = engine.computeSignature("test-payload");
-        assertThat(valid).isNotBlank();
+        assertThat(engine.computeSignature("test-payload")).isNotBlank();
+        assertThat(engine.computeSignature("test-payload", "   ")).isNotBlank();
+        assertThat(engine.computeSignature("test-payload", null)).isNotBlank();
 
-        String blankAlgo = engine.computeSignature("test-payload", "   ");
-        assertThat(blankAlgo).isNotBlank();
-
-        String nullAlgo = engine.computeSignature("test-payload", null);
-        assertThat(nullAlgo).isNotBlank();
-
-        String fallback = engine.computeSignature("test-payload", "INVALID_ALGO_XYZ");
-        assertThat(fallback).startsWith("SIG-FRAUD-FALLBACK-");
+        assertThatThrownBy(() -> engine.computeSignature("test-payload", "INVALID_ALGO_XYZ"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Compliance HMAC signing failed");
     }
 
     @Test
@@ -367,7 +370,6 @@ class FraudEvaluationEngineTest {
         for (FraudAction action : FraudAction.values()) {
             assertThat(action.getDescription()).isNotBlank();
         }
-
         for (FraudVector vector : FraudVector.values()) {
             assertThat(vector.getDescription()).isNotBlank();
         }

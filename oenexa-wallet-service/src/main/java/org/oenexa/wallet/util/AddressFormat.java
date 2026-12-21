@@ -4,214 +4,31 @@ import org.oenexa.security.pqc.PqcWalletAddressVerifier;
 
 import java.util.Locale;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Single source of truth for supported blockchain address formats, network aliases,
- * memo/tag requirements, and format validation rules.
+ * Type-safe blockchain address format identifier backed by:
+ * <ol>
+ *   <li>Database registry ({@link RegistryProvider}, wired by {@code AssetNetworkRegistryService})</li>
+ *   <li>Externalizable JSON catalog ({@code address-formats.json} / {@code OENEXA_ADDRESS_FORMATS_PATH})</li>
+ * </ol>
  *
- * <p>Replaces duplicated coin/network {@code if/else} ladders with an extensible
- * strategy enum so adding or updating a network requires editing only one place.
+ * <p>All network aliases, prefixes, length bounds, and memo/tag rules live in DB/JSON data
+ * rather than hardcoded Java {@code if/else} chains.
  */
 public enum AddressFormat {
 
-    OENEXA_PQC(
-            Set.of("OENEXA", "ONXC", "OENEXA_PQC", "OENEXA_SHIELDED"),
-            Set.of("ONXC"),
-            false,
-            "",
-            0,
-            Alphabet.HEX,
-            0
-    ) {
-        @Override
-        public boolean isValid(String address) {
-            return PqcWalletAddressVerifier.isCanonicalAddress(address);
-        }
-    },
+    OENEXA_PQC,
+    RIPPLE,
+    DOGECOIN,
+    CARDANO,
+    POLKADOT,
+    COSMOS,
+    TRON,
+    BITCOIN,
+    SOLANA,
+    EVM;
 
-    RIPPLE(
-            Set.of("XRP", "RIPPLE"),
-            Set.of("XRP"),
-            true,
-            "r",
-            33,
-            Alphabet.BASE58,
-            17
-    ) {
-        @Override
-        public boolean isValid(String address) {
-            return address.startsWith("r")
-                    && address.length() >= 25
-                    && address.length() <= 35
-                    && Alphabet.BASE58.matches(address);
-        }
-    },
-
-    DOGECOIN(
-            Set.of("DOGE", "DOGECOIN"),
-            Set.of("DOGE"),
-            false,
-            "D",
-            33,
-            Alphabet.BASE58,
-            19
-    ) {
-        @Override
-        public boolean isValid(String address) {
-            return address.startsWith("D")
-                    && address.length() == 34
-                    && Alphabet.BASE58.matches(address);
-        }
-    },
-
-    CARDANO(
-            Set.of("ADA", "CARDANO"),
-            Set.of("ADA"),
-            false,
-            "addr1",
-            54,
-            Alphabet.BECH32,
-            23
-    ) {
-        @Override
-        public boolean isValid(String address) {
-            return address.startsWith("addr1")
-                    && address.length() >= 58
-                    && address.length() <= 108
-                    && Alphabet.BECH32.matches(address.substring(5));
-        }
-    },
-
-    POLKADOT(
-            Set.of("DOT", "POLKADOT"),
-            Set.of("DOT"),
-            false,
-            "1",
-            46,
-            Alphabet.BASE58,
-            29
-    ) {
-        @Override
-        public boolean isValid(String address) {
-            return address.startsWith("1")
-                    && address.length() >= 47
-                    && address.length() <= 48
-                    && Alphabet.BASE58.matches(address);
-        }
-    },
-
-    COSMOS(
-            Set.of("ATOM", "COSMOS"),
-            Set.of("ATOM"),
-            true,
-            "cosmos1",
-            38,
-            Alphabet.BECH32,
-            31
-    ) {
-        @Override
-        public boolean isValid(String address) {
-            return address.startsWith("cosmos1")
-                    && address.length() == 45
-                    && Alphabet.BECH32.matches(address.substring(7));
-        }
-    },
-
-    TRON(
-            Set.of("TRON", "TRC"),
-            Set.of("TRX"),
-            true,
-            "T",
-            33,
-            Alphabet.BASE58,
-            7
-    ) {
-        @Override
-        public boolean isValid(String address) {
-            return address.startsWith("T")
-                    && address.length() == 34
-                    && Alphabet.BASE58.matches(address);
-        }
-    },
-
-    BITCOIN(
-            Set.of("BTC", "BITCOIN"),
-            Set.of("BTC"),
-            false,
-            "bc1q",
-            38,
-            Alphabet.BECH32,
-            11
-    ) {
-        @Override
-        public boolean isValid(String address) {
-            if (address.startsWith("bc1")) {
-                return address.length() >= 42
-                        && address.length() <= 62
-                        && Alphabet.BECH32.matches(address.substring(3));
-            }
-            if (address.startsWith("1") || address.startsWith("3")) {
-                return address.length() >= 26
-                        && address.length() <= 35
-                        && Alphabet.BASE58.matches(address);
-            }
-            return false;
-        }
-    },
-
-    SOLANA(
-            Set.of("SOL", "SOLANA"),
-            Set.of("SOL"),
-            false,
-            "",
-            44,
-            Alphabet.BASE58,
-            13
-    ) {
-        @Override
-        public boolean isValid(String address) {
-            return address.length() >= 32
-                    && address.length() <= 44
-                    && Alphabet.BASE58.matches(address);
-        }
-    },
-
-    /**
-     * Default fallback for EVM-compatible networks (Ethereum, ERC-20, BEP-20,
-     * Polygon, Arbitrum, Optimism, Avalanche C-Chain, BSC).
-     */
-    EVM(
-            Set.of("ETH", "ETHEREUM", "ERC20", "BEP20", "BSC", "POLYGON", "ARBITRUM", "OPTIMISM", "AVAX", "AVALANCHE"),
-            Set.of("ETH"),
-            false,
-            "0x",
-            20,
-            Alphabet.HEX,
-            1
-    ) {
-        @Override
-        public boolean isValid(String address) {
-            if (address.length() != 42 || (!address.startsWith("0x") && !address.startsWith("0X"))) {
-                return false;
-            }
-            return Alphabet.HEX.matches(address.substring(2));
-        }
-
-        @Override
-        public String encodeFromHash(byte[] hash) {
-            char[] hexChars = Alphabet.HEX.chars;
-            StringBuilder sb = new StringBuilder(42).append("0x");
-            for (int i = 0; i < 20; i++) {
-                sb.append(hexChars[(hash[i] >> 4) & 0x0F]);
-                sb.append(hexChars[hash[i] & 0x0F]);
-            }
-            return sb.toString();
-        }
-    };
-
-    private static final Set<String> EXTRA_MEMO_NETWORK_TOKENS = Set.of("TON", "BEP2", "EOS");
     private static final AtomicReference<RegistryProvider> REGISTRY_PROVIDER = new AtomicReference<>();
 
     /**
@@ -231,36 +48,21 @@ public enum AddressFormat {
         REGISTRY_PROVIDER.compareAndSet(expected, null);
     }
 
-    private final Set<String> chainTokens;
-    private final Set<String> currencyCodes;
-    private final boolean tagRequired;
-    private final String prefix;
-    private final int bodyLength;
-    private final Alphabet alphabet;
-    private final int stride;
-
-    AddressFormat(
-            Set<String> chainTokens,
-            Set<String> currencyCodes,
-            boolean tagRequired,
-            String prefix,
-            int bodyLength,
-            Alphabet alphabet,
-            int stride
-    ) {
-        this.chainTokens = chainTokens;
-        this.currencyCodes = currencyCodes;
-        this.tagRequired = tagRequired;
-        this.prefix = prefix;
-        this.bodyLength = bodyLength;
-        this.alphabet = alphabet;
-        this.stride = stride;
+    public boolean isValid(String address) {
+        if (this == OENEXA_PQC) {
+            return PqcWalletAddressVerifier.isCanonicalAddress(address);
+        }
+        AddressFormatCatalog.FormatSpec spec = AddressFormatCatalog.specFor(this);
+        for (AddressFormatCatalog.ValidationRule rule : spec.validationRules()) {
+            if (matchesRule(address, rule)) {
+                return true;
+            }
+        }
+        return false;
     }
 
-    public abstract boolean isValid(String address);
-
     public boolean isTagRequired() {
-        return tagRequired;
+        return AddressFormatCatalog.specFor(this).tagRequired();
     }
 
     public String encodeFromHash(byte[] hash) {
@@ -268,11 +70,21 @@ public enum AddressFormat {
             throw new IllegalStateException(
                     "ONXC native addresses must be derived from an ML-DSA-65 public key and bound with proof of possession");
         }
-        StringBuilder sb = new StringBuilder(prefix.length() + bodyLength).append(prefix);
-        String chars = alphabet.value;
+        AddressFormatCatalog.FormatSpec spec = AddressFormatCatalog.specFor(this);
+        if (this == EVM) {
+            char[] hexChars = Alphabet.HEX.chars;
+            StringBuilder sb = new StringBuilder(42).append(spec.prefix());
+            for (int i = 0; i < spec.bodyLength(); i++) {
+                sb.append(hexChars[(hash[i] >> 4) & 0x0F]);
+                sb.append(hexChars[hash[i] & 0x0F]);
+            }
+            return sb.toString();
+        }
+        StringBuilder sb = new StringBuilder(spec.prefix().length() + spec.bodyLength()).append(spec.prefix());
+        String chars = spec.alphabet().value;
         int len = chars.length();
-        for (int i = 0; i < bodyLength; i++) {
-            int idx = Math.abs(hash[i % hash.length] + i * stride) % len;
+        for (int i = 0; i < spec.bodyLength(); i++) {
+            int idx = Math.abs(hash[i % hash.length] + i * spec.stride()) % len;
             sb.append(chars.charAt(idx));
         }
         return sb.toString();
@@ -280,7 +92,7 @@ public enum AddressFormat {
 
     /**
      * Resolves the canonical {@link AddressFormat} from the database registry first,
-     * falling back to built-in format rules when no DB entry or provider is registered.
+     * falling back to {@code address-formats.json} when no DB entry or provider is registered.
      */
     public static AddressFormat resolve(String currency, String blockchain) {
         RegistryProvider provider = REGISTRY_PROVIDER.get();
@@ -294,14 +106,14 @@ public enum AddressFormat {
         String curr = normalize(currency);
         String chain = normalize(blockchain);
 
-        if (OENEXA_PQC.matchesExact(curr, chain)) {
+        if (matchesSpec(AddressFormatCatalog.specFor(OENEXA_PQC), curr, chain)) {
             return OENEXA_PQC;
         }
         for (AddressFormat format : values()) {
             if (format == OENEXA_PQC || format == EVM) {
                 continue;
             }
-            if (format.matchesToken(curr, chain)) {
+            if (matchesSpec(AddressFormatCatalog.specFor(format), curr, chain)) {
                 return format;
             }
         }
@@ -310,7 +122,7 @@ public enum AddressFormat {
 
     /**
      * Returns true if the given blockchain requires a numeric destination tag or memo,
-     * checking the database registry first before falling back to built-in rules.
+     * checking the database registry first before falling back to {@code address-formats.json}.
      */
     public static boolean requiresAddressTag(String blockchain) {
         RegistryProvider provider = REGISTRY_PROVIDER.get();
@@ -325,28 +137,28 @@ public enum AddressFormat {
         if (chain.isEmpty()) {
             return false;
         }
-        for (String token : EXTRA_MEMO_NETWORK_TOKENS) {
+        for (String token : AddressFormatCatalog.get().extraMemoNetworkTokens()) {
             if (chain.contains(token)) {
                 return true;
             }
         }
         AddressFormat format = resolve(null, chain);
-        if (format == TRON) {
-            return chain.contains("TRC");
+        AddressFormatCatalog.FormatSpec spec = AddressFormatCatalog.specFor(format);
+        if (spec.tagRequiredOnlyWhenChainContains() != null && !spec.tagRequiredOnlyWhenChainContains().isBlank()) {
+            return chain.contains(spec.tagRequiredOnlyWhenChainContains());
         }
-        return format.isTagRequired();
+        return spec.tagRequired();
     }
 
-    private boolean matchesExact(String curr, String chain) {
-        return currencyCodes.contains(curr) || chainTokens.contains(chain);
-    }
-
-    private boolean matchesToken(String curr, String chain) {
-        if (!curr.isEmpty() && currencyCodes.contains(curr)) {
+    private static boolean matchesSpec(AddressFormatCatalog.FormatSpec spec, String curr, String chain) {
+        if (spec.exactMatchOnly()) {
+            return spec.currencyCodes().contains(curr) || spec.chainTokens().contains(chain);
+        }
+        if (!curr.isEmpty() && spec.currencyCodes().contains(curr)) {
             return true;
         }
         if (!chain.isEmpty()) {
-            for (String token : chainTokens) {
+            for (String token : spec.chainTokens()) {
                 if (chain.contains(token)) {
                     return true;
                 }
@@ -355,11 +167,34 @@ public enum AddressFormat {
         return false;
     }
 
+    private static boolean matchesRule(String address, AddressFormatCatalog.ValidationRule rule) {
+        if (address.length() < rule.minLength() || address.length() > rule.maxLength()) {
+            return false;
+        }
+        String payload = address;
+        if (rule.prefixes() != null && !rule.prefixes().isEmpty()) {
+            String matchedPrefix = null;
+            for (String p : rule.prefixes()) {
+                if (address.startsWith(p)) {
+                    matchedPrefix = p;
+                    break;
+                }
+            }
+            if (matchedPrefix == null) {
+                return false;
+            }
+            if (rule.stripPrefix()) {
+                payload = address.substring(matchedPrefix.length());
+            }
+        }
+        return rule.alphabet().matches(payload);
+    }
+
     private static String normalize(String value) {
         return value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
     }
 
-    enum Alphabet {
+    public enum Alphabet {
         BASE58("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"),
         BECH32("qpzry9x8gf2tvdw0s3jn54khce6mua7l"),
         HEX("0123456789abcdef");

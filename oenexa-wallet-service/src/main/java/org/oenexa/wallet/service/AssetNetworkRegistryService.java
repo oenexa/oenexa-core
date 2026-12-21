@@ -84,9 +84,9 @@ public class AssetNetworkRegistryService implements AddressFormat.RegistryProvid
     }
 
     @Override
-    public Optional<AddressFormat> findFormat(String currency, String blockchain) {
+    public Optional<String> findFormatKey(String currency, String blockchain) {
         return lookup(currency, blockchain).map(entity ->
-                entity.isNativePqc() ? AddressFormat.OENEXA_PQC : entity.getAddressFormat()
+                entity.isNativePqc() ? AddressFormat.PQC_FORMAT_KEY : entity.getAddressFormat()
         );
     }
 

@@ -2,8 +2,6 @@ package org.oenexa.wallet.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -11,7 +9,6 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
-import org.oenexa.wallet.util.AddressFormat;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -43,9 +40,8 @@ public class SupportedAssetNetworkEntity {
     @Column(name = "display_name", nullable = false, length = 128)
     private String displayName;
 
-    @Enumerated(EnumType.STRING)
     @Column(name = "address_format", nullable = false, length = 32)
-    private AddressFormat addressFormat;
+    private String addressFormat;
 
     @Column(name = "requires_tag", nullable = false)
     private boolean requiresTag;
@@ -98,8 +94,8 @@ public class SupportedAssetNetworkEntity {
     public String getDisplayName() { return displayName; }
     public void setDisplayName(String displayName) { this.displayName = displayName; }
 
-    public AddressFormat getAddressFormat() { return addressFormat; }
-    public void setAddressFormat(AddressFormat addressFormat) { this.addressFormat = addressFormat; }
+    public String getAddressFormat() { return addressFormat; }
+    public void setAddressFormat(String addressFormat) { this.addressFormat = addressFormat; }
 
     public boolean isRequiresTag() { return requiresTag; }
     public void setRequiresTag(boolean requiresTag) { this.requiresTag = requiresTag; }

@@ -3,39 +3,39 @@ package org.oenexa.wallet.util;
 import org.oenexa.security.pqc.PqcWalletAddressVerifier;
 
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Type-safe blockchain address format identifier backed by:
- * <ol>
- *   <li>Database registry ({@link RegistryProvider}, wired by {@code AssetNetworkRegistryService})</li>
- *   <li>Externalizable JSON catalog ({@code address-formats.json} / {@code OENEXA_ADDRESS_FORMATS_PATH})</li>
- * </ol>
+ * Dynamic, data-driven blockchain address format parsed from JSON ({@code address-formats.json})
+ * and overridden by the database registry ({@link RegistryProvider}).
  *
- * <p>All network aliases, prefixes, length bounds, and memo/tag rules live in DB/JSON data
- * rather than hardcoded Java {@code if/else} chains.
+ * <p>Zero coin or blockchain names are hardcoded as enum constants; new coins/networks can be
+ * added purely in JSON or the {@code supported_asset_networks} database table.
  */
-public enum AddressFormat {
+public final class AddressFormat {
 
-    OENEXA_PQC,
-    RIPPLE,
-    DOGECOIN,
-    CARDANO,
-    POLKADOT,
-    COSMOS,
-    TRON,
-    BITCOIN,
-    SOLANA,
-    EVM;
+    public static final String PQC_FORMAT_KEY = "OENEXA_PQC";
+    public static final String DEFAULT_FORMAT_KEY = "EVM";
+    public static final AddressFormat OENEXA_PQC = of(PQC_FORMAT_KEY);
 
     private static final AtomicReference<RegistryProvider> REGISTRY_PROVIDER = new AtomicReference<>();
+
+    private final String key;
+    private final AddressFormatCatalog.FormatSpec spec;
+
+    private AddressFormat(String key, AddressFormatCatalog.FormatSpec spec) {
+        this.key = key;
+        this.spec = spec;
+    }
 
     /**
      * Pluggable database-backed lookup provider (wired by {@code AssetNetworkRegistryService}).
      */
     public interface RegistryProvider {
-        Optional<AddressFormat> findFormat(String currency, String blockchain);
+        Optional<String> findFormatKey(String currency, String blockchain);
 
         Optional<Boolean> findRequiresTag(String blockchain);
     }
@@ -48,11 +48,27 @@ public enum AddressFormat {
         REGISTRY_PROVIDER.compareAndSet(expected, null);
     }
 
+    public static AddressFormat of(String formatKey) {
+        String normalized = normalize(formatKey);
+        AddressFormatCatalog.FormatSpec spec = AddressFormatCatalog.findSpec(normalized)
+                .orElseGet(() -> AddressFormatCatalog.findSpec(DEFAULT_FORMAT_KEY)
+                        .orElseThrow(() -> new IllegalStateException("Missing default format in address-formats.json")));
+        String resolvedKey = AddressFormatCatalog.findSpec(normalized).isPresent() ? normalized : DEFAULT_FORMAT_KEY;
+        return new AddressFormat(resolvedKey, spec);
+    }
+
+    public String key() {
+        return key;
+    }
+
+    public boolean isNativePqc() {
+        return PQC_FORMAT_KEY.equals(key);
+    }
+
     public boolean isValid(String address) {
-        if (this == OENEXA_PQC) {
+        if (isNativePqc()) {
             return PqcWalletAddressVerifier.isCanonicalAddress(address);
         }
-        AddressFormatCatalog.FormatSpec spec = AddressFormatCatalog.specFor(this);
         for (AddressFormatCatalog.ValidationRule rule : spec.validationRules()) {
             if (matchesRule(address, rule)) {
                 return true;
@@ -62,18 +78,18 @@ public enum AddressFormat {
     }
 
     public boolean isTagRequired() {
-        return AddressFormatCatalog.specFor(this).tagRequired();
+        return spec.tagRequired();
     }
 
     public String encodeFromHash(byte[] hash) {
-        if (this == OENEXA_PQC) {
+        if (isNativePqc()) {
             throw new IllegalStateException(
                     "ONXC native addresses must be derived from an ML-DSA-65 public key and bound with proof of possession");
         }
-        AddressFormatCatalog.FormatSpec spec = AddressFormatCatalog.specFor(this);
-        if (this == EVM) {
+        if (spec.alphabet() == Alphabet.HEX) {
             char[] hexChars = Alphabet.HEX.chars;
-            StringBuilder sb = new StringBuilder(42).append(spec.prefix());
+            StringBuilder sb = new StringBuilder(spec.prefix().length() + spec.bodyLength() * 2)
+                    .append(spec.prefix());
             for (int i = 0; i < spec.bodyLength(); i++) {
                 sb.append(hexChars[(hash[i] >> 4) & 0x0F]);
                 sb.append(hexChars[hash[i] & 0x0F]);
@@ -91,33 +107,37 @@ public enum AddressFormat {
     }
 
     /**
-     * Resolves the canonical {@link AddressFormat} from the database registry first,
-     * falling back to {@code address-formats.json} when no DB entry or provider is registered.
+     * Resolves the {@link AddressFormat} from the database registry first,
+     * falling back to rules parsed dynamically from {@code address-formats.json}.
      */
     public static AddressFormat resolve(String currency, String blockchain) {
         RegistryProvider provider = REGISTRY_PROVIDER.get();
         if (provider != null) {
-            Optional<AddressFormat> fromDb = provider.findFormat(currency, blockchain);
+            Optional<String> fromDb = provider.findFormatKey(currency, blockchain);
             if (fromDb.isPresent()) {
-                return fromDb.get();
+                return of(fromDb.get());
             }
         }
 
         String curr = normalize(currency);
         String chain = normalize(blockchain);
+        Map<String, AddressFormatCatalog.FormatSpec> formats = AddressFormatCatalog.get().formats();
 
-        if (matchesSpec(AddressFormatCatalog.specFor(OENEXA_PQC), curr, chain)) {
-            return OENEXA_PQC;
+        AddressFormatCatalog.FormatSpec pqcSpec = formats.get(PQC_FORMAT_KEY);
+        if (pqcSpec != null && matchesSpec(pqcSpec, curr, chain)) {
+            return new AddressFormat(PQC_FORMAT_KEY, pqcSpec);
         }
-        for (AddressFormat format : values()) {
-            if (format == OENEXA_PQC || format == EVM) {
+
+        for (Map.Entry<String, AddressFormatCatalog.FormatSpec> entry : formats.entrySet()) {
+            String formatKey = entry.getKey();
+            if (PQC_FORMAT_KEY.equals(formatKey) || DEFAULT_FORMAT_KEY.equals(formatKey)) {
                 continue;
             }
-            if (matchesSpec(AddressFormatCatalog.specFor(format), curr, chain)) {
-                return format;
+            if (matchesSpec(entry.getValue(), curr, chain)) {
+                return new AddressFormat(formatKey, entry.getValue());
             }
         }
-        return EVM;
+        return of(DEFAULT_FORMAT_KEY);
     }
 
     /**
@@ -143,11 +163,28 @@ public enum AddressFormat {
             }
         }
         AddressFormat format = resolve(null, chain);
-        AddressFormatCatalog.FormatSpec spec = AddressFormatCatalog.specFor(format);
-        if (spec.tagRequiredOnlyWhenChainContains() != null && !spec.tagRequiredOnlyWhenChainContains().isBlank()) {
-            return chain.contains(spec.tagRequiredOnlyWhenChainContains());
+        if (format.spec.tagRequiredOnlyWhenChainContains() != null
+                && !format.spec.tagRequiredOnlyWhenChainContains().isBlank()) {
+            return chain.contains(format.spec.tagRequiredOnlyWhenChainContains());
         }
-        return spec.tagRequired();
+        return format.spec.tagRequired();
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof AddressFormat that)) return false;
+        return Objects.equals(key, that.key);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(key);
+    }
+
+    @Override
+    public String toString() {
+        return key;
     }
 
     private static boolean matchesSpec(AddressFormatCatalog.FormatSpec spec, String curr, String chain) {

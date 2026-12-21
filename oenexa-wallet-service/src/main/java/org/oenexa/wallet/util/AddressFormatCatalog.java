@@ -7,11 +7,15 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 /**
- * Loads declarative blockchain address format rules from JSON ({@code address-formats.json}
- * on the classpath, or an external file path via {@code OENEXA_ADDRESS_FORMATS_PATH}).
+ * Loads declarative coin/network address format rules dynamically from JSON
+ * ({@code classpath:/address-formats.json} or external file via {@code OENEXA_ADDRESS_FORMATS_PATH}).
+ *
+ * <p>No coin or blockchain names are hardcoded in Java; all formats are parsed from JSON.
  */
 final class AddressFormatCatalog {
 
@@ -28,12 +32,11 @@ final class AddressFormatCatalog {
         return INSTANCE;
     }
 
-    static FormatSpec specFor(AddressFormat format) {
-        FormatSpec spec = INSTANCE.formats().get(format.name());
-        if (spec == null) {
-            throw new IllegalStateException("Missing JSON spec for AddressFormat: " + format.name());
+    static Optional<FormatSpec> findSpec(String formatKey) {
+        if (formatKey == null || formatKey.isBlank()) {
+            return Optional.empty();
         }
-        return spec;
+        return Optional.ofNullable(INSTANCE.formats().get(formatKey.trim().toUpperCase(Locale.ROOT)));
     }
 
     private static CatalogData load() {

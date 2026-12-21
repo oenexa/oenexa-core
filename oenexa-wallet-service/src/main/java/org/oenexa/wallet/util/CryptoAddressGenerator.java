@@ -27,7 +27,7 @@ public final class CryptoAddressGenerator {
         String curr = currency != null ? currency.trim().toUpperCase(Locale.ROOT) : "ETH";
         String chain = blockchain != null ? blockchain.trim().toUpperCase(Locale.ROOT) : "ETHEREUM";
         AddressFormat format = AddressFormat.resolve(curr, chain);
-        if (format == AddressFormat.OENEXA_PQC) {
+        if (format.isNativePqc()) {
             throw new IllegalStateException(
                     "ONXC native addresses must be derived from an ML-DSA-65 public key and bound with proof of possession");
         }
@@ -47,7 +47,7 @@ public final class CryptoAddressGenerator {
     }
 
     public static boolean isOenexaNativeNetwork(String currency, String blockchain) {
-        return AddressFormat.resolve(currency, blockchain) == AddressFormat.OENEXA_PQC;
+        return AddressFormat.resolve(currency, blockchain).isNativePqc();
     }
 
     public static String generateAddressTag(Long userId, String blockchain) {

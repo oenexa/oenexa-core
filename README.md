@@ -139,3 +139,7 @@ Or directly via Gradle:
   - Containerization: Builds and publishes OCI container images to GitHub Container Registry (`ghcr.io/oenexa/oenexa-core/*`).
   - Automated VPS Delivery: Secure deployment via SCP/SSH orchestrating `docker-compose.prod.yml`.
 - **Kubernetes**: Production-ready declarative K8s manifests with Kustomize overlays in [`kubernetes/`](kubernetes/) for `dev`, `staging`, and `production`.
+
+## Documentation
+- [Documentation Index](docs/README.md)
+- [Architecture & Operations Baseline](docs/ARCHITECTURE.md)

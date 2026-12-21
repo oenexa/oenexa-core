@@ -31,7 +31,7 @@ class AssetNetworkRegistryServiceTest {
         customCosmosToken.setCurrencyCode("OEXG");
         customCosmosToken.setBlockchainCode("CUSTOM_COSMOS_L1");
         customCosmosToken.setDisplayName("OENEXA Governance (Custom Cosmos)");
-        customCosmosToken.setAddressFormat(AddressFormat.COSMOS);
+        customCosmosToken.setAddressFormat("COSMOS");
         customCosmosToken.setRequiresTag(true);
         customCosmosToken.setNativePqc(false);
         customCosmosToken.setEnabled(true);
@@ -40,7 +40,7 @@ class AssetNetworkRegistryServiceTest {
         customPqcToken.setCurrencyCode("PQCT");
         customPqcToken.setBlockchainCode("QUANTUM_NET");
         customPqcToken.setDisplayName("Quantum Token");
-        customPqcToken.setAddressFormat(AddressFormat.OENEXA_PQC);
+        customPqcToken.setAddressFormat(AddressFormat.PQC_FORMAT_KEY);
         customPqcToken.setRequiresTag(false);
         customPqcToken.setNativePqc(true);
         customPqcToken.setEnabled(true);
@@ -60,7 +60,7 @@ class AssetNetworkRegistryServiceTest {
         service = new AssetNetworkRegistryService(repo);
         service.init();
 
-        assertEquals(AddressFormat.COSMOS, AddressFormat.resolve("OEXG", "CUSTOM_COSMOS_L1"));
+        assertEquals(AddressFormat.of("COSMOS"), AddressFormat.resolve("OEXG", "CUSTOM_COSMOS_L1"));
         assertTrue(AddressFormat.requiresAddressTag("CUSTOM_COSMOS_L1"));
 
         String generated = CryptoAddressGenerator.generateAddress(42L, "OEXG", "CUSTOM_COSMOS_L1");

@@ -75,8 +75,9 @@ The platform uses a polyglot microservice architecture designed for ultra-low la
 
 ## 🛠️ Step-by-Step Development Process & Design
 
-For deep architectural blueprints, database schema specifications, Kafka topic catalogs, and design patterns, consult:
-- **[OENEXA Core Development Process Guide](OENEXA_Development_Process.md)**
+For deep architectural blueprints, database schema specifications, Kafka topic catalogs, logic records, and design patterns, consult:
+- **[OENEXA Core Development Process Guides](./docs/development-process/README.md)**
+- **[Logic Record & BDD/TDD Test Specifications](./docs/testing/README.md)**
 
 ---
 

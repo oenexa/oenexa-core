@@ -2,6 +2,7 @@ package org.oenexa.wallet.util;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.oenexa.security.pqc.PqcWalletAddressVerifier;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -100,14 +101,21 @@ class CryptoAddressGeneratorTest {
     }
 
     @Test
-    @DisplayName("Should generate valid OENEXA Layer-1 Post-Quantum address starting with 0x and 66 chars")
-    void testOenexaAddressGeneration() {
-        String onxcAddr = CryptoAddressGenerator.generateAddress(TEST_USER_ID, "ONXC", "OENEXA");
-        assertNotNull(onxcAddr);
-        assertTrue(onxcAddr.startsWith("0x"), "Oenexa address must start with 0x");
+    @DisplayName("Given an ML-DSA-65 public key, When an OENEXA address is derived, Then no synthetic user-derived native address is issued")
+    void derivesOenexaAddressOnlyFromMlDsa65PublicKey() {
+        // Given
+        String publicKeyHex = "0x" + "00".repeat(PqcWalletAddressVerifier.ML_DSA_65_PUBLIC_KEY_BYTES);
+
+        // When
+        String onxcAddr = CryptoAddressGenerator.deriveOenexaNativeAddress(publicKeyHex);
+
+        // Then
+        assertEquals(PqcWalletAddressVerifier.deriveCanonicalAddress(publicKeyHex), onxcAddr);
         assertEquals(66, onxcAddr.length(), "Oenexa 32-byte PQC address must be 66 characters");
         assertTrue(CryptoAddressGenerator.isValidAddress(onxcAddr, "OENEXA"));
         assertTrue(CryptoAddressGenerator.isValidAddress(onxcAddr, "ONXC"));
+        assertThrows(IllegalStateException.class,
+                () -> CryptoAddressGenerator.generateAddress(TEST_USER_ID, "ONXC", "OENEXA"));
     }
 
     @Test
@@ -172,5 +180,34 @@ class CryptoAddressGeneratorTest {
         assertFalse(CryptoAddressGenerator.isValidAddress("badatom", "Cosmos"));
         assertFalse(CryptoAddressGenerator.isValidAddress("cosmos1short", "ATOM"));
         assertFalse(CryptoAddressGenerator.isValidAddress("badsol", "Solana"));
+    }
+
+    @Test
+    @DisplayName("Given boundary network inputs, When native and legacy addresses are evaluated, Then invalid forms fail closed without changing valid-chain behavior")
+    void rejectsNativeAndLegacyBoundaryInputs() {
+        // Given
+        String invalidBitcoinAddress = "x" + "1".repeat(33);
+        String invalidEvmAddress = "z" + "a".repeat(41);
+        String invalidSolanaAddress = "!" + "1".repeat(31);
+
+        // When
+        boolean nullNetworkIsNative = CryptoAddressGenerator.isOenexaNativeNetwork(null, null);
+        boolean oenexaNetworkIsNative = CryptoAddressGenerator.isOenexaNativeNetwork(null, "OENEXA");
+        String tonTag = CryptoAddressGenerator.generateAddressTag(null, "TON");
+        String customPrefixHash = CryptoAddressGenerator.generateTxHash("tx_");
+
+        // Then
+        assertFalse(nullNetworkIsNative);
+        assertTrue(oenexaNetworkIsNative);
+        assertTrue(CryptoAddressGenerator.isOenexaNativeNetwork("ETH", "OENEXA_PQC"));
+        assertTrue(CryptoAddressGenerator.isOenexaNativeNetwork(" onxc ", " oenexa "));
+        assertFalse(CryptoAddressGenerator.isOenexaNativeNetwork("ETH", "NOTONXC"));
+        assertNotNull(tonTag);
+        assertTrue(tonTag.matches("\\d{6}"));
+        assertFalse(CryptoAddressGenerator.isValidAddress(invalidBitcoinAddress, "Bitcoin"));
+        assertFalse(CryptoAddressGenerator.isValidAddress(invalidEvmAddress, "Ethereum"));
+        assertFalse(CryptoAddressGenerator.isValidAddress(invalidSolanaAddress, "Solana"));
+        assertFalse(CryptoAddressGenerator.isValidAddress("0x" + "0".repeat(40), "ONXC"));
+        assertTrue(customPrefixHash.startsWith("tx_"));
     }
 }

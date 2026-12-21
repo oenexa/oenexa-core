@@ -1,0 +1,126 @@
+{
+  "extraMemoNetworkTokens": ["TON", "BEP2", "EOS"],
+  "formats": {
+    "OENEXA_PQC": {
+      "chainTokens": ["OENEXA", "ONXC", "OENEXA_PQC", "OENEXA_SHIELDED"],
+      "currencyCodes": ["ONXC"],
+      "exactMatchOnly": true,
+      "tagRequired": false,
+      "prefix": "",
+      "bodyLength": 0,
+      "alphabet": "HEX",
+      "stride": 0,
+      "validationRules": []
+    },
+    "RIPPLE": {
+      "chainTokens": ["XRP", "RIPPLE"],
+      "currencyCodes": ["XRP"],
+      "tagRequired": true,
+      "prefix": "r",
+      "bodyLength": 33,
+      "alphabet": "BASE58",
+      "stride": 17,
+      "validationRules": [
+        { "prefixes": ["r"], "minLength": 25, "maxLength": 35, "alphabet": "BASE58", "stripPrefix": false }
+      ]
+    },
+    "DOGECOIN": {
+      "chainTokens": ["DOGE", "DOGECOIN"],
+      "currencyCodes": ["DOGE"],
+      "tagRequired": false,
+      "prefix": "D",
+      "bodyLength": 33,
+      "alphabet": "BASE58",
+      "stride": 19,
+      "validationRules": [
+        { "prefixes": ["D"], "minLength": 34, "maxLength": 34, "alphabet": "BASE58", "stripPrefix": false }
+      ]
+    },
+    "CARDANO": {
+      "chainTokens": ["ADA", "CARDANO"],
+      "currencyCodes": ["ADA"],
+      "tagRequired": false,
+      "prefix": "addr1",
+      "bodyLength": 54,
+      "alphabet": "BECH32",
+      "stride": 23,
+      "validationRules": [
+        { "prefixes": ["addr1"], "minLength": 58, "maxLength": 108, "alphabet": "BECH32", "stripPrefix": true }
+      ]
+    },
+    "POLKADOT": {
+      "chainTokens": ["DOT", "POLKADOT"],
+      "currencyCodes": ["DOT"],
+      "tagRequired": false,
+      "prefix": "1",
+      "bodyLength": 46,
+      "alphabet": "BASE58",
+      "stride": 29,
+      "validationRules": [
+        { "prefixes": ["1"], "minLength": 47, "maxLength": 48, "alphabet": "BASE58", "stripPrefix": false }
+      ]
+    },
+    "COSMOS": {
+      "chainTokens": ["ATOM", "COSMOS"],
+      "currencyCodes": ["ATOM"],
+      "tagRequired": true,
+      "prefix": "cosmos1",
+      "bodyLength": 38,
+      "alphabet": "BECH32",
+      "stride": 31,
+      "validationRules": [
+        { "prefixes": ["cosmos1"], "minLength": 45, "maxLength": 45, "alphabet": "BECH32", "stripPrefix": true }
+      ]
+    },
+    "TRON": {
+      "chainTokens": ["TRON", "TRC"],
+      "currencyCodes": ["TRX"],
+      "tagRequired": true,
+      "tagRequiredOnlyWhenChainContains": "TRC",
+      "prefix": "T",
+      "bodyLength": 33,
+      "alphabet": "BASE58",
+      "stride": 7,
+      "validationRules": [
+        { "prefixes": ["T"], "minLength": 34, "maxLength": 34, "alphabet": "BASE58", "stripPrefix": false }
+      ]
+    },
+    "BITCOIN": {
+      "chainTokens": ["BTC", "BITCOIN"],
+      "currencyCodes": ["BTC"],
+      "tagRequired": false,
+      "prefix": "bc1q",
+      "bodyLength": 38,
+      "alphabet": "BECH32",
+      "stride": 11,
+      "validationRules": [
+        { "prefixes": ["bc1"], "minLength": 42, "maxLength": 62, "alphabet": "BECH32", "stripPrefix": true },
+        { "prefixes": ["1", "3"], "minLength": 26, "maxLength": 35, "alphabet": "BASE58", "stripPrefix": false }
+      ]
+    },
+    "SOLANA": {
+      "chainTokens": ["SOL", "SOLANA"],
+      "currencyCodes": ["SOL"],
+      "tagRequired": false,
+      "prefix": "",
+      "bodyLength": 44,
+      "alphabet": "BASE58",
+      "stride": 13,
+      "validationRules": [
+        { "prefixes": [], "minLength": 32, "maxLength": 44, "alphabet": "BASE58", "stripPrefix": false }
+      ]
+    },
+    "EVM": {
+      "chainTokens": ["ETH", "ETHEREUM", "ERC20", "BEP20", "BSC", "POLYGON", "ARBITRUM", "OPTIMISM", "AVAX", "AVALANCHE"],
+      "currencyCodes": ["ETH"],
+      "tagRequired": false,
+      "prefix": "0x",
+      "bodyLength": 20,
+      "alphabet": "HEX",
+      "stride": 1,
+      "validationRules": [
+        { "prefixes": ["0x", "0X"], "minLength": 42, "maxLength": 42, "alphabet": "HEX", "stripPrefix": true }
+      ]
+    }
+  }
+}

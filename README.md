@@ -70,6 +70,7 @@ The platform uses a polyglot microservice architecture designed for ultra-low la
 | `oenexa-risk-engine`          | Spring Boot  | 8094 | Pre-trade and post-trade risk evaluations and limits            |
 | `oenexa-analytics-service`    | Spring Boot  | 8095 | User engagement and platform telemetry analysis                 |
 | `oenexa-banking-service`      | Spring Boot  | 8096 | Direct banking integration, SEPA/ACH wires, and settlements     |
+| `oenexa-exchange-integration-service` | Spring Boot | 8097 | External exchange connectors (Bitget Spot v2, Binance, OKX, Bybit, Kraken, Coinbase, KuCoin, Bitstamp) & Spot Grid Trading Bot Engine |
 
 ---
 
@@ -129,6 +130,117 @@ Or directly via Gradle:
 ```bash
 ./gradlew test
 ```
+
+---
+
+## 🤖 Bitget Spot Grid Trading Bots — Setup, Run & Deploy Guide
+
+The **Bitget Spot v2 Connector** and **Spot Grid Trading Bot Engine** live inside `oenexa-exchange-integration-service` (port **`8097`**).
+
+### 1. Security & Bitget API Key Setup (Read First)
+1. **Never commit API keys or paste them in chat.** Store them only in `.env` (gitignored) or your secret manager.
+2. In Bitget (**API Management → Create API Key**):
+   - Enable **Read** + **Spot Trade** permissions **ONLY**.
+   - Keep **Withdrawals DISABLED** (`OFF`).
+   - Enable **IP Whitelisting** bound to your local/VPS static IP.
+3. Copy `.env.example` to `.env` and set your Bitget credentials:
+   ```bash
+   cp .env.example .env
+   ```
+   ```env
+   # Bitget Spot v2 Credentials (Demo/Paper mode enabled by default)
+   BITGET_API_KEY=<your-bitget-api-key>
+   BITGET_API_SECRET=<your-bitget-api-secret>
+   BITGET_PASSPHRASE=<your-bitget-passphrase>
+
+   # Safety Gates (fail-closed by default)
+   BITGET_DEMO_MODE=true
+   BITGET_LIVE_TRADING_ENABLED=false
+   ```
+   - When `BITGET_DEMO_MODE=true`, all signed requests automatically include Bitget's `paptrading: 1` header and default to safe Paper/Demo execution.
+   - Live orders (`mode: "LIVE"`) are **strictly blocked (fail-closed)** until you explicitly set **both** `BITGET_DEMO_MODE=false` and `BITGET_LIVE_TRADING_ENABLED=true` with all 3 credentials configured.
+
+### 2. Run the Trading Bot Backend Locally
+1. **Start infrastructure (MySQL, Redis, Kafka):**
+   ```bash
+   docker compose up -d mysql redis kafka
+   ```
+2. **Run `oenexa-exchange-integration-service` on port `8097`:**
+   - **Windows (PowerShell):**
+     ```powershell
+     .\gradlew.bat :oenexa-exchange-integration-service:bootRun
+     ```
+   - **Linux / macOS:**
+     ```bash
+     ./gradlew :oenexa-exchange-integration-service:bootRun
+     ```
+3. **Verify health & Bitget readiness:**
+   ```bash
+   curl -fsS http://127.0.0.1:8097/actuator/health
+   curl -fsS http://127.0.0.1:8097/api/v1/bots/status
+   ```
+   Expected response includes `"exchange": "BITGET"`, `"demoModeDefault": true`, `"liveTradingEnabled": false`, and `"killSwitchActive": false`.
+
+### 3. Run Automated Bot & Connector Tests
+```bash
+# Windows
+.\gradlew.bat :oenexa-exchange-integration-service:test --tests "org.oenexa.exchange.bot.BitgetGridBotTest"
+
+# Linux / macOS
+./gradlew :oenexa-exchange-integration-service:test --tests "org.oenexa.exchange.bot.BitgetGridBotTest"
+```
+This verifies Bitget v2 HMAC-SHA256 signing, fail-closed LIVE gating, Spot Grid buy-low/sell-high realized PnL accounting, Stop-Loss triggers, and the global Emergency Kill Switch.
+
+### 4. Spot Grid Bot REST API Reference (`/api/v1/bots`)
+All mutating endpoints require a valid JWT `Authorization: Bearer <token>` header (`GET /api/v1/bots/status` is publicly readable and never exposes secrets):
+
+| Method | Endpoint | Purpose |
+|:---|:---|:---|
+| `GET` | `/api/v1/bots/status` | Bitget API readiness, Demo/Live flags, Kill Switch & aggregate realized PnL |
+| `GET` | `/api/v1/bots` | List all Spot Grid bots |
+| `POST` | `/api/v1/bots` | Create a new Spot Grid bot (`PAPER` by default) |
+| `GET` | `/api/v1/bots/{id}` | Inspect bot state, grid ladder levels, and recent fills |
+| `POST` | `/api/v1/bots/{id}/start` | Start or resume a bot |
+| `POST` | `/api/v1/bots/{id}/pause` | Pause a running bot |
+| `POST` | `/api/v1/bots/{id}/stop` | Stop a bot |
+| `POST` | `/api/v1/bots/{id}/tick` | Trigger immediate price evaluation (accepts `{"simulatedPrice": ...}` in `PAPER` mode) |
+| `DELETE` | `/api/v1/bots/{id}` | Delete a stopped or paused bot |
+| `POST` | `/api/v1/bots/kill-switch` | Emergency halt (`{"active": true}`) or disarm (`{"active": false}`) all bots |
+
+### 5. Production Deployment (Docker / VPS / Kubernetes)
+#### Option A: Docker Compose on VPS (Recommended)
+1. **Build the container image (`Dockerfile.exchange`):**
+   ```bash
+   docker build -f Dockerfile.exchange -t oenexa/exchange-integration-service:latest .
+   ```
+2. **Provision `.env` on the VPS** (chmod `600`, never committed to git):
+   ```bash
+   chmod 600 /opt/oenexa/services/oenexa-core/.env
+   ```
+   Include `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `EXCHANGE_ENCRYPTION_KEY`, `BITGET_API_KEY`, `BITGET_API_SECRET`, `BITGET_PASSPHRASE`, `BITGET_DEMO_MODE=true`, `BITGET_LIVE_TRADING_ENABLED=false`.
+3. **Start or update production stack:**
+   ```bash
+   docker compose -f docker-compose.prod.yml up -d --build oenexa-exchange-integration-service
+   docker ps --filter name=exchange
+   ```
+4. **Reverse Proxy (Caddy example) to expose `/api/v1/bots/*` and `/api/v1/exchanges/*`:**
+   ```caddy
+   handle /api/v1/bots/* {
+       reverse_proxy oenexa-exchange-integration-service:8097
+   }
+   handle /api/v1/exchanges/* {
+       reverse_proxy oenexa-exchange-integration-service:8097
+   }
+   ```
+5. **Post-Deploy Verification Checklist:**
+   ```bash
+   curl -fsS https://<your-domain>/api/v1/bots/status
+   # Confirm apiKeyConfigured=true, killSwitchActive=false, and test 1 PAPER bot cycle
+   # before ever flipping BITGET_DEMO_MODE=false and BITGET_LIVE_TRADING_ENABLED=true.
+   ```
+
+#### Option B: Kubernetes (Kustomize)
+- Declarative manifests and overlays for `dev`, `staging`, and `production` live in [`kubernetes/`](kubernetes/). Inject Bitget credentials via Kubernetes `Secret` (`envFrom.secretRef`), never in ConfigMaps.
 
 ---
 

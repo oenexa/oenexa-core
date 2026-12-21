@@ -81,7 +81,8 @@ public class SecurityConfig {
                                 "/api/v1/exchanges/*/ticker/**",
                                 "/api/v1/exchanges/*/orderbook/**",
                                 "/api/v1/exchanges/*/price/**",
-                                "/api/v1/exchanges/*/trades/**"
+                                "/api/v1/exchanges/*/trades/**",
+                                "/api/v1/bots/status"
                         ).permitAll()
                         .requestMatchers("/api/v1/exchanges/credentials/**").hasRole("ADMIN")
                         .anyRequest().authenticated()

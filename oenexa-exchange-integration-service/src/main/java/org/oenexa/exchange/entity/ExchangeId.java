@@ -7,5 +7,6 @@ public enum ExchangeId {
     OKX,
     BYBIT,
     KUCOIN,
-    BITSTAMP
+    BITSTAMP,
+    BITGET
 }

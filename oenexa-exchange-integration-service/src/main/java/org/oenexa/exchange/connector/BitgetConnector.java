@@ -55,7 +55,6 @@ public class BitgetConnector extends AbstractExchangeConnector {
     private final boolean demoModeDefault;
     private final boolean liveTradingEnabled;
 
-    @Autowired
     public BitgetConnector() {
         this(
                 System.getenv().getOrDefault("BITGET_API_KEY", ""),

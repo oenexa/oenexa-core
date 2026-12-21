@@ -3,7 +3,9 @@ package org.oenexa.wallet.util;
 import org.oenexa.security.pqc.PqcWalletAddressVerifier;
 
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Single source of truth for supported blockchain address formats, network aliases,
@@ -210,6 +212,24 @@ public enum AddressFormat {
     };
 
     private static final Set<String> EXTRA_MEMO_NETWORK_TOKENS = Set.of("TON", "BEP2", "EOS");
+    private static final AtomicReference<RegistryProvider> REGISTRY_PROVIDER = new AtomicReference<>();
+
+    /**
+     * Pluggable database-backed lookup provider (wired by {@code AssetNetworkRegistryService}).
+     */
+    public interface RegistryProvider {
+        Optional<AddressFormat> findFormat(String currency, String blockchain);
+
+        Optional<Boolean> findRequiresTag(String blockchain);
+    }
+
+    public static void setRegistryProvider(RegistryProvider provider) {
+        REGISTRY_PROVIDER.set(provider);
+    }
+
+    public static void clearRegistryProvider(RegistryProvider expected) {
+        REGISTRY_PROVIDER.compareAndSet(expected, null);
+    }
 
     private final Set<String> chainTokens;
     private final Set<String> currencyCodes;
@@ -259,9 +279,18 @@ public enum AddressFormat {
     }
 
     /**
-     * Resolves the canonical {@link AddressFormat} from a currency code and/or blockchain name.
+     * Resolves the canonical {@link AddressFormat} from the database registry first,
+     * falling back to built-in format rules when no DB entry or provider is registered.
      */
     public static AddressFormat resolve(String currency, String blockchain) {
+        RegistryProvider provider = REGISTRY_PROVIDER.get();
+        if (provider != null) {
+            Optional<AddressFormat> fromDb = provider.findFormat(currency, blockchain);
+            if (fromDb.isPresent()) {
+                return fromDb.get();
+            }
+        }
+
         String curr = normalize(currency);
         String chain = normalize(blockchain);
 
@@ -280,9 +309,18 @@ public enum AddressFormat {
     }
 
     /**
-     * Returns true if the given blockchain requires a numeric destination tag or memo.
+     * Returns true if the given blockchain requires a numeric destination tag or memo,
+     * checking the database registry first before falling back to built-in rules.
      */
     public static boolean requiresAddressTag(String blockchain) {
+        RegistryProvider provider = REGISTRY_PROVIDER.get();
+        if (provider != null) {
+            Optional<Boolean> fromDb = provider.findRequiresTag(blockchain);
+            if (fromDb.isPresent()) {
+                return fromDb.get();
+            }
+        }
+
         String chain = normalize(blockchain);
         if (chain.isEmpty()) {
             return false;

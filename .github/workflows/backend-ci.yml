@@ -128,6 +128,8 @@ jobs:
         uses: appleboy/ssh-action@v1.2.5
         env:
           SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_ACTOR: ${{ github.actor }}
         if: env.SSH_KEY != ''
         with:
           host: ${{ secrets.SERVER_HOST || '62.210.92.60' }}
@@ -136,17 +138,39 @@ jobs:
           port: 22
           timeout: 60s
           command_timeout: 10m
+          envs: GHCR_TOKEN,GHCR_ACTOR
           script: |
             set -e
-            echo "Deploying Oenexa stack on VPS (62.210.92.60)..."
-            if [ -d "/opt/oenexa/src/oenexa-core" ]; then
-              cd /opt/oenexa/src/oenexa-core
+            echo "Deploying Oenexa Core stack on VPS (62.210.92.60)..."
+            DEPLOY_DIR=""
+            COMPOSE_FILE=""
+            for dir in /opt/oenexa/services/oenexa-core /opt/oenexa/src/oenexa-core /opt/oenexa; do
+              if [ -f "$dir/docker-compose.prod.yml" ]; then
+                DEPLOY_DIR="$dir"
+                COMPOSE_FILE="docker-compose.prod.yml"
+                break
+              elif [ -f "$dir/docker-compose.yml" ]; then
+                DEPLOY_DIR="$dir"
+                COMPOSE_FILE="docker-compose.yml"
+                break
+              fi
+            done
+            if [ -z "$DEPLOY_DIR" ]; then
+              echo "::warning::No oenexa-core docker-compose file provisioned on VPS under /opt/oenexa/services/oenexa-core yet. Images pushed to GHCR; skipping remote compose up."
+              exit 0
+            fi
+            cd "$DEPLOY_DIR"
+            if [ -d "./src/.git" ]; then
+              git -C ./src fetch origin main && git -C ./src reset --hard origin/main || true
+            elif [ -d "./.git" ]; then
               git pull origin main || true
             fi
-            cd /opt/oenexa
-            docker compose -f docker-compose.prod.yml pull || docker-compose -f docker-compose.prod.yml pull || true
-            docker compose -f docker-compose.prod.yml up -d || docker-compose -f docker-compose.prod.yml up -d
-            docker compose ps
+            if [ -n "$GHCR_TOKEN" ]; then
+              echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_ACTOR" --password-stdin || true
+            fi
+            docker compose -f "$COMPOSE_FILE" pull || true
+            docker compose -f "$COMPOSE_FILE" up -d
+            docker compose -f "$COMPOSE_FILE" ps
 
       - name: Report missing SSH secret
         env:

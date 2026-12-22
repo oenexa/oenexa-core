@@ -5,3 +5,7 @@ build
 **/build
 .idea
 *.log
+
+.gradle-user
+.env
+*.env

@@ -7,6 +7,7 @@ import org.oenexa.exchange.dto.ExchangeOrderResponseDto;
 import org.oenexa.exchange.entity.ExchangeId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
@@ -22,9 +23,12 @@ public class KafkaExchangeEventPublisher implements ExchangeEventPublisher {
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final ObjectMapper objectMapper;
 
-    public KafkaExchangeEventPublisher(KafkaTemplate<String, String> kafkaTemplate, ObjectMapper objectMapper) {
-        this.kafkaTemplate = kafkaTemplate;
-        this.objectMapper = objectMapper;
+    public KafkaExchangeEventPublisher(
+            ObjectProvider<KafkaTemplate<String, String>> kafkaTemplateProvider,
+            ObjectProvider<ObjectMapper> objectMapperProvider
+    ) {
+        this.kafkaTemplate = kafkaTemplateProvider.getIfAvailable();
+        this.objectMapper = objectMapperProvider.getIfAvailable(ObjectMapper::new);
     }
 
     @Override
@@ -59,6 +63,10 @@ public class KafkaExchangeEventPublisher implements ExchangeEventPublisher {
     }
 
     private void publish(String eventType, String entityId, Object payload) {
+        if (kafkaTemplate == null) {
+            log.debug("KafkaTemplate unavailable; skipping {} event for {}", eventType, entityId);
+            return;
+        }
         try {
             PlatformEvent event = PlatformEvent.create(
                 "oenexa-exchange-integration-service",

@@ -78,6 +78,30 @@ class WalletCryptoControllerTest {
     }
 
     @Test
+    @DisplayName("Given an unverified ONXC wallet address, When native wallet endpoints are called, Then each request receives a fail-closed client error")
+    void rejectsUnverifiedNativeOnxcWalletEndpoints() throws Exception {
+        // Given
+        String token = getAuthToken("pqc-native-ctrl@test.com");
+        User user = userRepository.findByEmail("pqc-native-ctrl@test.com").orElseThrow();
+        String nativeAddress = "0x" + "a".repeat(64);
+
+        // When
+        HttpResponse<String> generatedAddress = post("/api/v1/wallets/addresses/generate",
+                new GenerateDepositAddressRequest(user.getId(), "ONXC", "OENEXA", null), token);
+        HttpResponse<String> depositedFunds = post("/api/v1/wallets/deposit",
+                new DepositFundsRequest(user.getId(), "ONXC", "OENEXA", BigDecimal.ONE,
+                        "0xpqc-deposit", "external", nativeAddress, null), token);
+        HttpResponse<String> withdrawnFunds = post("/api/v1/wallets/withdraw",
+                new WithdrawFundsRequest(user.getId(), "ONXC", "OENEXA", BigDecimal.ONE,
+                        nativeAddress, null, null), token);
+
+        // Then
+        assertEquals(400, generatedAddress.statusCode());
+        assertEquals(400, depositedFunds.statusCode());
+        assertEquals(400, withdrawnFunds.statusCode());
+    }
+
+    @Test
     @DisplayName("Given withdrawal valid/invalid requests and fee query, When endpoints invoked, Then enforce validations and return fee schedule")
     void testWithdrawAndFeesEndpoints() throws Exception {
         String token = getAuthToken("withdraw-ctrl@test.com");

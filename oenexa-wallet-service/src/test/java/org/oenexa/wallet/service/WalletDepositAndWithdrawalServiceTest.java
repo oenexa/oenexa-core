@@ -17,6 +17,7 @@ import org.oenexa.wallet.repository.WalletAddressRepository;
 import org.oenexa.wallet.repository.WalletBalanceRepository;
 import org.oenexa.wallet.repository.WalletRepository;
 import org.oenexa.wallet.repository.WalletTransactionRepository;
+import org.oenexa.wallet.service.helper.WalletAssetPolicyHelper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -60,6 +61,50 @@ class WalletDepositAndWithdrawalServiceTest {
         assertThrows(BusinessException.class, () -> walletService.generateDepositAddress(new GenerateDepositAddressRequest(null, "USDT", "TRC20", null)));
         assertThrows(BusinessException.class, () -> walletService.generateDepositAddress(new GenerateDepositAddressRequest(1L, null, "TRC20", null)));
         assertThrows(BusinessException.class, () -> walletService.generateDepositAddress(new GenerateDepositAddressRequest(1L, "USDT", " ", null)));
+    }
+
+    @Test
+    @DisplayName("Given an unverified ONXC address, When native address generation, deposits, or withdrawals are requested, Then every financial operation fails closed")
+    void rejectsUnverifiedNativeOnxcOperations() {
+        // Given
+        Long userId = 778L;
+        String nativeAddress = "0x" + "a".repeat(64);
+
+        // When / Then
+        assertThrows(BusinessException.class, () -> walletService.generateDepositAddress(
+                new GenerateDepositAddressRequest(userId, "ONXC", "OENEXA", null)));
+        assertThrows(BusinessException.class, () -> walletService.depositFunds(
+                new DepositFundsRequest(userId, "ONXC", "OENEXA", BigDecimal.ONE,
+                        "0xnative-deposit", "external", nativeAddress, null)));
+        assertThrows(BusinessException.class, () -> walletService.withdrawFunds(
+                new WithdrawFundsRequest(userId, "ONXC", "OENEXA", BigDecimal.ONE,
+                        nativeAddress, null, null)));
+    }
+
+    @Test
+    @DisplayName("Given an optional address repository and a fee-equal withdrawal policy, When wallet operations execute, Then address persistence is optional and fee boundaries are enforced")
+    void handlesOptionalAddressPersistenceAndFeeEqualWithdrawals() {
+        // Given
+        Long userId = 779L;
+        WalletService noAddressRepositoryService = new WalletService(
+                walletRepository, walletBalanceRepository, walletTransactionRepository, null, null);
+        WalletAssetPolicyHelper feeEqualPolicy = new WalletAssetPolicyHelper() {
+            @Override
+            public NetworkFeeDto resolveFeeSchedule(String currency, String blockchain) {
+                return new NetworkFeeDto(currency, blockchain, blockchain, BigDecimal.ONE, BigDecimal.ONE, 12, false);
+            }
+        };
+        WalletDepositAndWithdrawalService feeEqualService = new WalletDepositAndWithdrawalService(
+                walletRepository, walletBalanceRepository, walletTransactionRepository, walletAddressRepository, null, feeEqualPolicy);
+        walletService.depositFunds(new DepositFundsRequest(
+                userId, "USDT", "TRC20", new BigDecimal("100.00"), null, null, null, null));
+
+        // When / Then
+        assertDoesNotThrow(() -> noAddressRepositoryService.depositFunds(new DepositFundsRequest(
+                780L, "USDT", "TRC20", new BigDecimal("100.00"), null, null, null, null)));
+        assertThrows(BusinessException.class, () -> feeEqualService.withdrawFunds(new WithdrawFundsRequest(
+                userId, "USDT", "TRC20", BigDecimal.ONE,
+                "TNDpEeVqC2p4hSjD5rZ8tKv9wL3mN7xY1a", null, null)));
     }
 
     @Test

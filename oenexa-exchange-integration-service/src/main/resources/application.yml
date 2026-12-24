@@ -1,5 +1,5 @@
 server:
-  port: 8097
+  port: ${SERVER_PORT:8097}
 
 spring:
   application:
@@ -45,7 +45,7 @@ management:
 
 oenexa:
   jwt:
-    secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+    secret: ${JWT_SECRET:}
   exchange:
-    encryption-key: ${EXCHANGE_ENCRYPTION_KEY:c2VjcmV0LWtleS1leGNoYW5nZS1pbnRlZ3JhdGlvbi0zMmJ5dGVzIQ==}
+    encryption-key: ${EXCHANGE_ENCRYPTION_KEY:}
 

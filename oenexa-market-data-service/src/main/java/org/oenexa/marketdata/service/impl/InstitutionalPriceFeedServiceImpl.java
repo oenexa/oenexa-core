@@ -31,7 +31,9 @@ import java.util.Optional;
 public class InstitutionalPriceFeedServiceImpl implements PriceFeedService {
 
     private static final Logger log = LoggerFactory.getLogger(InstitutionalPriceFeedServiceImpl.class);
-    private static final long CACHE_TTL_MS = 3000L;
+
+    @Value("${oenexa.marketdata.cache-ttl-ms:3000}")
+    private long cacheTtlMs = 3000L;
 
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
@@ -62,7 +64,7 @@ public class InstitutionalPriceFeedServiceImpl implements PriceFeedService {
     public Optional<Ticker> fetchLiveTicker(String symbol) {
         String clean = SyntheticMarketDataGenerator.normalizeSymbol(symbol);
         CacheEntry<Ticker> entry = tickerCache.get(clean);
-        if (entry != null && !entry.isExpired(CACHE_TTL_MS)) {
+        if (entry != null && !entry.isExpired(cacheTtlMs)) {
             return Optional.of(entry.value());
         }
 
@@ -152,7 +154,7 @@ public class InstitutionalPriceFeedServiceImpl implements PriceFeedService {
         String clean = SyntheticMarketDataGenerator.normalizeSymbol(symbol);
         int limit = Math.max(1, Math.min(depth, 50));
         CacheEntry<OrderBookSnapshot> entry = orderBookCache.get(clean);
-        if (entry != null && !entry.isExpired(CACHE_TTL_MS)) {
+        if (entry != null && !entry.isExpired(cacheTtlMs)) {
             return Optional.of(entry.value());
         }
 
@@ -191,7 +193,7 @@ public class InstitutionalPriceFeedServiceImpl implements PriceFeedService {
         String clean = SyntheticMarketDataGenerator.normalizeSymbol(symbol);
         int count = Math.max(1, Math.min(limit, 50));
         CacheEntry<List<Trade>> entry = tradesCache.get(clean);
-        if (entry != null && !entry.isExpired(CACHE_TTL_MS)) {
+        if (entry != null && !entry.isExpired(cacheTtlMs)) {
             return entry.value();
         }
 

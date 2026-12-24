@@ -1,0 +1,466 @@
+{
+  "networkConfirmations": {
+    "BITCOIN": 2,
+    "ETHEREUM": 12,
+    "ERC20": 12,
+    "TRON": 19,
+    "TRC20": 19,
+    "SOLANA": 32
+  },
+  "coins": [
+    {
+      "symbol": "ONXC",
+      "name": "OENEXA Coin",
+      "pair": "ONXC-USDT",
+      "priceUsd": 12.50,
+      "pairFallbackPrice": 12.50,
+      "withdrawalFee": 0.01000000,
+      "marketStats": {
+        "price": 12.50,
+        "change24h": 8.45,
+        "high24h": 13.20,
+        "low24h": 11.80,
+        "volume24h": 45000000,
+        "marketCap": 125000000,
+        "circulatingSupply": 10000000,
+        "totalSupply": 100000000,
+        "maxSupply": 100000000
+      },
+      "networkFees": [],
+      "evmContracts": []
+    },
+    {
+      "symbol": "BTC",
+      "name": "Bitcoin",
+      "pair": "BTC-USDT",
+      "priceUsd": 68500.00,
+      "pairFallbackPrice": 68450.00,
+      "minDeposit": 0.0001,
+      "withdrawalFee": 0.00050000,
+      "marketStats": {
+        "price": 68500.00,
+        "change24h": 2.45,
+        "high24h": 69200.00,
+        "low24h": 66800.00,
+        "volume24h": 28450000000,
+        "marketCap": 1354930000000,
+        "circulatingSupply": 19780000,
+        "totalSupply": 21000000,
+        "maxSupply": 21000000
+      },
+      "networkFees": [
+        {
+          "currency": "BTC",
+          "blockchain": "BITCOIN",
+          "networkName": "Bitcoin Native SegWit",
+          "withdrawalFee": 0.0002,
+          "minWithdrawal": 0.0008,
+          "confirmations": 2,
+          "memoRequired": false
+        }
+      ],
+      "evmContracts": []
+    },
+    {
+      "symbol": "ETH",
+      "name": "Ethereum",
+      "pair": "ETH-USDT",
+      "priceUsd": 3550.00,
+      "pairFallbackPrice": 3550.00,
+      "minDeposit": 0.005,
+      "withdrawalFee": 0.00400000,
+      "marketStats": {
+        "price": 3550.00,
+        "change24h": 1.80,
+        "high24h": 3620.00,
+        "low24h": 3480.00,
+        "volume24h": 16200000000,
+        "marketCap": 427420000000,
+        "circulatingSupply": 120400000,
+        "totalSupply": 120400000,
+        "maxSupply": null
+      },
+      "networkFees": [
+        {
+          "currency": "ETH",
+          "blockchain": "ETHEREUM",
+          "networkName": "Ethereum (ERC20)",
+          "withdrawalFee": 0.0025,
+          "minWithdrawal": 0.01,
+          "confirmations": 12,
+          "memoRequired": false
+        },
+        {
+          "currency": "ETH",
+          "blockchain": "ARBITRUM",
+          "networkName": "Arbitrum One",
+          "withdrawalFee": 0.00025,
+          "minWithdrawal": 0.003,
+          "confirmations": 12,
+          "memoRequired": false
+        },
+        {
+          "currency": "ETH",
+          "blockchain": "OPTIMISM",
+          "networkName": "OP Mainnet",
+          "withdrawalFee": 0.00025,
+          "minWithdrawal": 0.003,
+          "confirmations": 12,
+          "memoRequired": false
+        }
+      ],
+      "evmContracts": []
+    },
+    {
+      "symbol": "USDT",
+      "name": "Tether USD",
+      "priceUsd": 1.00,
+      "minDeposit": 10.00,
+      "withdrawalFee": 1.00000000,
+      "marketStats": {
+        "price": 1.00,
+        "change24h": 0.01,
+        "high24h": 1.002,
+        "low24h": 0.998,
+        "volume24h": 52000000000,
+        "marketCap": 118000000000,
+        "circulatingSupply": 118000000000,
+        "totalSupply": 118000000000,
+        "maxSupply": null
+      },
+      "networkFees": [
+        {
+          "currency": "USDT",
+          "blockchain": "TRC20",
+          "networkName": "TRON (TRC20)",
+          "withdrawalFee": 1.00,
+          "minWithdrawal": 10.00,
+          "confirmations": 12,
+          "memoRequired": false
+        },
+        {
+          "currency": "USDT",
+          "blockchain": "ERC20",
+          "networkName": "Ethereum (ERC20)",
+          "withdrawalFee": 12.00,
+          "minWithdrawal": 30.00,
+          "confirmations": 12,
+          "memoRequired": false
+        },
+        {
+          "currency": "USDT",
+          "blockchain": "BEP20",
+          "networkName": "BNB Smart Chain (BEP20)",
+          "withdrawalFee": 0.80,
+          "minWithdrawal": 10.00,
+          "confirmations": 15,
+          "memoRequired": false
+        },
+        {
+          "currency": "USDT",
+          "blockchain": "SOLANA",
+          "networkName": "Solana SPL",
+          "withdrawalFee": 1.00,
+          "minWithdrawal": 10.00,
+          "confirmations": 32,
+          "memoRequired": false
+        }
+      ],
+      "evmContracts": [
+        { "address": "0xdac17f958d2ee523a2206206994597c13d831ec7", "decimals": 6 },
+        { "address": "0x55d398326f99059ff775485246999027b3197955", "decimals": 18 },
+        { "address": "0xc2132d05d31c914a87c6611c10748aeb04b58e8f", "decimals": 6 }
+      ]
+    },
+    {
+      "symbol": "USDC",
+      "name": "USD Coin",
+      "pair": "USDC-USDT",
+      "priceUsd": 1.00,
+      "pairFallbackPrice": 1.0000,
+      "minDeposit": 10.00,
+      "withdrawalFee": 1.00000000,
+      "marketStats": {
+        "price": 1.00,
+        "change24h": 0.00,
+        "high24h": 1.001,
+        "low24h": 0.999,
+        "volume24h": 6800000000,
+        "marketCap": 35000000000,
+        "circulatingSupply": 35000000000,
+        "totalSupply": 35000000000,
+        "maxSupply": null
+      },
+      "networkFees": [],
+      "evmContracts": [
+        { "address": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", "decimals": 6 },
+        { "address": "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359", "decimals": 6 },
+        { "address": "0xaf88d065e77c8cc2239327c5edb3a432268e5831", "decimals": 6 }
+      ]
+    },
+    {
+      "symbol": "USD",
+      "name": "US Dollar",
+      "priceUsd": 1.00,
+      "minDeposit": 10.00,
+      "networkFees": [],
+      "evmContracts": []
+    },
+    {
+      "symbol": "BNB",
+      "name": "BNB",
+      "pair": "BNB-USDT",
+      "priceUsd": 590.00,
+      "pairFallbackPrice": 590.00,
+      "minDeposit": 0.01,
+      "withdrawalFee": 0.00100000,
+      "marketStats": {
+        "price": 590.00,
+        "change24h": 0.75,
+        "high24h": 605.00,
+        "low24h": 582.00,
+        "volume24h": 1150000000,
+        "marketCap": 85550000000,
+        "circulatingSupply": 145000000,
+        "totalSupply": 145000000,
+        "maxSupply": 200000000
+      },
+      "networkFees": [
+        {
+          "currency": "BNB",
+          "blockchain": "BSC",
+          "networkName": "BNB Smart Chain",
+          "withdrawalFee": 0.001,
+          "minWithdrawal": 0.02,
+          "confirmations": 15,
+          "memoRequired": false
+        }
+      ],
+      "evmContracts": []
+    },
+    {
+      "symbol": "SOL",
+      "name": "Solana",
+      "pair": "SOL-USDT",
+      "priceUsd": 180.00,
+      "pairFallbackPrice": 185.00,
+      "minDeposit": 0.05,
+      "withdrawalFee": 0.01000000,
+      "marketStats": {
+        "price": 182.50,
+        "change24h": 4.20,
+        "high24h": 186.00,
+        "low24h": 174.00,
+        "volume24h": 4100000000,
+        "marketCap": 85775000000,
+        "circulatingSupply": 470000000,
+        "totalSupply": 580000000,
+        "maxSupply": null
+      },
+      "networkFees": [
+        {
+          "currency": "SOL",
+          "blockchain": "SOLANA",
+          "networkName": "Solana Native",
+          "withdrawalFee": 0.008,
+          "minWithdrawal": 0.05,
+          "confirmations": 32,
+          "memoRequired": false
+        }
+      ],
+      "evmContracts": []
+    },
+    {
+      "symbol": "TRX",
+      "name": "TRON",
+      "pair": "TRX-USDT",
+      "priceUsd": 0.16,
+      "pairFallbackPrice": 0.1580,
+      "withdrawalFee": 1.00000000,
+      "marketStats": {
+        "price": 0.165,
+        "change24h": 0.35,
+        "high24h": 0.170,
+        "low24h": 0.162,
+        "volume24h": 450000000,
+        "marketCap": 14272500000,
+        "circulatingSupply": 86500000000,
+        "totalSupply": 86500000000,
+        "maxSupply": null
+      },
+      "networkFees": [],
+      "evmContracts": []
+    },
+    {
+      "symbol": "XRP",
+      "name": "Ripple XRP",
+      "pair": "XRP-USDT",
+      "priceUsd": 0.58,
+      "pairFallbackPrice": 0.5500,
+      "withdrawalFee": 0.25000000,
+      "marketStats": {
+        "price": 0.585,
+        "change24h": -0.45,
+        "high24h": 0.602,
+        "low24h": 0.578,
+        "volume24h": 1200000000,
+        "marketCap": 32760000000,
+        "circulatingSupply": 56000000000,
+        "totalSupply": 99987000000,
+        "maxSupply": 100000000000
+      },
+      "networkFees": [],
+      "evmContracts": []
+    },
+    {
+      "symbol": "MATIC",
+      "name": "Polygon",
+      "pair": "MATIC-USDT",
+      "priceUsd": 0.42,
+      "pairFallbackPrice": 0.5200,
+      "withdrawalFee": 0.10000000,
+      "marketStats": {
+        "price": 0.420,
+        "change24h": 1.15,
+        "high24h": 0.440,
+        "low24h": 0.410,
+        "volume24h": 190000000,
+        "marketCap": 4200000000,
+        "circulatingSupply": 10000000000,
+        "totalSupply": 10000000000,
+        "maxSupply": 10000000000
+      },
+      "networkFees": [],
+      "evmContracts": []
+    },
+    {
+      "symbol": "DOGE",
+      "name": "Dogecoin",
+      "pair": "DOGE-USDT",
+      "priceUsd": 0.15,
+      "pairFallbackPrice": 0.1450,
+      "withdrawalFee": 1.00000000,
+      "marketStats": {
+        "price": 0.145,
+        "change24h": 3.80,
+        "high24h": 0.152,
+        "low24h": 0.138,
+        "volume24h": 1850000000,
+        "marketCap": 21170000000,
+        "circulatingSupply": 146000000000,
+        "totalSupply": 146000000000,
+        "maxSupply": null
+      },
+      "networkFees": [],
+      "evmContracts": []
+    },
+    {
+      "symbol": "ADA",
+      "name": "Cardano",
+      "pair": "ADA-USDT",
+      "priceUsd": 0.40,
+      "pairFallbackPrice": 0.4800,
+      "withdrawalFee": 1.00000000,
+      "marketStats": {
+        "price": 0.365,
+        "change24h": -0.20,
+        "high24h": 0.375,
+        "low24h": 0.358,
+        "volume24h": 320000000,
+        "marketCap": 12994000000,
+        "circulatingSupply": 35600000000,
+        "totalSupply": 45000000000,
+        "maxSupply": 45000000000
+      },
+      "networkFees": [],
+      "evmContracts": []
+    },
+    {
+      "symbol": "AVAX",
+      "name": "Avalanche",
+      "pair": "AVAX-USDT",
+      "priceUsd": 28.50,
+      "pairFallbackPrice": 28.50,
+      "withdrawalFee": 0.01000000,
+      "marketStats": {
+        "price": 28.40,
+        "change24h": 2.90,
+        "high24h": 29.20,
+        "low24h": 27.10,
+        "volume24h": 380000000,
+        "marketCap": 11502000000,
+        "circulatingSupply": 405000000,
+        "totalSupply": 720000000,
+        "maxSupply": 720000000
+      },
+      "networkFees": [],
+      "evmContracts": []
+    },
+    {
+      "symbol": "DOT",
+      "name": "Polkadot",
+      "pair": "DOT-USDT",
+      "priceUsd": 4.80,
+      "pairFallbackPrice": 7.20,
+      "withdrawalFee": 0.10000000,
+      "marketStats": {
+        "price": 4.45,
+        "change24h": 0.65,
+        "high24h": 4.60,
+        "low24h": 4.35,
+        "volume24h": 180000000,
+        "marketCap": 6408000000,
+        "circulatingSupply": 1440000000,
+        "totalSupply": 1440000000,
+        "maxSupply": null
+      },
+      "networkFees": [],
+      "evmContracts": []
+    },
+    {
+      "symbol": "LINK",
+      "name": "Chainlink",
+      "pair": "LINK-USDT",
+      "priceUsd": 14.50,
+      "pairFallbackPrice": 16.80,
+      "withdrawalFee": 0.20000000,
+      "marketStats": {
+        "price": 12.20,
+        "change24h": 1.45,
+        "high24h": 12.60,
+        "low24h": 11.85,
+        "volume24h": 290000000,
+        "marketCap": 7417600000,
+        "circulatingSupply": 608000000,
+        "totalSupply": 1000000000,
+        "maxSupply": 1000000000
+      },
+      "networkFees": [],
+      "evmContracts": [
+        { "address": "0x514910771af9ca656af840dff83e8264ecf986ca", "decimals": 18 },
+        { "address": "0xf97f4df75117a78c1a5a0dbb814af92458539fb4", "decimals": 18 }
+      ]
+    },
+    {
+      "symbol": "ATOM",
+      "name": "Cosmos",
+      "pair": "ATOM-USDT",
+      "priceUsd": 5.20,
+      "pairFallbackPrice": 6.40,
+      "withdrawalFee": 0.01000000,
+      "marketStats": {
+        "price": 4.85,
+        "change24h": 1.10,
+        "high24h": 5.02,
+        "low24h": 4.72,
+        "volume24h": 120000000,
+        "marketCap": 1901200000,
+        "circulatingSupply": 392000000,
+        "totalSupply": 392000000,
+        "maxSupply": null
+      },
+      "networkFees": [],
+      "evmContracts": []
+    }
+  ]
+}

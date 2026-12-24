@@ -43,7 +43,8 @@ import java.util.UUID;
 public class BitgetConnector extends AbstractExchangeConnector {
 
     private static final Logger log = LoggerFactory.getLogger(BitgetConnector.class);
-    private static final String BITGET_BASE_URL = "https://api.bitget.com";
+    @Value("${oenexa.bitget.base-url:${BITGET_BASE_URL:https://api.bitget.com}}")
+    private String bitgetBaseUrl = System.getenv().getOrDefault("BITGET_BASE_URL", "https://api.bitget.com");
     private static final HttpClient BITGET_HTTP = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(4))
             .build();
@@ -126,7 +127,7 @@ public class BitgetConnector extends AbstractExchangeConnector {
         String bgSymbol = toBitgetSymbol(symbol);
         try {
             HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create(BITGET_BASE_URL + "/api/v2/spot/market/tickers?symbol=" + bgSymbol))
+                    .uri(URI.create(bitgetBaseUrl + "/api/v2/spot/market/tickers?symbol=" + bgSymbol))
                     .timeout(Duration.ofMillis(2000))
                     .GET()
                     .build();
@@ -335,7 +336,7 @@ public class BitgetConnector extends AbstractExchangeConnector {
         String sign = signRequest(ts, method, requestPath, body, apiSecret);
 
         HttpRequest.Builder builder = HttpRequest.newBuilder()
-                .uri(URI.create(BITGET_BASE_URL + requestPath))
+                .uri(URI.create(bitgetBaseUrl + requestPath))
                 .timeout(Duration.ofSeconds(5))
                 .header("ACCESS-KEY", apiKey)
                 .header("ACCESS-SIGN", sign)

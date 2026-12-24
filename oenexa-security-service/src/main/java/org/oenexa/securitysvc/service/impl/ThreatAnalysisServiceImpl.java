@@ -7,6 +7,7 @@ import org.oenexa.securitysvc.repository.RiskScoreRepository;
 import org.oenexa.securitysvc.repository.SecurityEventRepository;
 import org.oenexa.securitysvc.service.DeviceFingerprintService;
 import org.oenexa.securitysvc.service.ThreatAnalysisService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,7 +22,8 @@ import java.util.Objects;
 @Service
 public class ThreatAnalysisServiceImpl implements ThreatAnalysisService {
 
-    private static final BigDecimal INVESTIGATION_THRESHOLD = new BigDecimal("70.00");
+    @Value("${oenexa.security.threat.investigation-threshold:70.00}")
+    private BigDecimal investigationThreshold = new BigDecimal("70.00");
 
     private final DeviceFingerprintService deviceFingerprintService;
     private final SecurityEventRepository securityEventRepository;
@@ -60,7 +62,7 @@ public class ThreatAnalysisServiceImpl implements ThreatAnalysisService {
                 .score(finalScore)
                 .build());
 
-        if (finalScore.compareTo(INVESTIGATION_THRESHOLD) >= 0) {
+        if (finalScore.compareTo(investigationThreshold) >= 0) {
             investigationRepository.save(InvestigationEntity.builder()
                     .entityId(userId)
                     .entityType("USER")

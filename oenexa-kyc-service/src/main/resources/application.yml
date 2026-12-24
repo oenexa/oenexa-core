@@ -26,3 +26,17 @@ oenexa:
     public-key-pem: ${JWT_PUBLIC_KEY_PEM:}
   gateway:
     trust-secret: ${OENEXA_GATEWAY_TRUST_SECRET:}
+  kyc:
+    storage:
+      base-url: ${KYC_STORAGE_BASE_URL:https://storage.oenexa.com/kyc/}
+    beneficial-ownership-threshold: ${KYC_BENEFICIAL_OWNERSHIP_THRESHOLD:50.00}
+    risk:
+      high-risk-jurisdictions: ${KYC_HIGH_RISK_JURISDICTIONS:IR,KP,SY,CU,RU}
+      grey-list-jurisdictions: ${KYC_GREY_LIST_JURISDICTIONS:MM,YE,VE,SS,CD}
+    compliance:
+      policy-version: ${KYC_COMPLIANCE_POLICY_VERSION:OENEXA-AML-2026.4}
+      min-auto-approve-trust: ${KYC_MIN_AUTO_APPROVE_TRUST:700}
+  kafka:
+    topics:
+      kyc-status-updated: ${KAFKA_TOPIC_KYC_STATUS_UPDATED:kyc.status.updated}
+      kyc-events: ${KAFKA_TOPIC_KYC_EVENTS:kyc-events}

@@ -21,7 +21,7 @@ public class WalletAddressEventConsumer {
     private final ObjectMapper objectMapper;
 
     @KafkaListener(topics = {EventTopics.WALLET_ADDRESS_GENERATED, "wallet.address.generated", "wallet.assigned"},
-                   groupId = "oenexa-monitoring-address-watcher-group")
+                   groupId = "${oenexa.kafka.monitoring.address-watcher-group:oenexa-monitoring-address-watcher-group}")
     public void handleAddressGenerated(String message) {
         log.info("Received wallet address event for blockchain monitoring: {}", message);
         try {

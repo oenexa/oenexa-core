@@ -57,6 +57,32 @@ class UserWalletProvisioningServiceTest {
     }
 
     @Test
+    @DisplayName("Given a legacy address without status, When its owner reprovisions and lists wallets, Then its stored address is reused without generating an ONXC address")
+    void preservesLegacyAddressesWithoutInventingNativeBindings() {
+        // Given
+        var localService = new UserWalletProvisioningService(
+                walletRepository, walletBalanceRepository, walletAddressRepository, null);
+        localService.provisionUserWallets(TEST_USER_ID);
+        var legacy = walletAddressRepository.findByUserIdAndCurrencyAndBlockchain(TEST_USER_ID, "ETH", "Ethereum")
+                .orElseThrow();
+        legacy.setStatus(null);
+        walletAddressRepository.saveAndFlush(legacy);
+
+        // When
+        var provisioned = localService.provisionUserWallets(TEST_USER_ID);
+        var listed = localService.getUserAddresses(TEST_USER_ID);
+
+        // Then
+        assertEquals(UserWalletProvisioningService.SUPPORTED_NETWORKS.size(), listed.size());
+        assertTrue(listed.stream().noneMatch(entry -> "ONXC".equals(entry.currency())));
+        for (var addresses : List.of(provisioned.wallets(), listed)) {
+            var eth = addresses.stream().filter(entry -> "ETH".equals(entry.currency())).findFirst().orElseThrow();
+            assertEquals(legacy.getAddress(), eth.address());
+            assertEquals("ACTIVE", eth.status());
+        }
+    }
+
+    @Test
     @DisplayName("Given verified user ID, When provisionUserWallets is executed, Then provisions all 15 premier assets and emits events")
     void testProvisionUserWallets_Success() {
         // When

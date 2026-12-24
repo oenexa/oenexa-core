@@ -1,0 +1,48 @@
+# ═══════════════════════════════════════════════════
+# OENEXA™ — Multi-Region Production Overlay (us-east-1)
+# Role: Primary Americas Region (Active-Active)
+# ═══════════════════════════════════════════════════
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: oenexa-prod-us-east-1
+
+commonLabels:
+  oenexa.org/region: us-east-1
+  oenexa.org/region-role: primary
+
+resources:
+  - ../../production
+
+patches:
+  - patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 6
+    target:
+      kind: Deployment
+  - patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 6
+      - op: replace
+        path: /spec/maxReplicas
+        value: 50
+    target:
+      kind: HorizontalPodAutoscaler
+  - patch: |-
+      - op: add
+        path: /data/OENEXA_REGION
+        value: "us-east-1"
+      - op: add
+        path: /data/OENEXA_REGION_ROLE
+        value: "primary"
+      - op: replace
+        path: /data/SPRING_KAFKA_BOOTSTRAP_SERVERS
+        value: "kafka-us-east-1.oenexa.internal:9092"
+      - op: replace
+        path: /data/SPRING_REDIS_HOST
+        value: "redis-us-east-1.oenexa.internal"
+    target:
+      kind: ConfigMap
+      name: oenexa-common-config

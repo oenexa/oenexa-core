@@ -3,6 +3,7 @@ package org.oenexa.kyc.service;
 import org.oenexa.kyc.dto.response.ExplainableDecisionDto;
 import org.oenexa.kyc.entity.*;
 import org.oenexa.kyc.repository.KycDecisionRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,6 +15,12 @@ import java.util.UUID;
 public class ComplianceDecisionEngine {
 
     public static final String COMPLIANCE_POLICY_VERSION = "OENEXA-AML-2026.4";
+
+    @Value("${oenexa.kyc.compliance.policy-version:" + COMPLIANCE_POLICY_VERSION + "}")
+    private String policyVersion = COMPLIANCE_POLICY_VERSION;
+
+    @Value("${oenexa.kyc.compliance.min-auto-approve-trust:700}")
+    private int minAutoApproveTrustScore = 700;
 
     private final KycDecisionRepository decisionRepository;
 
@@ -53,7 +60,7 @@ public class ComplianceDecisionEngine {
         } else if (!documentsVerified) {
             decision = KycDecisionType.MANUAL_REVIEW;
             reasonCode = "DOCUMENTATION_VERIFICATION_PENDING";
-        } else if (totalTrust < 700) {
+        } else if (totalTrust < minAutoApproveTrustScore) {
             decision = KycDecisionType.MANUAL_REVIEW;
             reasonCode = "INSUFFICIENT_TRUST_SCORE_REVIEW_REQUIRED";
         } else {
@@ -78,7 +85,7 @@ public class ComplianceDecisionEngine {
         entity.setDecision(decision);
         entity.setDecisionReasonCode(reasonCode);
         entity.setRiskFactorBreakdown(breakdown);
-        entity.setCompliancePolicyVersion(COMPLIANCE_POLICY_VERSION);
+        entity.setCompliancePolicyVersion(policyVersion);
         entity.setAuditIdentifier(auditId);
         entity.setDecisionTimestamp(timestamp);
 
@@ -88,7 +95,7 @@ public class ComplianceDecisionEngine {
                 decision,
                 reasonCode,
                 breakdown,
-                COMPLIANCE_POLICY_VERSION,
+                policyVersion,
                 auditId,
                 timestamp,
                 totalRisk,

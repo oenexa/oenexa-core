@@ -25,7 +25,7 @@ public class RiskEventConsumer {
     private final AtomicLong highRiskAlertCount = new AtomicLong(0);
     private volatile RiskAssessment lastProcessedAssessment;
 
-    @KafkaListener(topics = "oenexa.risk.events", groupId = "oenexa-risk-group", autoStartup = "${oenexa.kafka.risk.enabled:false}")
+    @KafkaListener(topics = "${oenexa.kafka.topics.risk-events:oenexa.risk.events}", groupId = "${spring.kafka.consumer.group-id:oenexa-risk-group}", autoStartup = "${oenexa.kafka.risk.enabled:false}")
     public void onMessage(String payload) {
         log.info("RiskEventConsumer: Received raw risk message payload from Kafka: {}", payload);
         processRawPayload(payload);

@@ -2,10 +2,14 @@ package orderbook
 
 import (
 	"fmt"
+	"os"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
+
+var verboseTradeLog = strings.EqualFold(strings.TrimSpace(os.Getenv("ORDERBOOK_VERBOSE_LOG")), "true")
 
 type Side int
 
@@ -105,8 +109,10 @@ func (ob *OrderBook) AddOrder(order *Order) []Trade {
 		}
 	}
 
-	for _, t := range trades {
-		fmt.Printf("Trade Executed: Maker %s vs Taker %s at price %f for size %f\n", t.MakerOrderID, t.TakerOrderID, t.Price, t.Size)
+	if verboseTradeLog {
+		for _, t := range trades {
+			fmt.Printf("Trade Executed: Maker %s vs Taker %s at price %f for size %f\n", t.MakerOrderID, t.TakerOrderID, t.Price, t.Size)
+		}
 	}
 
 	return trades

@@ -3,22 +3,40 @@ package org.oenexa.kyc.service;
 import org.oenexa.kyc.entity.KycRiskAssessmentEntity;
 import org.oenexa.kyc.entity.RiskBand;
 import org.oenexa.kyc.repository.KycRiskAssessmentRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Arrays;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class KycRiskEngine {
 
-    private static final Set<String> FATF_HIGH_RISK_JURISDICTIONS = Set.of(
-            "IR", "KP", "SY", "CU", "RU"
-    );
+    private Set<String> highRiskJurisdictions = Set.of("IR", "KP", "SY", "CU", "RU");
+    private Set<String> greyListJurisdictions = Set.of("MM", "YE", "VE", "SS", "CD");
 
-    private static final Set<String> FATF_GREY_LIST_JURISDICTIONS = Set.of(
-            "MM", "YE", "VE", "SS", "CD"
-    );
+    @Value("${oenexa.kyc.risk.high-risk-jurisdictions:IR,KP,SY,CU,RU}")
+    public void setHighRiskJurisdictions(String csv) {
+        if (csv != null && !csv.isBlank()) {
+            this.highRiskJurisdictions = Arrays.stream(csv.split(","))
+                    .map(s -> s.trim().toUpperCase())
+                    .filter(s -> !s.isEmpty())
+                    .collect(Collectors.toSet());
+        }
+    }
+
+    @Value("${oenexa.kyc.risk.grey-list-jurisdictions:MM,YE,VE,SS,CD}")
+    public void setGreyListJurisdictions(String csv) {
+        if (csv != null && !csv.isBlank()) {
+            this.greyListJurisdictions = Arrays.stream(csv.split(","))
+                    .map(s -> s.trim().toUpperCase())
+                    .filter(s -> !s.isEmpty())
+                    .collect(Collectors.toSet());
+        }
+    }
 
     private final KycRiskAssessmentRepository riskAssessmentRepository;
 
@@ -76,10 +94,10 @@ public class KycRiskEngine {
             return 500;
         }
         String normalized = countryCode.trim().toUpperCase();
-        if (FATF_HIGH_RISK_JURISDICTIONS.contains(normalized)) {
+        if (highRiskJurisdictions.contains(normalized)) {
             return 950;
         }
-        if (FATF_GREY_LIST_JURISDICTIONS.contains(normalized)) {
+        if (greyListJurisdictions.contains(normalized)) {
             return 650;
         }
         return 100;

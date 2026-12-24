@@ -1,5 +1,6 @@
 package org.oenexa.withdrawal.service;
 
+import org.oenexa.common.catalog.CoinCatalog;
 import org.oenexa.withdrawal.dto.*;
 import org.oenexa.withdrawal.entity.WithdrawalEntity;
 import org.oenexa.withdrawal.entity.WithdrawalStatus;
@@ -9,6 +10,8 @@ import org.oenexa.withdrawal.repository.WithdrawalRepository;
 import org.oenexa.withdrawal.repository.WithdrawalWhitelistRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,78 +20,84 @@ import java.math.RoundingMode;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 @Service
 public class WithdrawalServiceImpl implements WithdrawalService {
 
     private static final Logger log = LoggerFactory.getLogger(WithdrawalServiceImpl.class);
-    private static final BigDecimal LARGE_WITHDRAWAL_USD_THRESHOLD = new BigDecimal("10000.00");
+
+    @Value("${oenexa.withdrawal.large-usd-threshold:10000.00}")
+    private BigDecimal largeWithdrawalUsdThreshold = new BigDecimal("10000.00");
+
+    @Value("${oenexa.withdrawal.elevated-risk-usd-threshold:50000.00}")
+    private BigDecimal elevatedRiskUsdThreshold = new BigDecimal("50000.00");
+
+    @Value("${oenexa.withdrawal.default-fee:1.00000000}")
+    private BigDecimal defaultWithdrawalFee = new BigDecimal("1.00000000");
+
+    @Value("${oenexa.withdrawal.default-confirmations:12}")
+    private int defaultRequiredConfirmations = 12;
 
     private final WithdrawalRepository withdrawalRepository;
     private final WithdrawalWhitelistRepository whitelistRepository;
     private final WithdrawalEventPublisher eventPublisher;
+    private final CustodyWithdrawalExecutionService custodyExecutionService;
     private final SecureRandom secureRandom = new SecureRandom();
 
-    private final Map<String, BigDecimal> assetPricesUsd = Map.ofEntries(
-        Map.entry("BTC", new BigDecimal("68500.00")),
-        Map.entry("ETH", new BigDecimal("3550.00")),
-        Map.entry("USDT", new BigDecimal("1.00")),
-        Map.entry("USDC", new BigDecimal("1.00")),
-        Map.entry("BNB", new BigDecimal("590.00")),
-        Map.entry("SOL", new BigDecimal("180.00")),
-        Map.entry("TRX", new BigDecimal("0.16")),
-        Map.entry("XRP", new BigDecimal("0.58")),
-        Map.entry("MATIC", new BigDecimal("0.42")),
-        Map.entry("DOGE", new BigDecimal("0.15")),
-        Map.entry("ADA", new BigDecimal("0.40")),
-        Map.entry("AVAX", new BigDecimal("28.50")),
-        Map.entry("DOT", new BigDecimal("4.80")),
-        Map.entry("LINK", new BigDecimal("14.50")),
-        Map.entry("ATOM", new BigDecimal("5.20"))
-    );
+    private final Map<String, BigDecimal> assetPricesUsd = CoinCatalog.assetPricesUsdMap();
 
-    private final Map<String, BigDecimal> assetWithdrawalFees = Map.ofEntries(
-        Map.entry("BTC", new BigDecimal("0.00050000")),
-        Map.entry("ETH", new BigDecimal("0.00400000")),
-        Map.entry("USDT", new BigDecimal("1.00000000")),
-        Map.entry("USDC", new BigDecimal("1.00000000")),
-        Map.entry("BNB", new BigDecimal("0.00100000")),
-        Map.entry("SOL", new BigDecimal("0.01000000")),
-        Map.entry("TRX", new BigDecimal("1.00000000")),
-        Map.entry("XRP", new BigDecimal("0.25000000")),
-        Map.entry("MATIC", new BigDecimal("0.10000000")),
-        Map.entry("DOGE", new BigDecimal("1.00000000")),
-        Map.entry("ADA", new BigDecimal("1.00000000")),
-        Map.entry("AVAX", new BigDecimal("0.01000000")),
-        Map.entry("DOT", new BigDecimal("0.10000000")),
-        Map.entry("LINK", new BigDecimal("0.20000000")),
-        Map.entry("ATOM", new BigDecimal("0.01000000"))
-    );
+    private final Map<String, BigDecimal> assetWithdrawalFees = CoinCatalog.withdrawalFeesMap();
 
-    private final Map<String, Integer> requiredConfirmationsMap = Map.of(
-        "BITCOIN", 2,
-        "ETHEREUM", 12,
-        "ERC20", 12,
-        "TRON", 19,
-        "TRC20", 19,
-        "SOLANA", 32
-    );
+    private final Map<String, Integer> requiredConfirmationsMap = CoinCatalog.networkConfirmationsMap();
+
+    public void updateAssetPrice(String asset, BigDecimal priceUsd) {
+        if (asset == null || asset.isBlank() || priceUsd == null || priceUsd.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Valid asset and positive priceUsd are required");
+        }
+        assetPricesUsd.put(asset.trim().toUpperCase(), priceUsd);
+    }
+
+    public void updateAssetWithdrawalFee(String asset, BigDecimal fee) {
+        if (asset == null || asset.isBlank() || fee == null || fee.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("Valid asset and non-negative fee are required");
+        }
+        assetWithdrawalFees.put(asset.trim().toUpperCase(), fee);
+    }
+
+    public void updateNetworkConfirmations(String network, int confirmations) {
+        if (network == null || network.isBlank() || confirmations <= 0) {
+            throw new IllegalArgumentException("Valid network and positive confirmations are required");
+        }
+        requiredConfirmationsMap.put(network.trim().toUpperCase(), confirmations);
+    }
 
     public WithdrawalServiceImpl(
             WithdrawalRepository withdrawalRepository,
             WithdrawalWhitelistRepository whitelistRepository,
             WithdrawalEventPublisher eventPublisher) {
+        this(withdrawalRepository, whitelistRepository, eventPublisher, null);
+    }
+
+    @Autowired
+    public WithdrawalServiceImpl(
+            WithdrawalRepository withdrawalRepository,
+            WithdrawalWhitelistRepository whitelistRepository,
+            WithdrawalEventPublisher eventPublisher,
+            @Autowired(required = false) CustodyWithdrawalExecutionService custodyExecutionService) {
         this.withdrawalRepository = withdrawalRepository;
         this.whitelistRepository = whitelistRepository;
         this.eventPublisher = eventPublisher;
+        this.custodyExecutionService = custodyExecutionService;
     }
 
     @Override
     @Transactional
     public WithdrawalResponseDto requestWithdrawal(RequestWithdrawalDto request) {
-        String asset = request.asset().toUpperCase().trim();
-        String network = request.network().toUpperCase().trim();
+        String asset = request.asset().toUpperCase(Locale.ROOT).trim();
+        String network = request.network().toUpperCase(Locale.ROOT).trim();
+        NativeWithdrawalPolicy.REQUEST.requireSupported(asset, network);
 
         // 1. 2FA Verification
         if (request.twoFactorCode() == null || !request.twoFactorCode().matches("\\d{6}")) {
@@ -132,7 +141,7 @@ public class WithdrawalServiceImpl implements WithdrawalService {
         }
 
         // 4. Fee & Net Amount Calculation
-        BigDecimal fee = assetWithdrawalFees.getOrDefault(asset, new BigDecimal("1.00000000"));
+        BigDecimal fee = assetWithdrawalFees.getOrDefault(asset, defaultWithdrawalFee);
         BigDecimal amount = request.amount().setScale(8, RoundingMode.HALF_UP);
         if (amount.compareTo(fee) <= 0) {
             throw new IllegalArgumentException("Withdrawal amount must be greater than network fee: " + fee);
@@ -142,8 +151,8 @@ public class WithdrawalServiceImpl implements WithdrawalService {
         // 5. Risk Scoring & Value Evaluation
         BigDecimal assetPrice = assetPricesUsd.getOrDefault(asset, BigDecimal.ONE);
         BigDecimal estimatedUsdValue = amount.multiply(assetPrice).setScale(2, RoundingMode.HALF_UP);
-        int riskScore = estimatedUsdValue.compareTo(new BigDecimal("50000.00")) > 0 ? 45 : 10;
-        int reqConf = requiredConfirmationsMap.getOrDefault(network, 12);
+        int riskScore = estimatedUsdValue.compareTo(elevatedRiskUsdThreshold) > 0 ? 45 : 10;
+        int reqConf = requiredConfirmationsMap.getOrDefault(network, defaultRequiredConfirmations);
 
         WithdrawalEntity entity = new WithdrawalEntity();
         entity.setId(UUID.randomUUID().toString());
@@ -158,7 +167,7 @@ public class WithdrawalServiceImpl implements WithdrawalService {
         entity.setRequiredConfirmations(reqConf);
 
         // Rule: Small Amount (<= $10,000 USD) -> Auto-Approve; Large Amount (> $10,000 USD) -> Manual Approval
-        if (estimatedUsdValue.compareTo(LARGE_WITHDRAWAL_USD_THRESHOLD) > 0) {
+        if (estimatedUsdValue.compareTo(largeWithdrawalUsdThreshold) > 0) {
             entity.setRequiresAdminApproval(true);
             entity.setStatus(WithdrawalStatus.PENDING_ADMIN_APPROVAL);
             WithdrawalEntity saved = withdrawalRepository.save(entity);
@@ -175,11 +184,7 @@ public class WithdrawalServiceImpl implements WithdrawalService {
         entity.setAdminApprovedBy("SYSTEM_AUTO_APPROVER");
 
         // Hot Wallet Cryptographic Signing & Mempool Broadcast
-        String txHash = generateTxHash(network);
-        entity.setTxHash(txHash);
-        entity.setStatus(WithdrawalStatus.BROADCASTED);
-        entity.setConfirmations(reqConf);
-        entity.setStatus(WithdrawalStatus.COMPLETED);
+        boolean liveBroadcast = applyCustodySigningAndBroadcast(entity);
 
         WithdrawalEntity saved = withdrawalRepository.save(entity);
         WithdrawalResponseDto response = mapToDto(saved);
@@ -187,10 +192,13 @@ public class WithdrawalServiceImpl implements WithdrawalService {
         eventPublisher.publishWithdrawalRequested(response);
         eventPublisher.publishWithdrawalApproved(response);
         eventPublisher.publishWithdrawalBroadcasted(response);
-        eventPublisher.publishWithdrawalCompleted(response);
+        if (!liveBroadcast) {
+            eventPublisher.publishWithdrawalCompleted(response);
+        }
 
-        log.info("Auto-approved and broadcasted withdrawal {} for user {} ({} {}): txHash={}", 
-            saved.getId(), request.userId(), netAmount, asset, txHash);
+        log.info("Auto-approved and {} withdrawal {} for user {} ({} {}): txHash={}",
+            liveBroadcast ? "live-broadcasted" : "signed (dry-run)",
+            saved.getId(), request.userId(), netAmount, asset, saved.getTxHash());
         return response;
     }
 
@@ -205,23 +213,23 @@ public class WithdrawalServiceImpl implements WithdrawalService {
         }
 
         if ("APPROVE".equalsIgnoreCase(request.decision())) {
+            NativeWithdrawalPolicy.APPROVAL.requireSupported(entity.getAsset(), entity.getNetwork());
             entity.setStatus(WithdrawalStatus.APPROVED);
             entity.setAdminApprovedBy(request.adminUserId());
 
-            String txHash = generateTxHash(entity.getNetwork());
-            entity.setTxHash(txHash);
-            entity.setStatus(WithdrawalStatus.BROADCASTED);
-            entity.setConfirmations(entity.getRequiredConfirmations());
-            entity.setStatus(WithdrawalStatus.COMPLETED);
+            boolean liveBroadcast = applyCustodySigningAndBroadcast(entity);
 
             WithdrawalEntity saved = withdrawalRepository.save(entity);
             WithdrawalResponseDto response = mapToDto(saved);
 
             eventPublisher.publishWithdrawalApproved(response);
             eventPublisher.publishWithdrawalBroadcasted(response);
-            eventPublisher.publishWithdrawalCompleted(response);
+            if (!liveBroadcast) {
+                eventPublisher.publishWithdrawalCompleted(response);
+            }
 
-            log.info("Admin {} approved withdrawal {}: txHash={}", request.adminUserId(), withdrawalId, txHash);
+            log.info("Admin {} approved withdrawal {} ({}): txHash={}",
+                request.adminUserId(), withdrawalId, liveBroadcast ? "live-broadcasted" : "dry-run", saved.getTxHash());
             return response;
 
         } else {
@@ -284,6 +292,32 @@ public class WithdrawalServiceImpl implements WithdrawalService {
             w.setIsActive(false);
             whitelistRepository.save(w);
         });
+    }
+
+    private boolean applyCustodySigningAndBroadcast(WithdrawalEntity entity) {
+        if (custodyExecutionService != null) {
+            CustodyWithdrawalExecutionService.CustodyExecutionResult result =
+                custodyExecutionService.executeWithdrawal(
+                    entity.getNetwork(),
+                    entity.getDestinationAddress(),
+                    entity.getNetAmount()
+                );
+            entity.setTxHash(result.txHash());
+            entity.setStatus(WithdrawalStatus.BROADCASTED);
+            if (result.liveBroadcast()) {
+                entity.setConfirmations(0);
+                return true;
+            }
+            entity.setConfirmations(entity.getRequiredConfirmations());
+            entity.setStatus(WithdrawalStatus.COMPLETED);
+            return false;
+        }
+        String txHash = generateTxHash(entity.getNetwork());
+        entity.setTxHash(txHash);
+        entity.setStatus(WithdrawalStatus.BROADCASTED);
+        entity.setConfirmations(entity.getRequiredConfirmations());
+        entity.setStatus(WithdrawalStatus.COMPLETED);
+        return false;
     }
 
     private String generateTxHash(String network) {

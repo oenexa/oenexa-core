@@ -69,6 +69,9 @@ class PqcWalletAddressVerifierTest {
         // Then
         assertFalse(wrongAddressAccepted);
         assertFalse(PqcWalletAddressVerifier.isCanonicalAddress(null));
+        assertFalse(PqcWalletAddressVerifier.isCanonicalAddress("0xdeadbeef"));
+        assertThrows(IllegalArgumentException.class, () -> PqcWalletAddressVerifier.deriveCanonicalAddress(
+                "A".repeat(PqcWalletAddressVerifier.ML_DSA_65_PUBLIC_KEY_BYTES * 2)));
         assertFalse(PqcWalletAddressVerifier.isCanonicalAddress("0X" + "0".repeat(64)));
         assertFalse(PqcWalletAddressVerifier.isCanonicalAddress("0x" + "A".repeat(64)));
         assertThrows(IllegalArgumentException.class, () -> PqcWalletAddressVerifier.deriveCanonicalAddress(null));

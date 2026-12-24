@@ -21,7 +21,7 @@ spring:
     enabled: ${FLYWAY_ENABLED:false}
     locations: classpath:db/migration
   kafka:
-    bootstrap-servers: localhost:9092
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     consumer:
       group-id: ledger-service
       auto-offset-reset: earliest

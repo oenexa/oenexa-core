@@ -28,7 +28,7 @@ public class SecurityConfig {
 
     @Bean
     public JwtProperties portfolioJwtProperties(
-            @Value("${oenexa.jwt.secret:${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}}") String secret,
+            @Value("${oenexa.jwt.secret:${JWT_SECRET:}}") String secret,
             @Value("${oenexa.jwt.issuer:oenexa}") String issuer,
             @Value("${oenexa.jwt.public-key-pem:}") String publicKeyPem
     ) {

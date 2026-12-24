@@ -3,6 +3,7 @@ package org.oenexa.monitoring.scanner;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.oenexa.common.catalog.CoinCatalog;
 import org.oenexa.monitoring.dto.DetectedTransactionDto;
 import org.oenexa.monitoring.entity.ChainType;
 import org.springframework.stereotype.Component;
@@ -23,22 +24,8 @@ public class EvmNodeScanner implements BlockchainNodeScanner {
             "ETHEREUM", "BSC", "POLYGON", "ARBITRUM", "OPTIMISM", "BASE", "AVALANCHE"
     );
 
-    // Well-known contract addresses for ERC-20 / BEP-20 tokens
-    private static final Map<String, TokenMeta> CONTRACT_MAP = Map.ofEntries(
-            // USDT
-            Map.entry("0xdac17f958d2ee523a2206206994597c13d831ec7", new TokenMeta("USDT", 6)),
-            Map.entry("0x55d398326f99059ff775485246999027b3197955", new TokenMeta("USDT", 18)),
-            Map.entry("0xc2132d05d31c914a87c6611c10748aeb04b58e8f", new TokenMeta("USDT", 6)),
-            // USDC
-            Map.entry("0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", new TokenMeta("USDC", 6)),
-            Map.entry("0x3c499c542cef5e3811e1192ce70d8cc03d5c3359", new TokenMeta("USDC", 6)),
-            Map.entry("0xaf88d065e77c8cc2239327c5edb3a432268e5831", new TokenMeta("USDC", 6)),
-            // LINK
-            Map.entry("0x514910771af9ca656af840dff83e8264ecf986ca", new TokenMeta("LINK", 18)),
-            Map.entry("0xf97f4df75117a78c1a5a0dbb814af92458539fb4", new TokenMeta("LINK", 18))
-    );
-
-    private record TokenMeta(String currency, int decimals) {}
+    // Contract addresses for ERC-20 / BEP-20 tokens loaded dynamically from unified JSON coin catalog
+    private static final Map<String, CoinCatalog.EvmContractMeta> CONTRACT_MAP = CoinCatalog.evmContractsMap();
 
     @Override
     public ChainType getChainType() {
@@ -91,7 +78,7 @@ public class EvmNodeScanner implements BlockchainNodeScanner {
                     // Check ERC-20 / BEP-20 token transfer: selector 0xa9059cbb
                     if (input.startsWith("0xa9059cbb") && input.length() >= 74 && to != null) {
                         String contractAddr = to.toLowerCase();
-                        TokenMeta meta = CONTRACT_MAP.get(contractAddr);
+                        CoinCatalog.EvmContractMeta meta = CONTRACT_MAP.get(contractAddr);
                         String tokenCurrency = meta != null ? meta.currency() : "USDT";
                         int decimals = meta != null ? meta.decimals() : 18;
 

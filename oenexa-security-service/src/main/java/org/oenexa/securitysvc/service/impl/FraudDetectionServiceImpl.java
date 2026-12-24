@@ -8,6 +8,7 @@ import org.oenexa.securitysvc.entity.SecurityEventEntity;
 import org.oenexa.securitysvc.repository.FraudEventRepository;
 import org.oenexa.securitysvc.repository.SecurityEventRepository;
 import org.oenexa.securitysvc.service.FraudDetectionService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,9 +25,14 @@ import java.util.Set;
 @Service
 public class FraudDetectionServiceImpl implements FraudDetectionService {
 
-    private static final BigDecimal CRITICAL_AMOUNT_THRESHOLD = new BigDecimal("100000.00");
-    private static final BigDecimal ELEVATED_AMOUNT_THRESHOLD = new BigDecimal("25000.00");
-    private static final BigDecimal SCORE_FLAG_THRESHOLD = new BigDecimal("70.00");
+    @Value("${oenexa.security.fraud.critical-amount-threshold:100000.00}")
+    private BigDecimal criticalAmountThreshold = new BigDecimal("100000.00");
+
+    @Value("${oenexa.security.fraud.elevated-amount-threshold:25000.00}")
+    private BigDecimal elevatedAmountThreshold = new BigDecimal("25000.00");
+
+    @Value("${oenexa.security.fraud.score-flag-threshold:70.00}")
+    private BigDecimal scoreFlagThreshold = new BigDecimal("70.00");
     private static final Set<String> HIGH_SEVERITY_EVENTS = Set.of(
             "MFA_FAILURE", "SUSPICIOUS_LOGIN", "IMPOSSIBLE_TRAVEL", "TOKEN_REPLAY", "BRUTE_FORCE"
     );
@@ -55,10 +61,10 @@ public class FraudDetectionServiceImpl implements FraudDetectionService {
         BigDecimal riskScore = new BigDecimal("10.00");
         StringBuilder reasons = new StringBuilder();
 
-        if (amount != null && amount.compareTo(CRITICAL_AMOUNT_THRESHOLD) >= 0) {
+        if (amount != null && amount.compareTo(criticalAmountThreshold) >= 0) {
             riskScore = riskScore.add(new BigDecimal("65.00"));
             reasons.append("HIGH_VALUE_THRESHOLD;");
-        } else if (amount != null && amount.compareTo(ELEVATED_AMOUNT_THRESHOLD) >= 0) {
+        } else if (amount != null && amount.compareTo(elevatedAmountThreshold) >= 0) {
             riskScore = riskScore.add(new BigDecimal("35.00"));
             reasons.append("ELEVATED_AMOUNT;");
         }
@@ -77,7 +83,7 @@ public class FraudDetectionServiceImpl implements FraudDetectionService {
         }
         riskScore = riskScore.setScale(2, RoundingMode.HALF_UP);
 
-        String status = riskScore.compareTo(SCORE_FLAG_THRESHOLD) >= 0 ? "FLAGGED" : "APPROVED";
+        String status = riskScore.compareTo(scoreFlagThreshold) >= 0 ? "FLAGGED" : "APPROVED";
         String riskLevel = resolveRiskLevel(riskScore);
 
         FraudEventEntity saved = fraudEventRepository.save(FraudEventEntity.builder()
@@ -129,11 +135,11 @@ public class FraudDetectionServiceImpl implements FraudDetectionService {
                 .build();
     }
 
-    private static String resolveRiskLevel(BigDecimal score) {
+    private String resolveRiskLevel(BigDecimal score) {
         if (score.compareTo(new BigDecimal("80.00")) >= 0) {
             return "CRITICAL";
         }
-        if (score.compareTo(SCORE_FLAG_THRESHOLD) >= 0) {
+        if (score.compareTo(scoreFlagThreshold) >= 0) {
             return "HIGH";
         }
         if (score.compareTo(new BigDecimal("40.00")) >= 0) {

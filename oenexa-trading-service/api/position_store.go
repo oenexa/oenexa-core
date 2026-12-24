@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
 	"sync"
 )
 
@@ -64,11 +66,27 @@ func saveSignedSlice[T any](path string, items []T) error {
 }
 
 func loadSignedSlice[T any](path string) ([]T, error) {
-	raw, err := os.ReadFile(path)
+	cleanPath := filepath.Clean(path)
+	root, err := os.OpenRoot(filepath.Dir(cleanPath))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return []T{}, nil
 		}
+		return nil, err
+	}
+	defer root.Close()
+
+	f, err := root.Open(filepath.Base(cleanPath))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return []T{}, nil
+		}
+		return nil, err
+	}
+	defer f.Close()
+
+	raw, err := io.ReadAll(f)
+	if err != nil {
 		return nil, err
 	}
 	var bundle signedPositionBundle[T]

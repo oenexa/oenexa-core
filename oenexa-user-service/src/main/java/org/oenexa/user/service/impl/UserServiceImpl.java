@@ -6,7 +6,9 @@ import org.oenexa.user.dto.response.UserProfileDto;
 import org.oenexa.user.entity.UserProfileEntity;
 import org.oenexa.user.exception.UserProfileNotFoundException;
 import org.oenexa.user.repository.UserProfileRepository;
+import org.oenexa.user.service.UserMutationAuditService;
 import org.oenexa.user.service.UserService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,9 +25,18 @@ import java.util.UUID;
 public class UserServiceImpl implements UserService {
 
     private final UserProfileRepository userProfileRepository;
+    private final UserMutationAuditService mutationAuditService;
 
     public UserServiceImpl(UserProfileRepository userProfileRepository) {
+        this(userProfileRepository, new UserMutationAuditService());
+    }
+
+    @Autowired
+    public UserServiceImpl(
+            UserProfileRepository userProfileRepository,
+            UserMutationAuditService mutationAuditService) {
         this.userProfileRepository = userProfileRepository;
+        this.mutationAuditService = mutationAuditService;
     }
 
     /**
@@ -62,6 +73,7 @@ public class UserServiceImpl implements UserService {
         entity.setPostalCode(request.postalCode());
 
         UserProfileEntity updated = userProfileRepository.save(entity);
+        mutationAuditService.recordMutation(userId, "PROFILE_UPDATED");
         return mapToDto(updated);
     }
 
@@ -79,6 +91,7 @@ public class UserServiceImpl implements UserService {
         entity.setPreferences(request.preferences());
 
         UserProfileEntity updated = userProfileRepository.save(entity);
+        mutationAuditService.recordMutation(userId, "PREFERENCES_UPDATED");
         return mapToDto(updated);
     }
 

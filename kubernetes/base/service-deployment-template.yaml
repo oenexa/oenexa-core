@@ -24,6 +24,13 @@ spec:
         prometheus.io/port: "${SERVICE_PORT}"
         prometheus.io/path: "/actuator/prometheus"
     spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: ${SERVICE_NAME}
       containers:
         - name: ${SERVICE_NAME}
           image: oenexa/${SERVICE_NAME}:latest
@@ -97,3 +104,14 @@ spec:
         target:
           type: Utilization
           averageUtilization: 80
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ${SERVICE_NAME}-pdb
+  namespace: oenexa-dev
+spec:
+  minAvailable: "50%"
+  selector:
+    matchLabels:
+      app: ${SERVICE_NAME}

@@ -1,6 +1,7 @@
 package org.oenexa.wallet.service.helper;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.oenexa.common.catalog.CoinCatalog;
 import org.oenexa.wallet.dto.NetworkFeeDto;
 import org.oenexa.wallet.entity.WalletBalanceEntity;
 import org.oenexa.wallet.entity.WalletEntity;
@@ -26,35 +27,20 @@ public class WalletAssetPolicyHelper {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
-    private static final Map<String, BigDecimal> MIN_DEPOSITS = Map.of(
-            "USDT", new BigDecimal("10.00"),
-            "USDC", new BigDecimal("10.00"),
-            "USD", new BigDecimal("10.00"),
-            "BTC", new BigDecimal("0.0001"),
-            "ETH", new BigDecimal("0.005"),
-            "SOL", new BigDecimal("0.05"),
-            "BNB", new BigDecimal("0.01")
-    );
+    private static final Map<String, BigDecimal> MIN_DEPOSITS = CoinCatalog.minDepositsMap();
 
-    private static final Map<String, BigDecimal> REFERENCE_USD_PRICES = Map.of(
-            "BTC", new BigDecimal("68500.00"),
-            "ETH", new BigDecimal("3550.00"),
-            "SOL", new BigDecimal("185.00"),
-            "BNB", new BigDecimal("595.00")
-    );
+    private static final Map<String, BigDecimal> REFERENCE_USD_PRICES = CoinCatalog.assetPricesUsdMap();
 
-    private static final List<NetworkFeeDto> NETWORK_FEES = List.of(
-            new NetworkFeeDto("USDT", "TRC20", "TRON (TRC20)", new BigDecimal("1.00"), new BigDecimal("10.00"), 12, false),
-            new NetworkFeeDto("USDT", "ERC20", "Ethereum (ERC20)", new BigDecimal("12.00"), new BigDecimal("30.00"), 12, false),
-            new NetworkFeeDto("USDT", "BEP20", "BNB Smart Chain (BEP20)", new BigDecimal("0.80"), new BigDecimal("10.00"), 15, false),
-            new NetworkFeeDto("USDT", "SOLANA", "Solana SPL", new BigDecimal("1.00"), new BigDecimal("10.00"), 32, false),
-            new NetworkFeeDto("BTC", "BITCOIN", "Bitcoin Native SegWit", new BigDecimal("0.0002"), new BigDecimal("0.0008"), 2, false),
-            new NetworkFeeDto("ETH", "ETHEREUM", "Ethereum (ERC20)", new BigDecimal("0.0025"), new BigDecimal("0.01"), 12, false),
-            new NetworkFeeDto("ETH", "ARBITRUM", "Arbitrum One", new BigDecimal("0.00025"), new BigDecimal("0.003"), 12, false),
-            new NetworkFeeDto("ETH", "OPTIMISM", "OP Mainnet", new BigDecimal("0.00025"), new BigDecimal("0.003"), 12, false),
-            new NetworkFeeDto("SOL", "SOLANA", "Solana Native", new BigDecimal("0.008"), new BigDecimal("0.05"), 32, false),
-            new NetworkFeeDto("BNB", "BSC", "BNB Smart Chain", new BigDecimal("0.001"), new BigDecimal("0.02"), 15, false)
-    );
+    private static final List<NetworkFeeDto> NETWORK_FEES = CoinCatalog.networkFees().stream()
+            .map(spec -> new NetworkFeeDto(
+                    spec.currency(),
+                    spec.blockchain(),
+                    spec.networkName(),
+                    spec.withdrawalFee(),
+                    spec.minWithdrawal(),
+                    spec.confirmations(),
+                    spec.memoRequired()))
+            .toList();
 
     public BigDecimal getMinimumDeposit(String currency) {
         return MIN_DEPOSITS.getOrDefault(currency.toUpperCase(Locale.ROOT), new BigDecimal("0.0001"));

@@ -19,6 +19,7 @@ import org.oenexa.wallet.util.CryptoAddressGenerator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,9 +33,14 @@ public class HotColdCustodyService {
 
     private static final Logger log = LoggerFactory.getLogger(HotColdCustodyService.class);
 
-    private static final BigDecimal TARGET_COLD_RATIO = new BigDecimal("0.9500");
-    private static final BigDecimal TARGET_HOT_RATIO = new BigDecimal("0.0500");
-    private static final BigDecimal REBALANCE_TOLERANCE = new BigDecimal("0.0100"); // 1% drift trigger
+    @Value("${oenexa.custody.target-cold-ratio:0.9500}")
+    private BigDecimal targetColdRatio = new BigDecimal("0.9500");
+
+    @Value("${oenexa.custody.target-hot-ratio:0.0500}")
+    private BigDecimal targetHotRatio = new BigDecimal("0.0500");
+
+    @Value("${oenexa.custody.rebalance-tolerance:0.0100}")
+    private BigDecimal rebalanceTolerance = new BigDecimal("0.0100");
 
     private final CustodyVaultRepository custodyVaultRepository;
     private final CustodySweepRepository custodySweepRepository;
@@ -59,66 +65,66 @@ public class HotColdCustodyService {
 
         List<CustodyVaultEntity> defaultVaults = List.of(
                 // BTC
-                createVault(VaultType.COLD, "BTC", "Bitcoin", "bc1qcoldvaultbtc95950000000000000000000001", null, new BigDecimal("950.000000000000000000"), TARGET_COLD_RATIO, VaultSecurityType.HARDWARE_HSM, now),
-                createVault(VaultType.HOT,  "BTC", "Bitcoin", "bc1qhotvaultbtc050500000000000000000000001", null, new BigDecimal("50.000000000000000000"),  TARGET_HOT_RATIO,  VaultSecurityType.MPC_2OF3, now),
+                createVault(VaultType.COLD, "BTC", "Bitcoin", "bc1qcoldvaultbtc95950000000000000000000001", null, new BigDecimal("950.000000000000000000"), targetColdRatio, VaultSecurityType.HARDWARE_HSM, now),
+                createVault(VaultType.HOT,  "BTC", "Bitcoin", "bc1qhotvaultbtc050500000000000000000000001", null, new BigDecimal("50.000000000000000000"),  targetHotRatio,  VaultSecurityType.MPC_2OF3, now),
 
                 // ETH
-                createVault(VaultType.COLD, "ETH", "Ethereum", "0x1111111254fb6c44bac0bed2854e76f90643097d", null, new BigDecimal("9500.000000000000000000"), TARGET_COLD_RATIO, VaultSecurityType.HARDWARE_HSM, now),
-                createVault(VaultType.HOT,  "ETH", "Ethereum", "0x71C8fb8613330f89Fb6222b10D0b1274F56E7801", null, new BigDecimal("500.000000000000000000"),  TARGET_HOT_RATIO,  VaultSecurityType.MPC_2OF3, now),
+                createVault(VaultType.COLD, "ETH", "Ethereum", "0x1111111254fb6c44bac0bed2854e76f90643097d", null, new BigDecimal("9500.000000000000000000"), targetColdRatio, VaultSecurityType.HARDWARE_HSM, now),
+                createVault(VaultType.HOT,  "ETH", "Ethereum", "0x71C8fb8613330f89Fb6222b10D0b1274F56E7801", null, new BigDecimal("500.000000000000000000"),  targetHotRatio,  VaultSecurityType.MPC_2OF3, now),
 
                 // USDT
-                createVault(VaultType.COLD, "USDT", "Tron", "TScoldvaulttrc20usdt00000000000001", null, new BigDecimal("9500000.000000000000000000"), TARGET_COLD_RATIO, VaultSecurityType.HARDWARE_HSM, now),
-                createVault(VaultType.HOT,  "USDT", "Tron", "TY7hotvaulttrc20usdt00000000000001", null, new BigDecimal("500000.000000000000000000"),  TARGET_HOT_RATIO,  VaultSecurityType.MPC_2OF3, now),
-                createVault(VaultType.COLD, "USDT", "Ethereum", "0x33333330d0b1274f56e780133333333333333333", null, new BigDecimal("4750000.000000000000000000"), TARGET_COLD_RATIO, VaultSecurityType.HARDWARE_HSM, now),
-                createVault(VaultType.HOT,  "USDT", "Ethereum", "0x22222220d0b1274f56e780122222222222222222", null, new BigDecimal("250000.000000000000000000"),  TARGET_HOT_RATIO,  VaultSecurityType.MPC_2OF3, now),
+                createVault(VaultType.COLD, "USDT", "Tron", "TScoldvaulttrc20usdt00000000000001", null, new BigDecimal("9500000.000000000000000000"), targetColdRatio, VaultSecurityType.HARDWARE_HSM, now),
+                createVault(VaultType.HOT,  "USDT", "Tron", "TY7hotvaulttrc20usdt00000000000001", null, new BigDecimal("500000.000000000000000000"),  targetHotRatio,  VaultSecurityType.MPC_2OF3, now),
+                createVault(VaultType.COLD, "USDT", "Ethereum", "0x33333330d0b1274f56e780133333333333333333", null, new BigDecimal("4750000.000000000000000000"), targetColdRatio, VaultSecurityType.HARDWARE_HSM, now),
+                createVault(VaultType.HOT,  "USDT", "Ethereum", "0x22222220d0b1274f56e780122222222222222222", null, new BigDecimal("250000.000000000000000000"),  targetHotRatio,  VaultSecurityType.MPC_2OF3, now),
 
                 // USDC
-                createVault(VaultType.COLD, "USDC", "Ethereum", "0x55555550d0b1274f56e780155555555555555555", null, new BigDecimal("9500000.000000000000000000"), TARGET_COLD_RATIO, VaultSecurityType.HARDWARE_HSM, now),
-                createVault(VaultType.HOT,  "USDC", "Ethereum", "0x44444440d0b1274f56e780144444444444444444", null, new BigDecimal("500000.000000000000000000"),  TARGET_HOT_RATIO,  VaultSecurityType.MPC_2OF3, now),
+                createVault(VaultType.COLD, "USDC", "Ethereum", "0x55555550d0b1274f56e780155555555555555555", null, new BigDecimal("9500000.000000000000000000"), targetColdRatio, VaultSecurityType.HARDWARE_HSM, now),
+                createVault(VaultType.HOT,  "USDC", "Ethereum", "0x44444440d0b1274f56e780144444444444444444", null, new BigDecimal("500000.000000000000000000"),  targetHotRatio,  VaultSecurityType.MPC_2OF3, now),
 
                 // BNB
-                createVault(VaultType.COLD, "BNB", "BNB Chain", "0x77777770d0b1274f56e780177777777777777777", null, new BigDecimal("95000.000000000000000000"), TARGET_COLD_RATIO, VaultSecurityType.HARDWARE_HSM, now),
-                createVault(VaultType.HOT,  "BNB", "BNB Chain", "0x66666660d0b1274f56e780166666666666666666", null, new BigDecimal("5000.000000000000000000"),  TARGET_HOT_RATIO,  VaultSecurityType.MPC_2OF3, now),
+                createVault(VaultType.COLD, "BNB", "BNB Chain", "0x77777770d0b1274f56e780177777777777777777", null, new BigDecimal("95000.000000000000000000"), targetColdRatio, VaultSecurityType.HARDWARE_HSM, now),
+                createVault(VaultType.HOT,  "BNB", "BNB Chain", "0x66666660d0b1274f56e780166666666666666666", null, new BigDecimal("5000.000000000000000000"),  targetHotRatio,  VaultSecurityType.MPC_2OF3, now),
 
                 // SOL
-                createVault(VaultType.COLD, "SOL", "Solana", "ColdVaultSoL11111111111111111111111111111111", null, new BigDecimal("95000.000000000000000000"), TARGET_COLD_RATIO, VaultSecurityType.HARDWARE_HSM, now),
-                createVault(VaultType.HOT,  "SOL", "Solana", "HotVaultSoL1111111111111111111111111111111111", null, new BigDecimal("5000.000000000000000000"),  TARGET_HOT_RATIO,  VaultSecurityType.MPC_2OF3, now),
+                createVault(VaultType.COLD, "SOL", "Solana", "ColdVaultSoL11111111111111111111111111111111", null, new BigDecimal("95000.000000000000000000"), targetColdRatio, VaultSecurityType.HARDWARE_HSM, now),
+                createVault(VaultType.HOT,  "SOL", "Solana", "HotVaultSoL1111111111111111111111111111111111", null, new BigDecimal("5000.000000000000000000"),  targetHotRatio,  VaultSecurityType.MPC_2OF3, now),
 
                 // TRX
-                createVault(VaultType.COLD, "TRX", "Tron", "TColdVaultTrx11111111111111111111111", null, new BigDecimal("9500000.000000000000000000"), TARGET_COLD_RATIO, VaultSecurityType.HARDWARE_HSM, now),
-                createVault(VaultType.HOT,  "TRX", "Tron", "THotVaultTrx111111111111111111111111", null, new BigDecimal("500000.000000000000000000"),  TARGET_HOT_RATIO,  VaultSecurityType.MPC_2OF3, now),
+                createVault(VaultType.COLD, "TRX", "Tron", "TColdVaultTrx11111111111111111111111", null, new BigDecimal("9500000.000000000000000000"), targetColdRatio, VaultSecurityType.HARDWARE_HSM, now),
+                createVault(VaultType.HOT,  "TRX", "Tron", "THotVaultTrx111111111111111111111111", null, new BigDecimal("500000.000000000000000000"),  targetHotRatio,  VaultSecurityType.MPC_2OF3, now),
 
                 // XRP
-                createVault(VaultType.COLD, "XRP", "Ripple", "rColdVaultXrp1111111111111111111111", "999999", new BigDecimal("9500000.000000000000000000"), TARGET_COLD_RATIO, VaultSecurityType.HARDWARE_HSM, now),
-                createVault(VaultType.HOT,  "XRP", "Ripple", "rHotVaultXrp1111111111111111111111", "100001", new BigDecimal("500000.000000000000000000"),  TARGET_HOT_RATIO,  VaultSecurityType.MPC_2OF3, now),
+                createVault(VaultType.COLD, "XRP", "Ripple", "rColdVaultXrp1111111111111111111111", "999999", new BigDecimal("9500000.000000000000000000"), targetColdRatio, VaultSecurityType.HARDWARE_HSM, now),
+                createVault(VaultType.HOT,  "XRP", "Ripple", "rHotVaultXrp1111111111111111111111", "100001", new BigDecimal("500000.000000000000000000"),  targetHotRatio,  VaultSecurityType.MPC_2OF3, now),
 
                 // MATIC
-                createVault(VaultType.COLD, "MATIC", "Polygon", "0x99999990d0b1274f56e780199999999999999999", null, new BigDecimal("950000.000000000000000000"), TARGET_COLD_RATIO, VaultSecurityType.HARDWARE_HSM, now),
-                createVault(VaultType.HOT,  "MATIC", "Polygon", "0x88888880d0b1274f56e780188888888888888888", null, new BigDecimal("50000.000000000000000000"),  TARGET_HOT_RATIO,  VaultSecurityType.MPC_2OF3, now),
+                createVault(VaultType.COLD, "MATIC", "Polygon", "0x99999990d0b1274f56e780199999999999999999", null, new BigDecimal("950000.000000000000000000"), targetColdRatio, VaultSecurityType.HARDWARE_HSM, now),
+                createVault(VaultType.HOT,  "MATIC", "Polygon", "0x88888880d0b1274f56e780188888888888888888", null, new BigDecimal("50000.000000000000000000"),  targetHotRatio,  VaultSecurityType.MPC_2OF3, now),
 
                 // DOGE
-                createVault(VaultType.COLD, "DOGE", "Dogecoin", "DColdVaultDoge1111111111111111111111", null, new BigDecimal("9500000.000000000000000000"), TARGET_COLD_RATIO, VaultSecurityType.HARDWARE_HSM, now),
-                createVault(VaultType.HOT,  "DOGE", "Dogecoin", "DHotVaultDoge11111111111111111111111", null, new BigDecimal("500000.000000000000000000"),  TARGET_HOT_RATIO,  VaultSecurityType.MPC_2OF3, now),
+                createVault(VaultType.COLD, "DOGE", "Dogecoin", "DColdVaultDoge1111111111111111111111", null, new BigDecimal("9500000.000000000000000000"), targetColdRatio, VaultSecurityType.HARDWARE_HSM, now),
+                createVault(VaultType.HOT,  "DOGE", "Dogecoin", "DHotVaultDoge11111111111111111111111", null, new BigDecimal("500000.000000000000000000"),  targetHotRatio,  VaultSecurityType.MPC_2OF3, now),
 
                 // ADA
-                createVault(VaultType.COLD, "ADA", "Cardano", "addr1qcoldvaultada1111111111111111111111111111111111111111111", null, new BigDecimal("9500000.000000000000000000"), TARGET_COLD_RATIO, VaultSecurityType.HARDWARE_HSM, now),
-                createVault(VaultType.HOT,  "ADA", "Cardano", "addr1qhotvaultada1111111111111111111111111111111111111111111", null, new BigDecimal("500000.000000000000000000"),  TARGET_HOT_RATIO,  VaultSecurityType.MPC_2OF3, now),
+                createVault(VaultType.COLD, "ADA", "Cardano", "addr1qcoldvaultada1111111111111111111111111111111111111111111", null, new BigDecimal("9500000.000000000000000000"), targetColdRatio, VaultSecurityType.HARDWARE_HSM, now),
+                createVault(VaultType.HOT,  "ADA", "Cardano", "addr1qhotvaultada1111111111111111111111111111111111111111111", null, new BigDecimal("500000.000000000000000000"),  targetHotRatio,  VaultSecurityType.MPC_2OF3, now),
 
                 // AVAX
-                createVault(VaultType.COLD, "AVAX", "Avalanche", "0xbbbbbbb0d0b1274f56e7801bbbbbbbbbbbbbbbbb", null, new BigDecimal("95000.000000000000000000"), TARGET_COLD_RATIO, VaultSecurityType.HARDWARE_HSM, now),
-                createVault(VaultType.HOT,  "AVAX", "Avalanche", "0xaaaaaaa0d0b1274f56e7801aaaaaaaaaaaaaaaaa", null, new BigDecimal("5000.000000000000000000"),  TARGET_HOT_RATIO,  VaultSecurityType.MPC_2OF3, now),
+                createVault(VaultType.COLD, "AVAX", "Avalanche", "0xbbbbbbb0d0b1274f56e7801bbbbbbbbbbbbbbbbb", null, new BigDecimal("95000.000000000000000000"), targetColdRatio, VaultSecurityType.HARDWARE_HSM, now),
+                createVault(VaultType.HOT,  "AVAX", "Avalanche", "0xaaaaaaa0d0b1274f56e7801aaaaaaaaaaaaaaaaa", null, new BigDecimal("5000.000000000000000000"),  targetHotRatio,  VaultSecurityType.MPC_2OF3, now),
 
                 // DOT
-                createVault(VaultType.COLD, "DOT", "Polkadot", "1ColdVaultDot11111111111111111111111111111111", null, new BigDecimal("950000.000000000000000000"), TARGET_COLD_RATIO, VaultSecurityType.HARDWARE_HSM, now),
-                createVault(VaultType.HOT,  "DOT", "Polkadot", "1HotVaultDot1111111111111111111111111111111111", null, new BigDecimal("50000.000000000000000000"),  TARGET_HOT_RATIO,  VaultSecurityType.MPC_2OF3, now),
+                createVault(VaultType.COLD, "DOT", "Polkadot", "1ColdVaultDot11111111111111111111111111111111", null, new BigDecimal("950000.000000000000000000"), targetColdRatio, VaultSecurityType.HARDWARE_HSM, now),
+                createVault(VaultType.HOT,  "DOT", "Polkadot", "1HotVaultDot1111111111111111111111111111111111", null, new BigDecimal("50000.000000000000000000"),  targetHotRatio,  VaultSecurityType.MPC_2OF3, now),
 
                 // LINK
-                createVault(VaultType.COLD, "LINK", "Ethereum", "0xddddddd0d0b1274f56e7801ddddddddddddddddd", null, new BigDecimal("950000.000000000000000000"), TARGET_COLD_RATIO, VaultSecurityType.HARDWARE_HSM, now),
-                createVault(VaultType.HOT,  "LINK", "Ethereum", "0xccccccc0d0b1274f56e7801ccccccccccccccccc", null, new BigDecimal("50000.000000000000000000"),  TARGET_HOT_RATIO,  VaultSecurityType.MPC_2OF3, now),
+                createVault(VaultType.COLD, "LINK", "Ethereum", "0xddddddd0d0b1274f56e7801ddddddddddddddddd", null, new BigDecimal("950000.000000000000000000"), targetColdRatio, VaultSecurityType.HARDWARE_HSM, now),
+                createVault(VaultType.HOT,  "LINK", "Ethereum", "0xccccccc0d0b1274f56e7801ccccccccccccccccc", null, new BigDecimal("50000.000000000000000000"),  targetHotRatio,  VaultSecurityType.MPC_2OF3, now),
 
                 // ATOM
-                createVault(VaultType.COLD, "ATOM", "Cosmos", "cosmos1coldvaultatom111111111111111111111111", "888888", new BigDecimal("950000.000000000000000000"), TARGET_COLD_RATIO, VaultSecurityType.HARDWARE_HSM, now),
-                createVault(VaultType.HOT,  "ATOM", "Cosmos", "cosmos1hotvaultatom1111111111111111111111111", "100002", new BigDecimal("50000.000000000000000000"),  TARGET_HOT_RATIO,  VaultSecurityType.MPC_2OF3, now)
+                createVault(VaultType.COLD, "ATOM", "Cosmos", "cosmos1coldvaultatom111111111111111111111111", "888888", new BigDecimal("950000.000000000000000000"), targetColdRatio, VaultSecurityType.HARDWARE_HSM, now),
+                createVault(VaultType.HOT,  "ATOM", "Cosmos", "cosmos1hotvaultatom1111111111111111111111111", "100002", new BigDecimal("50000.000000000000000000"),  targetHotRatio,  VaultSecurityType.MPC_2OF3, now)
         );
 
         custodyVaultRepository.saveAll(defaultVaults);
@@ -168,15 +174,21 @@ public class HotColdCustodyService {
         if (request.amount() == null || request.amount().compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessException("Sweep amount must be strictly greater than zero");
         }
-        String curr = request.currency().trim().toUpperCase();
+        String curr = request.currency().trim().toUpperCase(Locale.ROOT);
         String chain = request.blockchain().trim();
+        WalletSettlementPolicy.CUSTODY_SWEEP.requireSupportedNetwork(curr, chain);
 
-        log.info("Executing custody sweep: {} {} from {} to {}", request.amount(), curr, request.sourceAddress(), request.destinationType());
+        // A declared legacy destination cannot authorize a debit from a native source vault.
+        var sourceVault = custodyVaultRepository.findByAddress(request.sourceAddress());
+        sourceVault.ifPresent(source -> WalletSettlementPolicy.CUSTODY_SWEEP.requireSupportedNetwork(
+                source.getCurrency(), source.getBlockchain()));
 
         // Locate destination vault
         VaultType destType = VaultType.valueOf(request.destinationType().toUpperCase());
         CustodyVaultEntity destVault = custodyVaultRepository.findByVaultTypeAndCurrencyAndBlockchain(destType, curr, chain)
                 .orElseThrow(() -> new ResourceNotFoundException("CustodyVault", "type+curr+chain", destType + ":" + curr + ":" + chain));
+        WalletSettlementPolicy.CUSTODY_SWEEP.requireSupportedNetwork(destVault.getCurrency(), destVault.getBlockchain());
+        log.info("event=CUSTODY_SWEEP_STARTED destinationType={} destinationVaultId={}", destType, destVault.getId());
 
         LocalDateTime now = LocalDateTime.now();
         String sweepUuid = UUID.randomUUID().toString();
@@ -208,7 +220,7 @@ public class HotColdCustodyService {
         custodyVaultRepository.save(destVault);
 
         // If source is also a vault, deduct balance
-        custodyVaultRepository.findByAddress(request.sourceAddress()).ifPresent(srcVault -> {
+        sourceVault.ifPresent(srcVault -> {
             if (srcVault.getBalance().compareTo(request.amount()) >= 0) {
                 srcVault.setBalance(srcVault.getBalance().subtract(request.amount()));
                 srcVault.setUpdatedAt(now);
@@ -255,8 +267,8 @@ public class HotColdCustodyService {
                     .totalColdBalance(BigDecimal.ZERO)
                     .totalHotBalance(BigDecimal.ZERO)
                     .totalVaultBalance(BigDecimal.ZERO)
-                    .coldRatio(TARGET_COLD_RATIO)
-                    .hotRatio(TARGET_HOT_RATIO)
+                    .coldRatio(targetColdRatio)
+                    .hotRatio(targetHotRatio)
                     .rebalanceRequired(false)
                     .actionTaken("Total balance zero - no rebalancing required")
                     .sweepsTriggered(List.of())
@@ -266,14 +278,14 @@ public class HotColdCustodyService {
         BigDecimal currentHotRatio = hotBal.divide(total, 4, RoundingMode.HALF_UP);
         BigDecimal currentColdRatio = coldBal.divide(total, 4, RoundingMode.HALF_UP);
 
-        BigDecimal hotDeviation = currentHotRatio.subtract(TARGET_HOT_RATIO).abs();
-        boolean needsRebalance = hotDeviation.compareTo(REBALANCE_TOLERANCE) > 0;
+        BigDecimal hotDeviation = currentHotRatio.subtract(targetHotRatio).abs();
+        boolean needsRebalance = hotDeviation.compareTo(rebalanceTolerance) > 0;
 
         List<CustodySweepResponse> triggeredSweeps = new ArrayList<>();
         String actionTaken = "Vaults in balance (95% Cold / 5% Hot compliant)";
 
         if (needsRebalance) {
-            BigDecimal targetHotBal = total.multiply(TARGET_HOT_RATIO).setScale(8, RoundingMode.HALF_UP);
+            BigDecimal targetHotBal = total.multiply(targetHotRatio).setScale(8, RoundingMode.HALF_UP);
             if (hotBal.compareTo(targetHotBal) > 0) {
                 // Hot wallet has excess liquidity -> sweep excess to Cold Vault (air-gapped storage)
                 BigDecimal excess = hotBal.subtract(targetHotBal);
@@ -306,8 +318,8 @@ public class HotColdCustodyService {
                     "currency", curr,
                     "previousColdRatio", currentColdRatio,
                     "previousHotRatio", currentHotRatio,
-                    "targetColdRatio", TARGET_COLD_RATIO,
-                    "targetHotRatio", TARGET_HOT_RATIO,
+                    "targetColdRatio", targetColdRatio,
+                    "targetHotRatio", targetHotRatio,
                     "actionTaken", actionTaken
             ));
         }

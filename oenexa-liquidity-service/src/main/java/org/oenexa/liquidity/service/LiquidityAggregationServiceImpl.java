@@ -2,6 +2,7 @@ package org.oenexa.liquidity.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.oenexa.common.catalog.CoinCatalog;
 import org.oenexa.liquidity.dto.*;
 import org.oenexa.liquidity.kafka.LiquidityEventPublisher;
 import org.slf4j.Logger;
@@ -37,26 +38,26 @@ public class LiquidityAggregationServiceImpl implements LiquidityAggregationServ
     @Value("${oenexa.binance.api.url:https://api.binance.com}")
     private String binanceApiUrl;
 
-    private static final long CACHE_TTL_MS = 3000L;
+    @Value("${oenexa.liquidity.cache-ttl-ms:3000}")
+    private long cacheTtlMs = 3000L;
+
+    @Value("${oenexa.liquidity.max-slippage-bps:50}")
+    private int maxSlippageBps = 50;
+
     private final Map<String, CachedPrice> priceCache = new ConcurrentHashMap<>();
 
-    private static final Map<String, BigDecimal> FALLBACK_PRICES = Map.ofEntries(
-        Map.entry("BTC-USDT", new BigDecimal("68450.00")),
-        Map.entry("ETH-USDT", new BigDecimal("3550.00")),
-        Map.entry("SOL-USDT", new BigDecimal("185.00")),
-        Map.entry("BNB-USDT", new BigDecimal("590.00")),
-        Map.entry("XRP-USDT", new BigDecimal("0.5500")),
-        Map.entry("DOGE-USDT", new BigDecimal("0.1450")),
-        Map.entry("ADA-USDT", new BigDecimal("0.4800")),
-        Map.entry("AVAX-USDT", new BigDecimal("28.50")),
-        Map.entry("DOT-USDT", new BigDecimal("7.20")),
-        Map.entry("LINK-USDT", new BigDecimal("16.80")),
-        Map.entry("ATOM-USDT", new BigDecimal("6.40")),
-        Map.entry("TRX-USDT", new BigDecimal("0.1580")),
-        Map.entry("MATIC-USDT", new BigDecimal("0.5200")),
-        Map.entry("USDC-USDT", new BigDecimal("1.0000")),
-        Map.entry("ONXC-USDT", new BigDecimal("12.50"))
-    );
+    private final Map<String, BigDecimal> fallbackPrices = CoinCatalog.pairFallbackPricesMap();
+
+    public void updateFallbackPrice(String symbol, BigDecimal price) {
+        if (symbol == null || symbol.isBlank() || price == null || price.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Valid symbol and positive price are required");
+        }
+        fallbackPrices.put(normalizeSymbol(symbol), price);
+    }
+
+    public int getMaxSlippageBps() {
+        return maxSlippageBps;
+    }
 
     public LiquidityAggregationServiceImpl(LiquidityVenueRegistry venueRegistry, 
                                           LiquidityEventPublisher eventPublisher) {
@@ -85,7 +86,7 @@ public class LiquidityAggregationServiceImpl implements LiquidityAggregationServ
     private BigDecimal resolvePrice(String symbol) {
         String clean = normalizeSymbol(symbol);
         CachedPrice cached = priceCache.get(clean);
-        if (cached != null && !cached.isExpired(CACHE_TTL_MS)) {
+        if (cached != null && !cached.isExpired(cacheTtlMs)) {
             return cached.price();
         }
 
@@ -134,7 +135,7 @@ public class LiquidityAggregationServiceImpl implements LiquidityAggregationServ
             return cached.price();
         }
 
-        BigDecimal fallback = FALLBACK_PRICES.getOrDefault(clean, new BigDecimal("100.00"));
+        BigDecimal fallback = fallbackPrices.getOrDefault(clean, new BigDecimal("100.00"));
         priceCache.put(clean, new CachedPrice(fallback, System.currentTimeMillis()));
         return fallback;
     }

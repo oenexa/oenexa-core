@@ -31,12 +31,19 @@ type OrderProducer interface {
 }
 
 type Router struct {
-	producer OrderProducer
-	wsHub    *WSHub
+	producer      OrderProducer
+	wsHub         *WSHub
+	marginEngine  *MarginEngine
+	futuresEngine *FuturesEngine
 }
 
 func NewRouter(producer OrderProducer, wsHub *WSHub) *Router {
-	return &Router{producer: producer, wsHub: wsHub}
+	return &Router{
+		producer:      producer,
+		wsHub:         wsHub,
+		marginEngine:  NewMarginEngine(LoadMarginConfig()),
+		futuresEngine: NewFuturesEngine(LoadFuturesConfig()),
+	}
 }
 
 func (r *Router) SetupRoutes() *gin.Engine {
@@ -49,10 +56,28 @@ func (r *Router) SetupRoutes() *gin.Engine {
 	// WebSocket Route
 	app.GET("/ws", r.wsHub.HandleWS)
 
-	api := app.Group("/api/v1/trading")
+	trustAuth := GatewayTrustMiddleware(loadGatewayTrustSecret())
+
+	api := app.Group("/api/v1/trading", trustAuth)
 	{
 		api.POST("/orders", r.createOrder)
 		api.DELETE("/orders/:orderId", r.cancelOrder)
+	}
+
+	margin := app.Group("/api/v1/margin", trustAuth)
+	{
+		margin.POST("/positions", r.openMarginPosition)
+		margin.GET("/positions", r.listMarginPositions)
+		margin.POST("/positions/:positionId/margin", r.adjustMarginCollateral)
+		margin.POST("/positions/:positionId/close", r.closeMarginPosition)
+	}
+
+	futures := app.Group("/api/v1/futures", trustAuth)
+	{
+		futures.POST("/positions", r.openFuturesPosition)
+		futures.GET("/positions", r.listFuturesPositions)
+		futures.POST("/positions/:positionId/funding", r.applyFuturesFunding)
+		futures.POST("/positions/:positionId/close", r.closeFuturesPosition)
 	}
 
 	return app

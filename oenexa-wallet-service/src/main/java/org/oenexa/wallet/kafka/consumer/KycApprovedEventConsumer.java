@@ -26,7 +26,7 @@ public class KycApprovedEventConsumer {
     }
 
     @KafkaListener(topics = {EventTopics.TOPIC_KYC_EVENTS, EventTopics.KYC_APPROVED},
-                   groupId = "oenexa-wallet-kyc-provision-group")
+                   groupId = "${oenexa.kafka.wallet.kyc-provision-group:oenexa-wallet-kyc-provision-group}")
     public void handleKycApproved(String message) {
         log.info("Received KYC Approved event for wallet provisioning: {}", message);
         try {

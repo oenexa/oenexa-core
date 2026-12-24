@@ -1,5 +1,5 @@
 server:
-  port: 8105
+  port: ${SERVER_PORT:8105}
 
 spring:
   application:
@@ -45,5 +45,5 @@ management:
 
 oenexa:
   jwt:
-    secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+    secret: ${JWT_SECRET:}
 

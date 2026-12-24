@@ -2,6 +2,7 @@ package org.oenexa.identity.kafka.producer;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
@@ -13,6 +14,12 @@ import java.util.Map;
 public class IdentityEventProducer {
 
     private final KafkaTemplate<String, Object> kafkaTemplate;
+
+    @Value("${oenexa.kafka.topics.user-registered:user.registered}")
+    private String userRegisteredTopic = "user.registered";
+
+    @Value("${oenexa.kafka.topics.user-login:user.login}")
+    private String userLoginTopic = "user.login";
 
     @Autowired
     public IdentityEventProducer(@Autowired(required = false) KafkaTemplate<String, Object> kafkaTemplate) {
@@ -28,7 +35,7 @@ public class IdentityEventProducer {
                         "phone", phone != null ? phone : "",
                         "timestamp", System.currentTimeMillis()
                 );
-                kafkaTemplate.send("user.registered", String.valueOf(userId), payload);
+                kafkaTemplate.send(userRegisteredTopic, String.valueOf(userId), payload);
                 log.info("Published user.registered event for userId={}", userId);
             } catch (Exception e) {
                 log.warn("Failed to publish user.registered event: {}", e.getMessage());
@@ -46,7 +53,7 @@ public class IdentityEventProducer {
                         "riskScore", riskScore != null ? riskScore : BigDecimal.ZERO,
                         "timestamp", System.currentTimeMillis()
                 );
-                kafkaTemplate.send("user.login", String.valueOf(userId), payload);
+                kafkaTemplate.send(userLoginTopic, String.valueOf(userId), payload);
                 log.info("Published user.login event for userId={}", userId);
             } catch (Exception e) {
                 log.warn("Failed to publish user.login event: {}", e.getMessage());

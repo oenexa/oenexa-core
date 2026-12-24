@@ -10,6 +10,7 @@ import org.oenexa.exchange.entity.OrderSide;
 import org.oenexa.exchange.entity.OrderType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -33,10 +34,17 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class GridBotEngineService {
 
     private static final Logger log = LoggerFactory.getLogger(GridBotEngineService.class);
-    private static final int MIN_GRIDS = 2;
-    private static final int MAX_GRIDS = 100;
-    private static final BigDecimal MIN_INVESTMENT = new BigDecimal("10");
-    private static final BigDecimal MAX_INVESTMENT = new BigDecimal("1000000");
+    @Value("${oenexa.bot.grid.min-grids:2}")
+    private int minGrids = 2;
+
+    @Value("${oenexa.bot.grid.max-grids:100}")
+    private int maxGrids = 100;
+
+    @Value("${oenexa.bot.grid.min-investment:10}")
+    private BigDecimal minInvestment = new BigDecimal("10");
+
+    @Value("${oenexa.bot.grid.max-investment:1000000}")
+    private BigDecimal maxInvestment = new BigDecimal("1000000");
 
     private final BitgetConnector bitgetConnector;
     private final Map<String, GridBotState> bots = new ConcurrentHashMap<>();
@@ -110,13 +118,13 @@ public class GridBotEngineService {
             throw new IllegalArgumentException("upperPrice must be strictly greater than lowerPrice (> 0).");
         }
         int gridCount = req.gridCount() != null ? req.gridCount() : 10;
-        if (gridCount < MIN_GRIDS || gridCount > MAX_GRIDS) {
-            throw new IllegalArgumentException("gridCount must be between " + MIN_GRIDS + " and " + MAX_GRIDS + ".");
+        if (gridCount < minGrids || gridCount > maxGrids) {
+            throw new IllegalArgumentException("gridCount must be between " + minGrids + " and " + maxGrids + ".");
         }
         if (req.totalInvestmentUsdt() == null
-                || req.totalInvestmentUsdt().compareTo(MIN_INVESTMENT) < 0
-                || req.totalInvestmentUsdt().compareTo(MAX_INVESTMENT) > 0) {
-            throw new IllegalArgumentException("totalInvestmentUsdt must be between 10 and 1,000,000 USDT.");
+                || req.totalInvestmentUsdt().compareTo(minInvestment) < 0
+                || req.totalInvestmentUsdt().compareTo(maxInvestment) > 0) {
+            throw new IllegalArgumentException("totalInvestmentUsdt must be between " + minInvestment + " and " + maxInvestment + " USDT.");
         }
         if (req.stopLossPrice() != null && req.stopLossPrice().compareTo(req.lowerPrice()) >= 0) {
             throw new IllegalArgumentException("stopLossPrice must be below lowerPrice.");

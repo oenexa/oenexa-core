@@ -36,7 +36,9 @@ public class SecurityVaultServiceImpl implements SecurityVaultService {
 
     private static final String DEFAULT_MASTER_KEY = "AUTH_MASTER_KEY";
     private static final String MASKED_SECRET = "********";
-    private static final long MAX_TIMESTAMP_DRIFT_MILLIS = 300_000L;
+
+    @Value("${oenexa.vault.max-timestamp-drift-ms:300000}")
+    private long maxTimestampDriftMillis = 300_000L;
 
     private final SecretKeyRepository secretKeyRepository;
     private final HmacNonceRepository hmacNonceRepository;
@@ -130,7 +132,7 @@ public class SecurityVaultServiceImpl implements SecurityVaultService {
         }
         long nowMillis = System.currentTimeMillis();
         long drift = Math.abs(nowMillis - request.getTimestamp());
-        if (drift > MAX_TIMESTAMP_DRIFT_MILLIS) {
+        if (drift > maxTimestampDriftMillis) {
             return ValidateHmacResponse.builder()
                     .valid(false)
                     .reason("TIMESTAMP_OUT_OF_BOUNDS")

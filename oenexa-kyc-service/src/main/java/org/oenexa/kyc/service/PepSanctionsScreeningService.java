@@ -6,6 +6,7 @@ import org.oenexa.kyc.entity.PepScreeningEntity;
 import org.oenexa.kyc.entity.SanctionsScreeningEntity;
 import org.oenexa.kyc.repository.PepScreeningRepository;
 import org.oenexa.kyc.repository.SanctionsScreeningRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,7 +45,8 @@ public class PepSanctionsScreeningService {
         this.pepRepository = pepRepository;
     }
 
-    private static final BigDecimal BENEFICIAL_OWNERSHIP_THRESHOLD = new BigDecimal("50.00");
+    @Value("${oenexa.kyc.beneficial-ownership-threshold:50.00}")
+    private BigDecimal beneficialOwnershipThreshold = new BigDecimal("50.00");
 
     @Transactional
     public List<SanctionsScreeningEntity> screenSanctions(
@@ -61,7 +63,7 @@ public class PepSanctionsScreeningService {
         String target = normalize(fullName);
         String targetSoundex = soundex(target);
 
-        if (ownershipPercentage != null && ownershipPercentage.compareTo(BENEFICIAL_OWNERSHIP_THRESHOLD) >= 0) {
+        if (ownershipPercentage != null && ownershipPercentage.compareTo(beneficialOwnershipThreshold) >= 0) {
             SanctionsScreeningEntity ownershipHit = new SanctionsScreeningEntity();
             ownershipHit.setCustomerId(customerId);
             ownershipHit.setSanctioned(true);

@@ -4,12 +4,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.oenexa.wallet.entity.SupportedAssetNetworkEntity;
-import org.oenexa.wallet.repository.SupportedAssetNetworkRepository;
 import org.oenexa.wallet.util.AddressFormat;
 import org.oenexa.wallet.util.CryptoAddressGenerator;
 
-import java.lang.reflect.Proxy;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -26,7 +25,71 @@ class AssetNetworkRegistryServiceTest {
     }
 
     @Test
+    @DisplayName("Given conflicting registry formats, When native aliases resolve, Then no EVM entry can override the native proof requirement")
+    void preventsRegistryDowngradesOfNativeNetworks() {
+        // Given
+        List<SupportedAssetNetworkEntity> rows = List.of(
+                row("ETH", "ETHEREUM"), row("OTHER", "OENEXA"), row("ONXC", "ONXC"));
+        service = new AssetNetworkRegistryService(() -> rows);
+        service.init();
+
+        // When
+        AddressFormat viaCurrency = AddressFormat.resolve(" onxc ", "ethereum");
+        AddressFormat viaChain = AddressFormat.resolve("OTHER", " oenexa ");
+        AddressFormat viaPair = AddressFormat.resolve("ONXC", "ONXC");
+
+        // Then
+        assertEquals(AddressFormat.OENEXA_PQC, viaCurrency);
+        assertEquals(AddressFormat.OENEXA_PQC, viaChain);
+        assertEquals(AddressFormat.OENEXA_PQC, viaPair);
+        assertThrows(IllegalStateException.class, () -> CryptoAddressGenerator.generateAddress(42L, "ONXC", "ETHEREUM"));
+        assertFalse(CryptoAddressGenerator.isValidAddress("0x" + "0".repeat(40), "OENEXA"));
+        assertEquals(AddressFormat.DEFAULT_FORMAT_KEY, AddressFormat.resolve("ETH", "ETHEREUM").key());
+    }
+
+    @Test
+    @DisplayName("Given partial registry rows, When a refresh fails, Then the previous currency and chain lookups are retained")
+    void retainsRegistryDuringRefreshFailure() {
+        // Given
+        var failRefresh = new AtomicBoolean();
+        var complete = row("ALPHA", "ALPHANET");
+        var currencyOnly = row("BETA", " ");
+        currencyOnly.setNativePqc(true);
+        var networkOnly = row(" ", "GAMMANET");
+        networkOnly.setRequiresTag(true);
+        service = new AssetNetworkRegistryService(() -> {
+            if (failRefresh.get()) {
+                throw new IllegalStateException("Registry temporarily unavailable");
+            }
+            return List.of(complete, currencyOnly, networkOnly);
+        });
+        service.refresh();
+
+        // When
+        failRefresh.set(true);
+        service.refresh();
+
+        // Then
+        assertEquals(List.of(complete), service.listEnabled());
+        assertEquals(AddressFormat.PQC_FORMAT_KEY, service.findFormatKey(" beta ", null).orElseThrow());
+        assertEquals(AddressFormat.DEFAULT_FORMAT_KEY, service.findFormatKey(null, "gammanet").orElseThrow());
+        assertTrue(service.findRequiresTag("gammanet").orElseThrow());
+        assertTrue(service.findRequiresTag(null).isEmpty());
+        assertTrue(service.findFormatKey("missing", null).isEmpty());
+    }
+
+    private static SupportedAssetNetworkEntity row(String currency, String chain) {
+        var entry = new SupportedAssetNetworkEntity();
+        entry.setCurrencyCode(currency);
+        entry.setBlockchainCode(chain);
+        entry.setAddressFormat(AddressFormat.DEFAULT_FORMAT_KEY);
+        return entry;
+    }
+
+    @Test
+    @DisplayName("Given custom Cosmos and native tokens, When database rules resolve, Then tag and proof policies follow each network")
     void resolvesCustomDatabaseTokenAndTagPolicyWithoutHardcodedJavaRules() {
+        // Given
         SupportedAssetNetworkEntity customCosmosToken = new SupportedAssetNetworkEntity();
         customCosmosToken.setCurrencyCode("OEXG");
         customCosmosToken.setBlockchainCode("CUSTOM_COSMOS_L1");
@@ -46,20 +109,12 @@ class AssetNetworkRegistryServiceTest {
         customPqcToken.setEnabled(true);
 
         List<SupportedAssetNetworkEntity> rows = List.of(customCosmosToken, customPqcToken);
-        SupportedAssetNetworkRepository repo = (SupportedAssetNetworkRepository) Proxy.newProxyInstance(
-                SupportedAssetNetworkRepository.class.getClassLoader(),
-                new Class<?>[]{SupportedAssetNetworkRepository.class},
-                (proxy, method, args) -> {
-                    if ("findByEnabledTrue".equals(method.getName())) {
-                        return rows;
-                    }
-                    throw new UnsupportedOperationException(method.getName());
-                }
-        );
+        service = new AssetNetworkRegistryService(() -> rows);
 
-        service = new AssetNetworkRegistryService(repo);
+        // When
         service.init();
 
+        // Then
         assertEquals(AddressFormat.of("COSMOS"), AddressFormat.resolve("OEXG", "CUSTOM_COSMOS_L1"));
         assertTrue(AddressFormat.requiresAddressTag("CUSTOM_COSMOS_L1"));
 
@@ -72,4 +127,5 @@ class AssetNetworkRegistryServiceTest {
         assertThrows(IllegalStateException.class, () ->
                 CryptoAddressGenerator.generateAddress(42L, "PQCT", "QUANTUM_NET"));
     }
+
 }

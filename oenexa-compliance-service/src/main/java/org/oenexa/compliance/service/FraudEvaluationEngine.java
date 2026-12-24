@@ -9,6 +9,7 @@ import org.oenexa.compliance.dto.TransactionFraudEvaluationRequest;
 import org.oenexa.compliance.dto.TransactionFraudEvaluationResponse;
 import org.oenexa.compliance.service.helper.ComplianceAuditSigner;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -22,8 +23,11 @@ import java.util.UUID;
 @Component
 public class FraudEvaluationEngine {
 
-    private static final BigDecimal HIGH_AMOUNT_MULTIPLIER = new BigDecimal("5.0");
-    private static final BigDecimal HIGH_VELOCITY_MULTIPLIER = new BigDecimal("3.0");
+    @Value("${oenexa.compliance.fraud.high-amount-multiplier:5.0}")
+    private BigDecimal highAmountMultiplier = new BigDecimal("5.0");
+
+    @Value("${oenexa.compliance.fraud.high-velocity-multiplier:3.0}")
+    private BigDecimal highVelocityMultiplier = new BigDecimal("3.0");
 
     private final ComplianceAuditSigner auditSigner;
 
@@ -86,12 +90,12 @@ public class FraudEvaluationEngine {
         BigDecimal rolling1h = req.rolling1hVolume() != null ? req.rolling1hVolume() : BigDecimal.ZERO;
         BigDecimal avg30d = req.average30dVolume() != null ? req.average30dVolume() : BigDecimal.ZERO;
         if (avg30d.compareTo(BigDecimal.ZERO) > 0
-                && amount.compareTo(avg30d.multiply(HIGH_AMOUNT_MULTIPLIER)) >= 0) {
+                && amount.compareTo(avg30d.multiply(highAmountMultiplier)) >= 0) {
             anomalyScore += 250;
             signals.add("TRANSACTION_AMOUNT_500PCT_ABOVE_HISTORICAL_AVERAGE");
         }
         if (avg30d.compareTo(BigDecimal.ZERO) > 0
-                && rolling1h.compareTo(avg30d.multiply(HIGH_VELOCITY_MULTIPLIER)) >= 0) {
+                && rolling1h.compareTo(avg30d.multiply(highVelocityMultiplier)) >= 0) {
             anomalyScore += 200;
             signals.add("ROLLING_1H_VOLUME_SURGE");
         }

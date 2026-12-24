@@ -31,10 +31,10 @@ type OrderEventPayload struct {
 type EventConsumer struct {
 	reader   *kafka.Reader
 	producer *TradeProducer
-	ob       *orderbook.OrderBook
+	registry *orderbook.OrderBookRegistry
 }
 
-func NewEventConsumer(brokers []string, topic string, groupID string, ob *orderbook.OrderBook, producer *TradeProducer) *EventConsumer {
+func NewEventConsumer(brokers []string, topic string, groupID string, registry *orderbook.OrderBookRegistry, producer *TradeProducer) *EventConsumer {
 	r := kafka.NewReader(kafka.ReaderConfig{
 		Brokers:  brokers,
 		GroupID:  groupID,
@@ -42,7 +42,7 @@ func NewEventConsumer(brokers []string, topic string, groupID string, ob *orderb
 		MinBytes: 10e3,
 		MaxBytes: 10e6,
 	})
-	return &EventConsumer{reader: r, producer: producer, ob: ob}
+	return &EventConsumer{reader: r, producer: producer, registry: registry}
 }
 
 func (c *EventConsumer) Start() {
@@ -64,7 +64,7 @@ func (c *EventConsumer) Start() {
 
 		// Check for cancellation event
 		if payload.EventType == EventOrderCancelled || strings.ToUpper(payload.Side) == "CANCEL" {
-			found, removedOrder := c.ob.CancelOrder(payload.OrderID)
+			found, removedOrder := c.registry.CancelOrder(payload.Asset, payload.OrderID)
 			if found && removedOrder != nil {
 				log.Printf("Order %s cancelled successfully from order book", payload.OrderID)
 				_ = c.producer.PublishOrderCancelled(payload.OrderID, removedOrder.UserID, removedOrder.Asset)
@@ -95,7 +95,7 @@ func (c *EventConsumer) Start() {
 			Timestamp: payload.Timestamp,
 		}
 
-		trades := c.ob.AddOrder(order)
+		trades := c.registry.AddOrder(order)
 		for _, trade := range trades {
 			if err := c.producer.PublishTrade(trade); err != nil {
 				log.Printf("Failed to publish trade: %v\n", err)

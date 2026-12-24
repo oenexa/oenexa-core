@@ -1,6 +1,7 @@
 package org.oenexa.kyc.service.impl;
 
 import org.oenexa.kyc.service.StorageService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -14,7 +15,8 @@ import java.util.UUID;
 @Service
 public class S3StorageServiceImpl implements StorageService {
 
-    private static final String BASE_URL = "https://storage.oenexa.com/kyc/";
+    @Value("${oenexa.kyc.storage.base-url:${KYC_STORAGE_BASE_URL:https://storage.oenexa.com/kyc/}}")
+    private String baseUrl = "https://storage.oenexa.com/kyc/";
     private static final Set<String> ALLOWED_EXTENSIONS = Set.of("jpg", "jpeg", "png", "pdf");
 
     @Override
@@ -23,7 +25,7 @@ public class S3StorageServiceImpl implements StorageService {
             throw new IllegalArgumentException("Uploaded document file must not be empty");
         }
         String extension = resolveSafeExtension(file.getOriginalFilename());
-        return BASE_URL + UUID.randomUUID() + "." + extension;
+        return baseUrl + UUID.randomUUID() + "." + extension;
     }
 
     private String resolveSafeExtension(String originalFilename) {

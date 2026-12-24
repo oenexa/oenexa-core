@@ -2,6 +2,7 @@ package org.oenexa.oms.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.oenexa.common.catalog.CoinCatalog;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,26 +37,14 @@ public class DynamicMarketPriceResolver implements MarketPriceResolver {
     // High-performance thread-safe TTL cache (valid for 3 seconds)
     private final Map<String, PriceCacheEntry> priceCache = new ConcurrentHashMap<>();
 
-    private static final long CACHE_TTL_MILLIS = 3000L;
+    @Value("${oenexa.oms.price-cache-ttl-ms:3000}")
+    private long cacheTtlMillis = 3000L;
 
-    // Resilient dynamic base registry (initialized dynamically, updated live from market feeds)
-    private final Map<String, BigDecimal> dynamicRegistry = new ConcurrentHashMap<>(Map.ofEntries(
-        Map.entry("BTC-USDT", new BigDecimal("68450.00")),
-        Map.entry("ETH-USDT", new BigDecimal("3550.00")),
-        Map.entry("SOL-USDT", new BigDecimal("185.00")),
-        Map.entry("BNB-USDT", new BigDecimal("590.00")),
-        Map.entry("XRP-USDT", new BigDecimal("0.5500")),
-        Map.entry("DOGE-USDT", new BigDecimal("0.1450")),
-        Map.entry("ADA-USDT", new BigDecimal("0.4800")),
-        Map.entry("AVAX-USDT", new BigDecimal("28.50")),
-        Map.entry("DOT-USDT", new BigDecimal("7.20")),
-        Map.entry("LINK-USDT", new BigDecimal("16.80")),
-        Map.entry("ATOM-USDT", new BigDecimal("6.40")),
-        Map.entry("TRX-USDT", new BigDecimal("0.1580")),
-        Map.entry("MATIC-USDT", new BigDecimal("0.5200")),
-        Map.entry("USDC-USDT", new BigDecimal("1.0000")),
-        Map.entry("ONXC-USDT", new BigDecimal("12.50"))
-    ));
+    @Value("${oenexa.oms.external-oracle-url:https://api.binance.com}")
+    private String externalOracleUrl = "https://api.binance.com";
+
+    // Resilient dynamic base registry (initialized from JSON coin catalog, updated live from market feeds)
+    private final Map<String, BigDecimal> dynamicRegistry = CoinCatalog.pairFallbackPricesMap();
 
     @Autowired
     public DynamicMarketPriceResolver(
@@ -107,7 +96,7 @@ public class DynamicMarketPriceResolver implements MarketPriceResolver {
     public void updatePrice(String symbol, BigDecimal price) {
         if (price != null && price.compareTo(BigDecimal.ZERO) > 0) {
             String clean = normalizeSymbol(symbol);
-            priceCache.put(clean, new PriceCacheEntry(price, Instant.now().plusMillis(CACHE_TTL_MILLIS)));
+            priceCache.put(clean, new PriceCacheEntry(price, Instant.now().plusMillis(cacheTtlMillis)));
             dynamicRegistry.put(clean, price);
         }
     }
@@ -138,7 +127,7 @@ public class DynamicMarketPriceResolver implements MarketPriceResolver {
         // Binance symbol format: BTCUSDT
         String binanceSymbol = symbol.replace("-", "").toUpperCase();
         try {
-            URI uri = URI.create("https://api.binance.com/api/v3/ticker/price?symbol=" + binanceSymbol);
+            URI uri = URI.create(externalOracleUrl + "/api/v3/ticker/price?symbol=" + binanceSymbol);
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(uri)
                     .timeout(Duration.ofMillis(600))

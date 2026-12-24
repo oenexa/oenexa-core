@@ -30,7 +30,7 @@ public class LedgerEventConsumer {
     }
 
     @KafkaListener(topics = {EventTopics.WALLET_DEPOSIT_COMPLETED, "wallet.deposit.completed", EventTopics.DEPOSIT_CONFIRMED, "deposit.confirmed"},
-                   groupId = "oenexa-ledger-deposit-group")
+                   groupId = "${oenexa.kafka.ledger.deposit-group:oenexa-ledger-deposit-group}")
     public void handleDepositCompleted(String message) {
         log.info("Received deposit completed event for ledger accounting: {}", message);
         try {
@@ -58,7 +58,7 @@ public class LedgerEventConsumer {
     }
 
     @KafkaListener(topics = {EventTopics.WALLET_WITHDRAWAL_COMPLETED, "wallet.withdrawal.completed"},
-                   groupId = "oenexa-ledger-withdrawal-group")
+                   groupId = "${oenexa.kafka.ledger.withdrawal-group:oenexa-ledger-withdrawal-group}")
     public void handleWithdrawalCompleted(String message) {
         log.info("Received withdrawal completed event for ledger accounting: {}", message);
         try {

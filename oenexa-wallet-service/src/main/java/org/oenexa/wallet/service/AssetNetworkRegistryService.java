@@ -7,6 +7,7 @@ import org.oenexa.wallet.repository.SupportedAssetNetworkRepository;
 import org.oenexa.wallet.util.AddressFormat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -14,6 +15,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 /**
  * Database-backed token and blockchain network registry.
@@ -27,13 +29,18 @@ public class AssetNetworkRegistryService implements AddressFormat.RegistryProvid
 
     private static final Logger log = LoggerFactory.getLogger(AssetNetworkRegistryService.class);
 
-    private final SupportedAssetNetworkRepository repository;
+    private final Supplier<List<SupportedAssetNetworkEntity>> enabledNetworks;
     private final Map<String, SupportedAssetNetworkEntity> byCurrencyAndChain = new ConcurrentHashMap<>();
     private final Map<String, SupportedAssetNetworkEntity> byChain = new ConcurrentHashMap<>();
     private final Map<String, SupportedAssetNetworkEntity> byCurrency = new ConcurrentHashMap<>();
 
+    @Autowired
     public AssetNetworkRegistryService(SupportedAssetNetworkRepository repository) {
-        this.repository = repository;
+        this(repository::findByEnabledTrue);
+    }
+
+    AssetNetworkRegistryService(Supplier<List<SupportedAssetNetworkEntity>> enabledNetworks) {
+        this.enabledNetworks = enabledNetworks;
     }
 
     @PostConstruct
@@ -52,7 +59,7 @@ public class AssetNetworkRegistryService implements AddressFormat.RegistryProvid
      */
     public void refresh() {
         try {
-            List<SupportedAssetNetworkEntity> enabled = repository.findByEnabledTrue();
+            List<SupportedAssetNetworkEntity> enabled = enabledNetworks.get();
             Map<String, SupportedAssetNetworkEntity> nextPair = new ConcurrentHashMap<>();
             Map<String, SupportedAssetNetworkEntity> nextChain = new ConcurrentHashMap<>();
             Map<String, SupportedAssetNetworkEntity> nextCurr = new ConcurrentHashMap<>();

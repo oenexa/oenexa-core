@@ -103,7 +103,7 @@ public final class PqcWalletAddressVerifier {
         }
     }
 
-    private static byte[] decodeRawMlDsa65PublicKey(String publicKeyHex) {
+    static byte[] decodeRawMlDsa65PublicKey(String publicKeyHex) {
         if (publicKeyHex == null) {
             throw new IllegalArgumentException("ML-DSA-65 public key is required");
         }

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"os"
+	"strings"
 	"sync"
 
 	"github.com/gin-gonic/gin"
@@ -12,7 +14,17 @@ import (
 
 var upgrader = websocket.Upgrader{
 	CheckOrigin: func(r *http.Request) bool {
-		return true // Allow all origins for development
+		allowed := strings.TrimSpace(os.Getenv("WS_ALLOWED_ORIGINS"))
+		if allowed == "" || allowed == "*" {
+			return true
+		}
+		origin := r.Header.Get("Origin")
+		for _, candidate := range strings.Split(allowed, ",") {
+			if strings.EqualFold(strings.TrimSpace(candidate), origin) {
+				return true
+			}
+		}
+		return false
 	},
 }
 

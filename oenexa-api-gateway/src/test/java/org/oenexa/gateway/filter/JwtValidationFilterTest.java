@@ -270,4 +270,35 @@ class JwtValidationFilterTest {
         assertNotNull(headers.getFirst("X-Oenexa-Gateway-Signature"));
         assertNotEquals("spoofed", headers.getFirst("X-Oenexa-Gateway-Signature"));
     }
+
+    @Test
+    @DisplayName("Given valid JWT without subject or jti claims, When filtered with trust secret, Then falls back safely to empty strings")
+    void testValidJwtWithoutSubjectOrJti() {
+        // Given
+        byte[] keyBytes = "923d838b93992b8d0300a6e031e42c23576311a3d90f23b7b590e8c1874989e2"
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        String bareToken = io.jsonwebtoken.Jwts.builder()
+                .issuedAt(new java.util.Date())
+                .expiration(new java.util.Date(System.currentTimeMillis() + 60_000L))
+                .signWith(io.jsonwebtoken.security.Keys.hmacShaKeyFor(keyBytes))
+                .compact();
+
+        JwtValidationFilter signedFilter = new JwtValidationFilter(jwtTokenProvider, "shared-gw-hmac-secret-256");
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/v1/orders")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + bareToken)
+                        .build());
+        RecordingGatewayFilterChain bareChain = new RecordingGatewayFilterChain();
+
+        // When
+        signedFilter.filter(exchange, bareChain).block();
+
+        // Then
+        assertEquals(1, bareChain.filterCallCount);
+        HttpHeaders headers = bareChain.recordedExchange.getRequest().getHeaders();
+        assertEquals("", headers.getFirst("X-User-Id"));
+        assertEquals("", headers.getFirst("X-Oenexa-Sub"));
+        assertEquals("", headers.getFirst("X-Oenexa-Token-Id"));
+        assertNotNull(headers.getFirst("X-Oenexa-Gateway-Signature"));
+    }
 }

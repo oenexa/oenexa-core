@@ -1,5 +1,5 @@
 server:
-  port: 8101
+  port: ${SERVER_PORT:8101}
 
 spring:
   application:
@@ -45,7 +45,7 @@ management:
 
 oenexa:
   jwt:
-    secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+    secret: ${JWT_SECRET:}
   services:
     market-data:
       url: ${MARKET_DATA_SERVICE_URL:http://localhost:8099}

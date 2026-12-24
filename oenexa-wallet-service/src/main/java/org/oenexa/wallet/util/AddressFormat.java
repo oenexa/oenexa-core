@@ -50,11 +50,10 @@ public final class AddressFormat {
 
     public static AddressFormat of(String formatKey) {
         String normalized = normalize(formatKey);
-        AddressFormatCatalog.FormatSpec spec = AddressFormatCatalog.findSpec(normalized)
-                .orElseGet(() -> AddressFormatCatalog.findSpec(DEFAULT_FORMAT_KEY)
-                        .orElseThrow(() -> new IllegalStateException("Missing default format in address-formats.json")));
-        String resolvedKey = AddressFormatCatalog.findSpec(normalized).isPresent() ? normalized : DEFAULT_FORMAT_KEY;
-        return new AddressFormat(resolvedKey, spec);
+        var spec = AddressFormatCatalog.findSpec(normalized);
+        return spec.isPresent()
+                ? new AddressFormat(normalized, spec.get())
+                : new AddressFormat(DEFAULT_FORMAT_KEY, AddressFormatCatalog.get().formats().get(DEFAULT_FORMAT_KEY));
     }
 
     public String key() {
@@ -107,10 +106,16 @@ public final class AddressFormat {
     }
 
     /**
-     * Resolves the {@link AddressFormat} from the database registry first,
-     * falling back to rules parsed dynamically from {@code address-formats.json}.
+     * The native key policy takes priority over all database mappings. The registry
+     * may add native networks and override other formats from {@code address-formats.json}.
      */
     public static AddressFormat resolve(String currency, String blockchain) {
+        String curr = normalize(currency);
+        String chain = normalize(blockchain);
+        if (matchesSpec(OENEXA_PQC.spec, curr, chain)) {
+            return OENEXA_PQC;
+        }
+
         RegistryProvider provider = REGISTRY_PROVIDER.get();
         if (provider != null) {
             Optional<String> fromDb = provider.findFormatKey(currency, blockchain);
@@ -119,14 +124,7 @@ public final class AddressFormat {
             }
         }
 
-        String curr = normalize(currency);
-        String chain = normalize(blockchain);
         Map<String, AddressFormatCatalog.FormatSpec> formats = AddressFormatCatalog.get().formats();
-
-        AddressFormatCatalog.FormatSpec pqcSpec = formats.get(PQC_FORMAT_KEY);
-        if (pqcSpec != null && matchesSpec(pqcSpec, curr, chain)) {
-            return new AddressFormat(PQC_FORMAT_KEY, pqcSpec);
-        }
 
         for (Map.Entry<String, AddressFormatCatalog.FormatSpec> entry : formats.entrySet()) {
             String formatKey = entry.getKey();

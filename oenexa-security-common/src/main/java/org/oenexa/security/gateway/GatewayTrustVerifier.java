@@ -1,6 +1,7 @@
 package org.oenexa.security.gateway;
 
 import javax.crypto.Mac;
+import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -15,6 +16,7 @@ public final class GatewayTrustVerifier {
 
     public static final String HEADER_GATEWAY_SIGNATURE = "X-Oenexa-Gateway-Signature";
     public static final String HEADER_GATEWAY_TIMESTAMP = "X-Oenexa-Gateway-Timestamp";
+    private static final String HMAC_ALGORITHM = "HmacSHA256";
     private static final long DEFAULT_MAX_SKEW_MILLIS = 300_000L;
 
     private GatewayTrustVerifier() {
@@ -31,9 +33,14 @@ public final class GatewayTrustVerifier {
             throw new IllegalArgumentException("Gateway trust shared secret must not be blank");
         }
         String canonical = buildCanonicalPayload(subjectUuid, userId, roles, timestampMillis);
+        SecretKey key = new SecretKeySpec(sharedSecret.getBytes(StandardCharsets.UTF_8), HMAC_ALGORITHM);
+        return signCanonicalPayload(canonical, key);
+    }
+
+    static String signCanonicalPayload(String canonical, SecretKey key) {
         try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(sharedSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            Mac mac = Mac.getInstance(HMAC_ALGORITHM);
+            mac.init(key);
             return HexFormat.of().formatHex(mac.doFinal(canonical.getBytes(StandardCharsets.UTF_8)));
         } catch (GeneralSecurityException ex) {
             throw new IllegalStateException("Failed to sign gateway identity headers", ex);

@@ -1,5 +1,5 @@
 server:
-  port: 8080
+  port: ${SERVER_PORT:8080}
 
 spring:
   application:
@@ -9,10 +9,7 @@ spring:
       globalcors:
         corsConfigurations:
           '[/**]':
-            allowedOriginPatterns:
-              - "https://app.oenexa.com"
-              - "https://*.oenexa.com"
-              - "http://localhost:*"
+            allowedOriginPatterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:https://app.oenexa.com,https://*.oenexa.com,http://localhost:*}
             allowedMethods:
               - GET
               - POST
@@ -39,8 +36,8 @@ spring:
           filters:
             - name: RequestRateLimiter
               args:
-                redis-rate-limiter.replenishRate: 10
-                redis-rate-limiter.burstCapacity: 20
+                redis-rate-limiter.replenishRate: ${AUTH_RATE_LIMIT_REPLENISH:10}
+                redis-rate-limiter.burstCapacity: ${AUTH_RATE_LIMIT_BURST:20}
                 key-resolver: "#{@ipKeyResolver}"
         - id: user-service
           uri: ${USER_SERVICE_URI:http://localhost:8082}
@@ -65,7 +62,7 @@ spring:
         - id: exchange-integration-service
           uri: ${EXCHANGE_INTEGRATION_SERVICE_URI:http://localhost:8097}
           predicates:
-            - Path=/api/v1/exchanges/**
+            - Path=/api/v1/exchanges/**,/api/v1/bots/**,/api/v1/copy-trading/**,/api/v1/ai-assistant/**
         - id: liquidity-service
           uri: ${LIQUIDITY_SERVICE_URI:http://localhost:8098}
           predicates:
@@ -90,10 +87,22 @@ spring:
           uri: ${WITHDRAWAL_SERVICE_URI:http://localhost:8105}
           predicates:
             - Path=/api/v1/withdrawals/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: ${WITHDRAWAL_RATE_LIMIT_REPLENISH:5}
+                redis-rate-limiter.burstCapacity: ${WITHDRAWAL_RATE_LIMIT_BURST:10}
+                key-resolver: "#{@ipKeyResolver}"
         - id: trading-service
           uri: ${TRADING_SERVICE_URI:http://localhost:8085}
           predicates:
             - Path=/api/v1/trades/**,/api/v1/margin/**,/api/v1/futures/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: ${TRADING_RATE_LIMIT_REPLENISH:100}
+                redis-rate-limiter.burstCapacity: ${TRADING_RATE_LIMIT_BURST:200}
+                key-resolver: "#{@ipKeyResolver}"
         - id: payment-service
           uri: ${PAYMENT_SERVICE_URI:http://localhost:8087}
           predicates:
@@ -154,8 +163,8 @@ spring:
             - StripPrefix=3
   data:
     redis:
-      host: localhost
-      port: 6379
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
 
 resilience4j:
   circuitbreaker:

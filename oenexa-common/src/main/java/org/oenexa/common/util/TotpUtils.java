@@ -91,10 +91,14 @@ public final class TotpUtils {
     }
 
     private static String computeHotp(byte[] key, long counter) {
+        return computeOtp(key, counter, "HmacSHA1");
+    }
+
+    static String computeOtp(byte[] key, long counter, String macAlgorithm) {
         try {
             byte[] counterBytes = ByteBuffer.allocate(8).putLong(counter).array();
-            Mac mac = Mac.getInstance("HmacSHA1");
-            mac.init(new SecretKeySpec(key, "HmacSHA1"));
+            Mac mac = Mac.getInstance(macAlgorithm);
+            mac.init(new SecretKeySpec(key, macAlgorithm));
             byte[] hash = mac.doFinal(counterBytes);
 
             int offset = hash[hash.length - 1] & 0x0F;

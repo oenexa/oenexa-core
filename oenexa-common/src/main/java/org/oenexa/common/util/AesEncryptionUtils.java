@@ -30,11 +30,15 @@ public final class AesEncryptionUtils {
      * Derives a deterministic 256-bit AES key from a configured master key or passphrase using SHA-256.
      */
     public static SecretKey deriveKey256(String masterSecret) {
+        return deriveKey256(masterSecret, "SHA-256");
+    }
+
+    static SecretKey deriveKey256(String masterSecret, String digestAlgorithm) {
         if (masterSecret == null || masterSecret.isBlank()) {
             throw new IllegalArgumentException("Master encryption secret must not be blank");
         }
         try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            MessageDigest digest = MessageDigest.getInstance(digestAlgorithm);
             byte[] keyBytes = digest.digest(masterSecret.getBytes(StandardCharsets.UTF_8));
             return new SecretKeySpec(keyBytes, ALGORITHM);
         } catch (GeneralSecurityException ex) {
@@ -46,6 +50,10 @@ public final class AesEncryptionUtils {
      * Encrypts UTF-8 plaintext using AES-256-GCM and a fresh 96-bit random IV.
      */
     public static String encrypt(String plaintext, String masterSecret) {
+        return encrypt(plaintext, masterSecret, TRANSFORMATION);
+    }
+
+    static String encrypt(String plaintext, String masterSecret, String transformation) {
         if (plaintext == null) {
             throw new IllegalArgumentException("Plaintext must not be null");
         }
@@ -54,7 +62,7 @@ public final class AesEncryptionUtils {
             byte[] iv = new byte[IV_LENGTH_BYTES];
             SECURE_RANDOM.nextBytes(iv);
 
-            Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+            Cipher cipher = Cipher.getInstance(transformation);
             cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(TAG_LENGTH_BITS, iv));
             byte[] ciphertext = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
 

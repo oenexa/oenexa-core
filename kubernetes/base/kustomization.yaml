@@ -6,3 +6,4 @@ resources:
   - configmap.yaml
   - ingress.yaml
   - networkpolicy.yaml
+  - pqc-mtls-policy.yaml

@@ -2,10 +2,12 @@ package org.oenexa.exchange.connector;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.oenexa.common.catalog.CoinCatalog;
 import org.oenexa.exchange.dto.*;
 import org.oenexa.exchange.entity.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -31,27 +33,28 @@ public abstract class AbstractExchangeConnector implements ExchangeConnector {
         .connectTimeout(Duration.ofMillis(1500))
         .build();
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
-    private static final long CACHE_TTL_MS = 3000L;
+
+    @Value("${oenexa.exchange.binance-api-url:https://api.binance.com}")
+    protected String binanceApiUrl = "https://api.binance.com";
+
+    @Value("${oenexa.exchange.coinbase-api-url:https://api.exchange.coinbase.com}")
+    protected String coinbaseApiUrl = "https://api.exchange.coinbase.com";
+
+    @Value("${oenexa.exchange.kraken-api-url:https://api.kraken.com}")
+    protected String krakenApiUrl = "https://api.kraken.com";
+
+    @Value("${oenexa.exchange.price-cache-ttl-ms:3000}")
+    protected long cacheTtlMs = 3000L;
+
+    @Value("${oenexa.exchange.default-fee-rate:0.001}")
+    protected BigDecimal defaultFeeRate = new BigDecimal("0.001");
+
+    @Value("${oenexa.exchange.default-spread-ratio:0.0002}")
+    protected BigDecimal defaultSpreadRatio = new BigDecimal("0.0002");
 
     private final Map<String, CachedPrice> livePriceCache = new ConcurrentHashMap<>();
 
-    protected static final Map<String, BigDecimal> BASE_PRICES = Map.ofEntries(
-        Map.entry("BTC-USDT", new BigDecimal("68450.00")),
-        Map.entry("ETH-USDT", new BigDecimal("3550.00")),
-        Map.entry("SOL-USDT", new BigDecimal("185.00")),
-        Map.entry("BNB-USDT", new BigDecimal("590.00")),
-        Map.entry("XRP-USDT", new BigDecimal("0.5500")),
-        Map.entry("DOGE-USDT", new BigDecimal("0.1450")),
-        Map.entry("ADA-USDT", new BigDecimal("0.4800")),
-        Map.entry("AVAX-USDT", new BigDecimal("28.50")),
-        Map.entry("DOT-USDT", new BigDecimal("7.20")),
-        Map.entry("LINK-USDT", new BigDecimal("16.80")),
-        Map.entry("ATOM-USDT", new BigDecimal("6.40")),
-        Map.entry("TRX-USDT", new BigDecimal("0.1580")),
-        Map.entry("MATIC-USDT", new BigDecimal("0.5200")),
-        Map.entry("USDC-USDT", new BigDecimal("1.0000")),
-        Map.entry("ONXC-USDT", new BigDecimal("12.50"))
-    );
+    protected static final Map<String, BigDecimal> BASE_PRICES = CoinCatalog.pairFallbackPricesMap();
 
     protected AbstractExchangeConnector(ExchangeId exchangeId, String exchangeName, BigDecimal priceOffsetPercent, int defaultLatencyMs) {
         this.exchangeId = exchangeId;
@@ -79,7 +82,7 @@ public abstract class AbstractExchangeConnector implements ExchangeConnector {
 
     private BigDecimal resolveDynamicPrice(String cleanSymbol) {
         CachedPrice cached = livePriceCache.get(cleanSymbol);
-        if (cached != null && !cached.isExpired(CACHE_TTL_MS)) {
+        if (cached != null && !cached.isExpired(cacheTtlMs)) {
             return cached.price();
         }
 
@@ -110,7 +113,7 @@ public abstract class AbstractExchangeConnector implements ExchangeConnector {
         try {
             if (exchangeId == ExchangeId.BINANCE) {
                 HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create("https://api.binance.com/api/v3/ticker/price?symbol=" + pairNoHyphen))
+                    .uri(URI.create(binanceApiUrl + "/api/v3/ticker/price?symbol=" + pairNoHyphen))
                     .timeout(Duration.ofMillis(1800))
                     .GET()
                     .build();
@@ -121,7 +124,7 @@ public abstract class AbstractExchangeConnector implements ExchangeConnector {
                 }
             } else if (exchangeId == ExchangeId.COINBASE) {
                 HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create("https://api.exchange.coinbase.com/products/" + cleanSymbol + "/ticker"))
+                    .uri(URI.create(coinbaseApiUrl + "/products/" + cleanSymbol + "/ticker"))
                     .timeout(Duration.ofMillis(1800))
                     .header("User-Agent", "OenexaExchange/1.0")
                     .GET()
@@ -134,7 +137,7 @@ public abstract class AbstractExchangeConnector implements ExchangeConnector {
             } else if (exchangeId == ExchangeId.KRAKEN) {
                 String krakenPair = cleanSymbol.startsWith("BTC") ? "XBTUSDT" : pairNoHyphen;
                 HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create("https://api.kraken.com/0/public/Ticker?pair=" + krakenPair))
+                    .uri(URI.create(krakenApiUrl + "/0/public/Ticker?pair=" + krakenPair))
                     .timeout(Duration.ofMillis(1800))
                     .GET()
                     .build();
@@ -154,7 +157,7 @@ public abstract class AbstractExchangeConnector implements ExchangeConnector {
             } else {
                 // Secondary institutional venues resolve from primary ticker with venue spread
                 HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create("https://api.binance.com/api/v3/ticker/price?symbol=" + pairNoHyphen))
+                    .uri(URI.create(binanceApiUrl + "/api/v3/ticker/price?symbol=" + pairNoHyphen))
                     .timeout(Duration.ofMillis(1800))
                     .GET()
                     .build();
@@ -174,7 +177,7 @@ public abstract class AbstractExchangeConnector implements ExchangeConnector {
     @Override
     public ExchangeTickerDto getTicker(String symbol) {
         BigDecimal price = getPrice(symbol);
-        BigDecimal spread = price.multiply(new BigDecimal("0.0002")).setScale(4, RoundingMode.HALF_UP);
+        BigDecimal spread = price.multiply(defaultSpreadRatio).setScale(4, RoundingMode.HALF_UP);
         BigDecimal bid = price.subtract(spread);
         BigDecimal ask = price.add(spread);
         BigDecimal high = price.multiply(new BigDecimal("1.035")).setScale(4, RoundingMode.HALF_UP);
@@ -235,7 +238,7 @@ public abstract class AbstractExchangeConnector implements ExchangeConnector {
 
         BigDecimal executedQty = request.quantity();
         BigDecimal quoteQty = executedQty.multiply(executionPrice).setScale(8, RoundingMode.HALF_UP);
-        BigDecimal feesPaid = quoteQty.multiply(new BigDecimal("0.001")).setScale(8, RoundingMode.HALF_UP);
+        BigDecimal feesPaid = quoteQty.multiply(defaultFeeRate).setScale(8, RoundingMode.HALF_UP);
 
         return new ExchangeOrderResponseDto(
             request.clientOrderId(),

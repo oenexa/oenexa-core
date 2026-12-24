@@ -22,8 +22,6 @@ import org.oenexa.wallet.repository.WalletBalanceRepository;
 import org.oenexa.wallet.repository.WalletRepository;
 import org.oenexa.wallet.repository.WalletTransactionRepository;
 import org.oenexa.wallet.service.helper.WalletAssetPolicyHelper;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.oenexa.wallet.util.CryptoAddressGenerator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -41,18 +39,12 @@ import java.util.*;
 @Service
 public class WalletDepositAndWithdrawalService {
 
-    private static final Logger log = LoggerFactory.getLogger(WalletDepositAndWithdrawalService.class);
-
     private final WalletRepository walletRepository;
     private final WalletBalanceRepository walletBalanceRepository;
     private final WalletTransactionRepository walletTransactionRepository;
     private final WalletAddressRepository walletAddressRepository;
     private final WalletEventPublisher walletEventPublisher;
     private final WalletAssetPolicyHelper helper;
-
-    private static final String NATIVE_ONXC_BINDING_REQUIRED =
-            "Native ONXC operations are unavailable until a verified ML-DSA-65 wallet binding and "
-                    + "proof-of-possession flow is deployed";
 
     @Autowired
     public WalletDepositAndWithdrawalService(
@@ -76,7 +68,7 @@ public class WalletDepositAndWithdrawalService {
         validateIdentityAndChain(request.userId(), request.currency(), request.blockchain(), "User ID is required to generate deposit address");
         String curr = request.currency().trim().toUpperCase(Locale.ROOT);
         String chain = request.blockchain().trim().toUpperCase(Locale.ROOT);
-        rejectNativeOnxcOperationUntilBindingExists(curr, chain);
+        WalletSettlementPolicy.DEPOSIT_ADDRESS.requireSupportedNetwork(curr, chain);
 
         WalletEntity wallet = helper.resolveOrCreateSpotWallet(walletRepository, request.userId(), curr);
         helper.getOrInitBalance(walletBalanceRepository, wallet.getId());
@@ -134,7 +126,7 @@ public class WalletDepositAndWithdrawalService {
         }
         String curr = request.currency().trim().toUpperCase(Locale.ROOT);
         String chain = request.blockchain().trim().toUpperCase(Locale.ROOT);
-        rejectNativeOnxcOperationUntilBindingExists(curr, chain);
+        WalletSettlementPolicy.DEPOSIT.requireSupportedNetwork(curr, chain);
         BigDecimal minDeposit = helper.getMinimumDeposit(curr);
         if (request.amount().compareTo(minDeposit) < 0) {
             throw new BusinessException("Deposit amount " + request.amount() + " " + curr
@@ -250,7 +242,7 @@ public class WalletDepositAndWithdrawalService {
 
         String curr = request.currency().trim().toUpperCase(Locale.ROOT);
         String chain = request.blockchain().trim().toUpperCase(Locale.ROOT);
-        rejectNativeOnxcOperationUntilBindingExists(curr, chain);
+        WalletSettlementPolicy.WITHDRAWAL.requireSupportedNetwork(curr, chain);
         String destAddress = request.destinationAddress().trim();
         if (!CryptoAddressGenerator.isValidAddress(destAddress, chain)) {
             throw new BusinessException("Invalid destination address '" + destAddress + "' for blockchain " + chain);
@@ -336,7 +328,7 @@ public class WalletDepositAndWithdrawalService {
         if (walletAddressRepository == null) {
             return;
         }
-        rejectNativeOnxcOperationUntilBindingExists(curr, chain);
+        WalletSettlementPolicy.DEPOSIT_ADDRESS.requireSupportedNetwork(curr, chain);
         walletAddressRepository.findByUserIdAndCurrencyAndBlockchain(request.userId(), curr, chain)
                 .orElseGet(() -> {
                     String addr = (request.toAddress() != null && !request.toAddress().isBlank())
@@ -366,14 +358,6 @@ public class WalletDepositAndWithdrawalService {
         }
         if (blockchain == null || blockchain.isBlank()) {
             throw new BusinessException("Blockchain network is required");
-        }
-    }
-
-    private static void rejectNativeOnxcOperationUntilBindingExists(String currency, String blockchain) {
-        if (CryptoAddressGenerator.isOenexaNativeNetwork(currency, blockchain)) {
-            log.warn("event=PQC_NATIVE_OPERATION_REJECTED currency={} blockchain={} reason=unverified_wallet_binding",
-                    currency, blockchain);
-            throw new BusinessException(NATIVE_ONXC_BINDING_REQUIRED);
         }
     }
 

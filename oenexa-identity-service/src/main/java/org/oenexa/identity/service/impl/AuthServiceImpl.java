@@ -20,6 +20,7 @@ import org.oenexa.security.jwt.JwtProperties;
 import org.oenexa.security.jwt.JwtTokenProvider;
 import org.oenexa.security.model.UserPrincipal;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,9 +35,18 @@ import java.util.UUID;
 public class AuthServiceImpl implements AuthService {
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
-    private static final int MAX_FAILED_LOGIN_ATTEMPTS = 5;
-    private static final int LOCKOUT_MINUTES = 15;
-    private static final int OTP_EXPIRY_MINUTES = 15;
+
+    @Value("${oenexa.identity.max-failed-login-attempts:5}")
+    private int maxFailedLoginAttempts = 5;
+
+    @Value("${oenexa.identity.lockout-minutes:15}")
+    private int lockoutMinutes = 15;
+
+    @Value("${oenexa.identity.otp-expiry-minutes:15}")
+    private int otpExpiryMinutes = 15;
+
+    @Value("${oenexa.identity.fallback-ip:UNKNOWN}")
+    private String fallbackIp = "UNKNOWN";
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -121,9 +131,9 @@ public class AuthServiceImpl implements AuthService {
                 .phoneVerified(false)
                 .mfaEnabled(false)
                 .emailOtp(emailOtp)
-                .emailOtpExpiresAt(now.plusMinutes(OTP_EXPIRY_MINUTES))
+                .emailOtpExpiresAt(now.plusMinutes(otpExpiryMinutes))
                 .phoneOtp(phoneOtp)
-                .phoneOtpExpiresAt(phone != null ? now.plusMinutes(OTP_EXPIRY_MINUTES) : null)
+                .phoneOtpExpiresAt(phone != null ? now.plusMinutes(otpExpiryMinutes) : null)
                 .kycStatus("NONE")
                 .accountStatus("ACTIVE")
                 .accountTier("BASIC")
@@ -158,8 +168,8 @@ public class AuthServiceImpl implements AuthService {
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             int fails = (user.getFailedLoginCount() == null ? 0 : user.getFailedLoginCount()) + 1;
             user.setFailedLoginCount(fails);
-            if (fails >= MAX_FAILED_LOGIN_ATTEMPTS) {
-                user.setLockedUntil(LocalDateTime.now().plusMinutes(LOCKOUT_MINUTES));
+            if (fails >= maxFailedLoginAttempts) {
+                user.setLockedUntil(LocalDateTime.now().plusMinutes(lockoutMinutes));
                 sessionMfaService.recordLoginAudit(user.getId(), "LOCKED", request.ipAddress(),
                         request.deviceFingerprint(), "Max failed login attempts reached");
             } else {
@@ -194,7 +204,7 @@ public class AuthServiceImpl implements AuthService {
         user.setFailedLoginCount(0);
         user.setLockedUntil(null);
         user.setLastLoginAt(LocalDateTime.now());
-        user.setLastLoginIp(request.ipAddress() != null ? request.ipAddress() : "127.0.0.1");
+        user.setLastLoginIp(request.ipAddress() != null && !request.ipAddress().isBlank() ? request.ipAddress() : fallbackIp);
         userRepository.save(user);
 
         UserPrincipal principal = sessionMfaService.buildUserPrincipal(user, mfaVerified);

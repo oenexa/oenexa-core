@@ -15,6 +15,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.web.authentication.WebAuthenticationDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -22,6 +23,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * Authenticates Wallet Service requests using either:
@@ -31,6 +33,23 @@ import java.util.List;
  */
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
+    private static final Pattern SUBJECT_UUID = Pattern.compile(
+            "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+
+    /** Retains web request metadata and the verified platform subject independently of mutable email. */
+    public static final class WalletAuthenticationDetails extends WebAuthenticationDetails {
+        private final String subjectUuid;
+
+        private WalletAuthenticationDetails(HttpServletRequest request, String subjectUuid) {
+            super(request);
+            this.subjectUuid = subjectUuid;
+        }
+
+        public String subjectUuid() {
+            return subjectUuid;
+        }
+    }
 
     private final JwtUtil jwtUtil;
     private final UserDetailsService userDetailsService;
@@ -83,7 +102,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (userEmail != null) {
                 UserDetails userDetails = userDetailsService.loadUserByUsername(userEmail);
                 if (jwtUtil.validateToken(jwt, userDetails)) {
-                    setAuthentication(userDetails, userDetails.getAuthorities().stream().toList(), request);
+                    setAuthentication(userDetails, userDetails.getAuthorities().stream().toList(), request, null);
                     return true;
                 }
             }
@@ -109,7 +128,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     .<GrantedAuthority>map(SimpleGrantedAuthority::new)
                     .toList();
             UserDetails principal = new User(claims.getSubject(), "", authorities);
-            setAuthentication(principal, authorities, request);
+            String subjectUuid = "access".equals(claims.get("typ", String.class))
+                    ? claims.get("uuid", String.class) : null;
+            setAuthentication(principal, authorities, request, subjectUuid);
             return true;
         } catch (Exception ignored) {
             return false;
@@ -138,17 +159,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         .toList()
                 : List.of(new SimpleGrantedAuthority("ROLE_USER"));
         UserDetails ssoPrincipal = new User(principalName, "", authorities);
-        setAuthentication(ssoPrincipal, authorities, request);
+        setAuthentication(ssoPrincipal, authorities, request, gatewaySub);
     }
 
     private static void setAuthentication(
             UserDetails principal,
             java.util.Collection<? extends GrantedAuthority> authorities,
-            HttpServletRequest request
+            HttpServletRequest request,
+            String subjectUuid
     ) {
         UsernamePasswordAuthenticationToken authToken =
                 new UsernamePasswordAuthenticationToken(principal, null, authorities);
-        authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+        authToken.setDetails(subjectUuid != null && SUBJECT_UUID.matcher(subjectUuid).matches()
+                ? new WalletAuthenticationDetails(request, subjectUuid)
+                : new WebAuthenticationDetailsSource().buildDetails(request));
         SecurityContextHolder.getContext().setAuthentication(authToken);
     }
 }

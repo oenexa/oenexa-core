@@ -1,0 +1,48 @@
+# ═══════════════════════════════════════════════════
+# OENEXA™ — Multi-Region Production Overlay (ap-southeast-1)
+# Role: Active-Active APAC Region
+# ═══════════════════════════════════════════════════
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: oenexa-prod-ap-southeast-1
+
+commonLabels:
+  oenexa.org/region: ap-southeast-1
+  oenexa.org/region-role: active-secondary
+
+resources:
+  - ../../production
+
+patches:
+  - patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 4
+    target:
+      kind: Deployment
+  - patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 4
+      - op: replace
+        path: /spec/maxReplicas
+        value: 40
+    target:
+      kind: HorizontalPodAutoscaler
+  - patch: |-
+      - op: add
+        path: /data/OENEXA_REGION
+        value: "ap-southeast-1"
+      - op: add
+        path: /data/OENEXA_REGION_ROLE
+        value: "active-secondary"
+      - op: replace
+        path: /data/SPRING_KAFKA_BOOTSTRAP_SERVERS
+        value: "kafka-ap-southeast-1.oenexa.internal:9092"
+      - op: replace
+        path: /data/SPRING_REDIS_HOST
+        value: "redis-ap-southeast-1.oenexa.internal"
+    target:
+      kind: ConfigMap
+      name: oenexa-common-config

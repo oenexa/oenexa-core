@@ -10,7 +10,7 @@ public class TradingEventConsumer {
 
     private static final Logger log = LoggerFactory.getLogger(TradingEventConsumer.class);
 
-    @KafkaListener(topics = "trading.order.matched", groupId = "oenexa-wallet-service-group")
+    @KafkaListener(topics = "${oenexa.kafka.topics.trading-order-matched:trading.order.matched}", groupId = "${spring.kafka.consumer.group-id:oenexa-wallet-service-group}")
     public void handleOrderMatched(String payload) {
         log.info("Received order matched event to settle balances: {}", payload);
         // Implement balance settlement based on matched trades from the Trading Engine

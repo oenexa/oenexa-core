@@ -13,6 +13,7 @@ import org.oenexa.payment.entity.PaymentEntity;
 import org.oenexa.payment.repository.PaymentRepository;
 import org.oenexa.payment.service.PaymentService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Transactional payment orchestration service supporting deterministic fee schedules,
@@ -35,7 +37,28 @@ import java.util.UUID;
 @Service
 public class PaymentServiceImpl implements PaymentService {
 
-    private static final BigDecimal CARD_FEE_RATE = new BigDecimal("0.015");
+    @Value("${oenexa.payment.card-fee-rate:0.015}")
+    private BigDecimal cardFeeRate = new BigDecimal("0.015");
+
+    private final Map<PaymentEntity.PaymentType, BigDecimal> dynamicFeeRates = new ConcurrentHashMap<>();
+
+    public void updateFeeRate(PaymentEntity.PaymentType type, BigDecimal rate) {
+        if (type == null || rate == null || rate.compareTo(BigDecimal.ZERO) < 0 || rate.compareTo(BigDecimal.ONE) > 0) {
+            throw new IllegalArgumentException("Valid payment type and fee rate between 0 and 1 are required");
+        }
+        dynamicFeeRates.put(type, rate);
+    }
+
+    public BigDecimal resolveFeeRate(PaymentEntity.PaymentType type) {
+        if (type == null) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal configured = dynamicFeeRates.get(type);
+        if (configured != null) {
+            return configured;
+        }
+        return type == PaymentEntity.PaymentType.CARD ? cardFeeRate : BigDecimal.ZERO;
+    }
 
     private final PaymentRepository paymentRepository;
     private final KafkaTemplate<String, Object> kafkaTemplate;
@@ -89,7 +112,7 @@ public class PaymentServiceImpl implements PaymentService {
         }
         BigDecimal amount = request.getAmount().setScale(2, RoundingMode.HALF_UP);
         BigDecimal fee = calculateFee(request.getType(), amount);
-        BigDecimal effectiveRate = request.getType() == PaymentEntity.PaymentType.CARD ? CARD_FEE_RATE : BigDecimal.ZERO;
+        BigDecimal effectiveRate = resolveFeeRate(request.getType());
         return FeeCalculationResponse.builder()
                 .paymentType(request.getType())
                 .amount(amount)
@@ -163,10 +186,8 @@ public class PaymentServiceImpl implements PaymentService {
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("Payment amount must be strictly positive");
         }
-        if (type == PaymentEntity.PaymentType.CARD) {
-            return amount.multiply(CARD_FEE_RATE).setScale(2, RoundingMode.HALF_UP);
-        }
-        return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal rate = resolveFeeRate(type);
+        return amount.multiply(rate).setScale(2, RoundingMode.HALF_UP);
     }
 
     @Override

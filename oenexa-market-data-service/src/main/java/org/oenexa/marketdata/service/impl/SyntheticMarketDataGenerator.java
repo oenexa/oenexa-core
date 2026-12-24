@@ -1,5 +1,6 @@
 package org.oenexa.marketdata.service.impl;
 
+import org.oenexa.common.catalog.CoinCatalog;
 import org.oenexa.marketdata.model.OrderBookSnapshot;
 import org.oenexa.marketdata.model.PriceLevel;
 import org.oenexa.marketdata.model.Ticker;
@@ -22,29 +23,9 @@ final class SyntheticMarketDataGenerator {
 
     static final int MAX_CACHE_SYMBOLS = 256;
 
-    static final List<String> DEFAULT_SYMBOLS = List.of(
-            "BTC-USDT", "ETH-USDT", "SOL-USDT", "BNB-USDT", "XRP-USDT",
-            "DOGE-USDT", "ADA-USDT", "AVAX-USDT", "DOT-USDT", "LINK-USDT",
-            "ATOM-USDT", "TRX-USDT", "MATIC-USDT", "USDC-USDT", "ONXC-USDT"
-    );
+    static final List<String> DEFAULT_SYMBOLS = CoinCatalog.defaultPairSymbols();
 
-    static final Map<String, BigDecimal> FALLBACK_PRICES = Map.ofEntries(
-            Map.entry("BTC-USDT", new BigDecimal("68450.00")),
-            Map.entry("ETH-USDT", new BigDecimal("3550.00")),
-            Map.entry("SOL-USDT", new BigDecimal("185.00")),
-            Map.entry("BNB-USDT", new BigDecimal("590.00")),
-            Map.entry("XRP-USDT", new BigDecimal("0.5500")),
-            Map.entry("DOGE-USDT", new BigDecimal("0.1450")),
-            Map.entry("ADA-USDT", new BigDecimal("0.4800")),
-            Map.entry("AVAX-USDT", new BigDecimal("28.50")),
-            Map.entry("DOT-USDT", new BigDecimal("7.20")),
-            Map.entry("LINK-USDT", new BigDecimal("16.80")),
-            Map.entry("ATOM-USDT", new BigDecimal("6.40")),
-            Map.entry("TRX-USDT", new BigDecimal("0.1580")),
-            Map.entry("MATIC-USDT", new BigDecimal("0.5200")),
-            Map.entry("USDC-USDT", new BigDecimal("1.0000")),
-            Map.entry("ONXC-USDT", new BigDecimal("12.50"))
-    );
+    static final Map<String, BigDecimal> FALLBACK_PRICES = CoinCatalog.pairFallbackPricesMap();
 
     private SyntheticMarketDataGenerator() {
     }

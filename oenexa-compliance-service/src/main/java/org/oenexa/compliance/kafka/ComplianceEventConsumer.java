@@ -17,7 +17,7 @@ public class ComplianceEventConsumer {
 
     private final TrustEngineService trustEngineService;
 
-    @KafkaListener(topics = EventTopics.CUSTOMER_CREATED, groupId = "compliance-customer-group")
+    @KafkaListener(topics = EventTopics.CUSTOMER_CREATED, groupId = "${oenexa.kafka.compliance.customer-group:compliance-customer-group}")
     public void handleCustomerCreated(Map<String, Object> event) {
         log.info("Received customer.created event: {}", event);
         Object customerIdObj = event.get("customerId");

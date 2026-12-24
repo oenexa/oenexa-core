@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
 	"time"
 )
 
@@ -99,7 +101,20 @@ func (r *OrderBookRegistry) SaveSnapshot(filePath string) (*RegistrySnapshotEnve
 
 // LoadRegistryFromSnapshot verifies the SHA3-256 checksum and restores all resting order books.
 func LoadRegistryFromSnapshot(filePath string) (*OrderBookRegistry, error) {
-	raw, err := os.ReadFile(filePath)
+	cleanPath := filepath.Clean(filePath)
+	root, err := os.OpenRoot(filepath.Dir(cleanPath))
+	if err != nil {
+		return nil, fmt.Errorf("open snapshot root: %w", err)
+	}
+	defer root.Close()
+
+	f, err := root.Open(filepath.Base(cleanPath))
+	if err != nil {
+		return nil, fmt.Errorf("open snapshot: %w", err)
+	}
+	defer f.Close()
+
+	raw, err := io.ReadAll(f)
 	if err != nil {
 		return nil, fmt.Errorf("read snapshot: %w", err)
 	}

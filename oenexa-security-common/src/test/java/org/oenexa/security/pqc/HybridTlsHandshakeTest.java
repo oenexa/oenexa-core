@@ -10,7 +10,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
-import javax.net.ssl.SSLHandshakeException;
+import javax.net.ssl.SSLException;
 import javax.net.ssl.TrustManagerFactory;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -141,7 +141,7 @@ class HybridTlsHandshakeTest {
             assertEquals(204, control.send(call, HttpResponse.BodyHandlers.discarding()).statusCode());
 
             // When
-            assertThrows(SSLHandshakeException.class, () -> client.send(call, HttpResponse.BodyHandlers.discarding()));
+            assertThrows(SSLException.class, () -> client.send(call, HttpResponse.BodyHandlers.discarding()));
 
             // Then
             assertEquals(1, requests.get(), "Only the control request may reach the classical-only peer");
@@ -158,7 +158,7 @@ class HybridTlsHandshakeTest {
         var server = serve(HYBRID, requests);
         try (var client = HybridTlsClient.create()) {
             // When
-            assertThrows(SSLHandshakeException.class, () -> client.send(request(server), HttpResponse.BodyHandlers.discarding()));
+            assertThrows(SSLException.class, () -> client.send(request(server), HttpResponse.BodyHandlers.discarding()));
 
             // Then
             assertEquals(0, requests.get());

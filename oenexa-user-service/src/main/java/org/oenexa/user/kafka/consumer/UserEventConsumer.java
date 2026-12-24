@@ -22,7 +22,7 @@ public class UserEventConsumer {
         this.objectMapper = objectMapper;
     }
 
-    @KafkaListener(topics = "identity.user.registered", groupId = "oenexa-user-service-group")
+    @KafkaListener(topics = "${oenexa.kafka.topics.user-registered:identity.user.registered}", groupId = "${spring.kafka.consumer.group-id:oenexa-user-service-group}")
     public void handleUserRegistered(String eventPayload) {
         try {
             UserRegisteredEvent event = objectMapper.readValue(eventPayload, UserRegisteredEvent.class);
@@ -39,7 +39,7 @@ public class UserEventConsumer {
         }
     }
 
-    @KafkaListener(topics = "kyc.status.updated", groupId = "oenexa-user-service-group")
+    @KafkaListener(topics = "${oenexa.kafka.topics.kyc-status-updated:kyc.status.updated}", groupId = "${spring.kafka.consumer.group-id:oenexa-user-service-group}")
     public void handleKycStatusUpdated(String eventPayload) {
         try {
             KycStatusUpdatedEvent event = objectMapper.readValue(eventPayload, KycStatusUpdatedEvent.class);

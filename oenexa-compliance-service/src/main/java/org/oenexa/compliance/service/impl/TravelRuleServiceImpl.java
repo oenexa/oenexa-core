@@ -17,6 +17,7 @@ import org.oenexa.compliance.repository.CounterpartyVaspRepository;
 import org.oenexa.compliance.repository.TravelRuleTransferRepository;
 import org.oenexa.compliance.service.TravelRuleEngine;
 import org.oenexa.compliance.service.TravelRuleService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,27 +35,42 @@ public class TravelRuleServiceImpl implements TravelRuleService {
     private final TravelRuleEngine travelRuleEngine;
     private final BlockchainComplianceEventPublisher eventPublisher;
 
+    @Value("${oenexa.compliance.vasp.oenexa-url:https://api.oenexa.com/travelrule}")
+    private String oenexaVaspUrl = "https://api.oenexa.com/travelrule";
+
+    @Value("${oenexa.compliance.vasp.coinbase-url:https://api.coinbase.com/travelrule}")
+    private String coinbaseVaspUrl = "https://api.coinbase.com/travelrule";
+
+    @Value("${oenexa.compliance.vasp.binance-url:https://api.binance.com/travelrule}")
+    private String binanceVaspUrl = "https://api.binance.com/travelrule";
+
+    @Value("${oenexa.compliance.vasp.kraken-url:https://api.kraken.com/travelrule}")
+    private String krakenVaspUrl = "https://api.kraken.com/travelrule";
+
+    @Value("${oenexa.compliance.vasp.garantex-url:https://api.garantex.ru/travelrule}")
+    private String garantexVaspUrl = "https://api.garantex.ru/travelrule";
+
     @PostConstruct
     public void initVaspDirectory() {
         seedVaspIfNotExists(new CounterpartyVaspDto(
                 "VASP-OENEXA", "OENEXA", "Oenexa Digital Bank AG", "549300OENEXADIGITAL01", "CH",
-                VaspLicensingStatus.LICENSED, 100, TravelRuleProtocol.OENEXA_DIRECT, false, "https://api.oenexa.com/travelrule"
+                VaspLicensingStatus.LICENSED, 100, TravelRuleProtocol.OENEXA_DIRECT, false, oenexaVaspUrl
         ));
         seedVaspIfNotExists(new CounterpartyVaspDto(
                 "VASP-COINBASE", "Coinbase", "Coinbase Inc", "549300COINBASE99887766", "US",
-                VaspLicensingStatus.LICENSED, 95, TravelRuleProtocol.TRISA, false, "https://api.coinbase.com/travelrule"
+                VaspLicensingStatus.LICENSED, 95, TravelRuleProtocol.TRISA, false, coinbaseVaspUrl
         ));
         seedVaspIfNotExists(new CounterpartyVaspDto(
                 "VASP-BINANCE", "Binance", "Binance Global FZE", "549300BINANCEGLOBAL01", "AE",
-                VaspLicensingStatus.LICENSED, 90, TravelRuleProtocol.NOTABENE, false, "https://api.binance.com/travelrule"
+                VaspLicensingStatus.LICENSED, 90, TravelRuleProtocol.NOTABENE, false, binanceVaspUrl
         ));
         seedVaspIfNotExists(new CounterpartyVaspDto(
                 "VASP-KRAKEN", "Kraken", "Payward Inc", "549300PAYWARDKRAKEN01", "US",
-                VaspLicensingStatus.LICENSED, 95, TravelRuleProtocol.TRISA, false, "https://api.kraken.com/travelrule"
+                VaspLicensingStatus.LICENSED, 95, TravelRuleProtocol.TRISA, false, krakenVaspUrl
         ));
         seedVaspIfNotExists(new CounterpartyVaspDto(
                 "VASP-GARANTEX", "Garantex", "Garantex Europe s.r.o.", "SANCTIONED-GARANTEX-01", "RU",
-                VaspLicensingStatus.SANCTIONED, 10, TravelRuleProtocol.TRISA, true, "https://api.garantex.ru/travelrule"
+                VaspLicensingStatus.SANCTIONED, 10, TravelRuleProtocol.TRISA, true, garantexVaspUrl
         ));
         seedVaspIfNotExists(new CounterpartyVaspDto(
                 "VASP-CHILIPOKER", "ChiliPoker", "Chili Casino Unlicensed VASP", null, "KP",

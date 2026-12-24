@@ -14,6 +14,7 @@ import org.oenexa.identity.repository.UserRepository;
 import org.oenexa.identity.repository.UserSessionRepository;
 import org.oenexa.security.jwt.JwtProperties;
 import org.oenexa.security.model.UserPrincipal;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Service;
 
@@ -35,6 +36,9 @@ public class IdentityMfaAndSessionService {
     private final LoginAuditRepository loginAuditRepository;
     private final UserSessionRepository userSessionRepository;
     private final JwtProperties jwtProperties;
+
+    @Value("${oenexa.identity.fallback-ip:UNKNOWN}")
+    private String fallbackIp = "UNKNOWN";
 
     public void enableMfa(String userId) {
         UserEntity user = userRepository.findByUuid(userId)
@@ -87,7 +91,7 @@ public class IdentityMfaAndSessionService {
         UserSessionEntity session = UserSessionEntity.builder()
                 .userId(user.getId())
                 .sessionToken(refreshToken)
-                .ipAddress(request.ipAddress() != null ? request.ipAddress() : "127.0.0.1")
+                .ipAddress(request.ipAddress() != null && !request.ipAddress().isBlank() ? request.ipAddress() : fallbackIp)
                 .deviceId(1L)
                 .isActive(true)
                 .createdAt(LocalDateTime.now())

@@ -22,11 +22,13 @@ public final class AuditSignatureUtils {
     }
 
     public static String resolveConfiguredSecret() {
-        String prop = System.getProperty(SECRET_PROPERTY);
+        return resolveConfiguredSecret(System.getProperty(SECRET_PROPERTY), System.getenv(SECRET_ENV));
+    }
+
+    static String resolveConfiguredSecret(String prop, String env) {
         if (prop != null && !prop.isBlank()) {
             return prop;
         }
-        String env = System.getenv(SECRET_ENV);
         if (env != null && !env.isBlank()) {
             return env;
         }

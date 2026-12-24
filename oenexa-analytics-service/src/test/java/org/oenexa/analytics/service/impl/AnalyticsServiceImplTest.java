@@ -4,11 +4,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.oenexa.analytics.dto.*;
+import org.oenexa.analytics.entity.PlatformDailyMetricEntity;
+import org.oenexa.analytics.entity.TradingVolumeMetricEntity;
 import org.oenexa.analytics.repository.fake.InMemoryPlatformMetricRepository;
 import org.oenexa.analytics.repository.fake.InMemoryRevenueMetricRepository;
 import org.oenexa.analytics.repository.fake.InMemoryTradingVolumeMetricRepository;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -215,6 +218,177 @@ class AnalyticsServiceImplTest {
         RevenueMetricsResponse res = analyticsService.ingestRevenue(req);
         assertNotNull(res);
         assertEquals("USDT", res.getCurrency());
+    }
+
+    @Test
+    @DisplayName("Given revenue in one currency, When another currency is ingested for the same period, Then reject it without changing the total")
+    void rejectsMixedCurrenciesForTheSamePeriod() {
+        // Given
+        analyticsService.ingestRevenue(IngestRevenueEventRequest.builder()
+                .source("TRADING_FEE").amount(new BigDecimal("100"))
+                .period("2026-12").currency("USDT").build());
+
+        // When
+        IngestRevenueEventRequest differentCurrency = IngestRevenueEventRequest.builder()
+                .source("LISTING_FEE").amount(new BigDecimal("20"))
+                .period("2026-12").currency("EUR").build();
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> analyticsService.ingestRevenue(differentCurrency));
+
+        // Then
+        assertEquals("Revenue currency does not match the existing period", error.getMessage());
+        RevenueMetricsResponse stored = analyticsService.getRevenueMetrics("2026-12");
+        assertEquals("USDT", stored.getCurrency());
+        assertEquals(new BigDecimal("100"), stored.getTotalGrossRevenue());
+        assertEquals(BigDecimal.ZERO, stored.getListingFeeRevenue());
+    }
+
+    @Test
+    @DisplayName("Given a currency with different casing and spaces, When revenue is ingested, Then aggregate it under the normalized currency")
+    void normalizesCurrencyBeforeAggregation() {
+        // Given
+        analyticsService.ingestRevenue(IngestRevenueEventRequest.builder()
+                .source("TRADING_FEE").amount(new BigDecimal("100"))
+                .period("2026-12").currency(" usdt ").build());
+
+        // When
+        RevenueMetricsResponse result = analyticsService.ingestRevenue(IngestRevenueEventRequest.builder()
+                .source("LISTING_FEE").amount(new BigDecimal("20"))
+                .period("2026-12").currency("UsDt").build());
+
+        // Then
+        assertEquals("USDT", result.getCurrency());
+        assertEquals(new BigDecimal("120"), result.getTotalGrossRevenue());
+    }
+
+    @Test
+    @DisplayName("Given a blank currency, When revenue is ingested, Then use the default currency")
+    void defaultsBlankCurrencyToUsdt() {
+        // Given
+        IngestRevenueEventRequest request = IngestRevenueEventRequest.builder()
+                .source("TRADING_FEE").amount(new BigDecimal("10"))
+                .period("2026-12").currency("  ").build();
+
+        // When
+        RevenueMetricsResponse result = analyticsService.ingestRevenue(request);
+
+        // Then
+        assertEquals("USDT", result.getCurrency());
+    }
+
+    @Test
+    @DisplayName("Given missing trade fields, When a trade is ingested, Then reject each missing value")
+    void rejectsMissingTradeFields() {
+        // Given
+        IngestTradeEventRequest missingSymbol = IngestTradeEventRequest.builder()
+                .price(BigDecimal.ONE).quantity(BigDecimal.ONE).build();
+        IngestTradeEventRequest missingPrice = IngestTradeEventRequest.builder()
+                .symbol("BTC/USDT").quantity(BigDecimal.ONE).build();
+        IngestTradeEventRequest missingQuantity = IngestTradeEventRequest.builder()
+                .symbol("BTC/USDT").price(BigDecimal.ONE).build();
+
+        // When
+        IllegalArgumentException symbolError = assertThrows(IllegalArgumentException.class,
+                () -> analyticsService.ingestTrade(missingSymbol));
+        IllegalArgumentException priceError = assertThrows(IllegalArgumentException.class,
+                () -> analyticsService.ingestTrade(missingPrice));
+        IllegalArgumentException quantityError = assertThrows(IllegalArgumentException.class,
+                () -> analyticsService.ingestTrade(missingQuantity));
+
+        // Then
+        assertEquals("Symbol cannot be blank", symbolError.getMessage());
+        assertEquals("Price must be greater than zero", priceError.getMessage());
+        assertEquals("Quantity must be greater than zero", quantityError.getMessage());
+        assertEquals(0, volumeRepo.count());
+    }
+
+    @Test
+    @DisplayName("Given missing revenue fields, When revenue is ingested, Then reject each missing value")
+    void rejectsMissingRevenueFields() {
+        // Given
+        IngestRevenueEventRequest missingSource = IngestRevenueEventRequest.builder()
+                .amount(BigDecimal.ONE).build();
+        IngestRevenueEventRequest missingAmount = IngestRevenueEventRequest.builder()
+                .source("TRADING_FEE").build();
+
+        // When
+        IllegalArgumentException sourceError = assertThrows(IllegalArgumentException.class,
+                () -> analyticsService.ingestRevenue(missingSource));
+        IllegalArgumentException amountError = assertThrows(IllegalArgumentException.class,
+                () -> analyticsService.ingestRevenue(missingAmount));
+
+        // Then
+        assertEquals("Revenue source cannot be blank", sourceError.getMessage());
+        assertEquals("Amount must be greater than zero", amountError.getMessage());
+        assertEquals(0, revenueRepo.count());
+    }
+
+    @Test
+    @DisplayName("Given a symbol without a recorded low and a trade without a fee, When ingested, Then initialize the low and leave fees unchanged")
+    void initializesMissingLowAndIgnoresMissingFee() {
+        // Given
+        volumeRepo.save(TradingVolumeMetricEntity.builder()
+                .symbol("BTC/USDT").highPrice24h(new BigDecimal("120")).build());
+        IngestTradeEventRequest request = IngestTradeEventRequest.builder()
+                .symbol("BTC/USDT").price(new BigDecimal("100"))
+                .quantity(BigDecimal.ONE).fee(null).build();
+
+        // When
+        TradingVolumeMetricsResponse result = analyticsService.ingestTrade(request);
+
+        // Then
+        assertEquals(new BigDecimal("100"), result.getLowPrice24h());
+        assertEquals(BigDecimal.ZERO, analyticsService.getPlatformMetrics().getTotalFeeRevenueUsdt());
+    }
+
+    @Test
+    @DisplayName("Given a blank period, When revenue is ingested and queried, Then use the current period or latest record")
+    void usesDefaultPeriodWhenBlank() {
+        // Given
+        IngestRevenueEventRequest request = IngestRevenueEventRequest.builder()
+                .source("TRADING_FEE").amount(BigDecimal.ONE).period(" ").build();
+
+        // When
+        RevenueMetricsResponse ingested = analyticsService.ingestRevenue(request);
+        RevenueMetricsResponse queried = analyticsService.getRevenueMetrics(" ");
+
+        // Then
+        assertNotNull(ingested.getPeriod());
+        assertEquals(ingested.getPeriod(), queried.getPeriod());
+        assertEquals(BigDecimal.ONE, queried.getTotalGrossRevenue());
+    }
+
+    @Test
+    @DisplayName("Given a negative stored low, When a trade is ingested, Then skip the price change calculation")
+    void skipsPriceChangeForInvalidStoredLow() {
+        // Given
+        volumeRepo.save(TradingVolumeMetricEntity.builder().symbol("BTC/USDT")
+                .highPrice24h(new BigDecimal("120")).lowPrice24h(new BigDecimal("-1"))
+                .priceChangePercent24h(new BigDecimal("7")).build());
+        IngestTradeEventRequest request = IngestTradeEventRequest.builder().symbol("BTC/USDT")
+                .price(new BigDecimal("100")).quantity(BigDecimal.ONE).build();
+
+        // When
+        TradingVolumeMetricsResponse result = analyticsService.ingestTrade(request);
+
+        // Then
+        assertEquals(new BigDecimal("7"), result.getPriceChangePercent24h());
+    }
+
+    @Test
+    @DisplayName("Given a stored trade count of minus one, When a trade is ingested, Then skip the average calculation")
+    void skipsAverageForNonpositiveStoredCount() {
+        // Given
+        platformRepo.save(PlatformDailyMetricEntity.builder().metricDate(LocalDate.now())
+                .totalTradesCount(-1L).averageTradeSizeUsdt(new BigDecimal("7")).build());
+        IngestTradeEventRequest request = IngestTradeEventRequest.builder().symbol("BTC/USDT")
+                .price(new BigDecimal("100")).quantity(BigDecimal.ONE).build();
+
+        // When
+        analyticsService.ingestTrade(request);
+
+        // Then
+        assertEquals(new BigDecimal("7"), analyticsService.getPlatformMetrics().getAverageTradeSizeUsdt());
     }
 
     @Test

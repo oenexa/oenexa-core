@@ -1,5 +1,5 @@
 server:
-  port: 8094
+  port: ${SERVER_PORT:8094}
 
 spring:
   application:
@@ -13,7 +13,7 @@ spring:
 
 oenexa:
   jwt:
-    secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+    secret: ${JWT_SECRET:}
 
 management:
   endpoints:

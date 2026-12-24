@@ -14,11 +14,14 @@ import org.oenexa.monitoring.repository.BlockchainDepositRepository;
 import org.oenexa.monitoring.repository.MonitoredChainRepository;
 import org.oenexa.monitoring.scanner.BlockchainNodeScanner;
 import org.oenexa.monitoring.scanner.BlockchainScannerRegistry;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 @Service
@@ -30,6 +33,59 @@ public class BlockchainMonitoringServiceImpl implements BlockchainMonitoringServ
     private final BlockchainDepositRepository depositRepository;
     private final BlockchainScannerRegistry scannerRegistry;
     private final DepositProcessingService depositService;
+
+    @Value("${oenexa.blockchain.rpc.oenexa:http://127.0.0.1:8545}")
+    private String oenexaRpcUrl = "http://127.0.0.1:8545";
+    @Value("${oenexa.blockchain.rpc.bitcoin:https://rpc.ankr.com/btc}")
+    private String bitcoinRpcUrl = "https://rpc.ankr.com/btc";
+    @Value("${oenexa.blockchain.rpc.ethereum:https://rpc.ankr.com/eth}")
+    private String ethereumRpcUrl = "https://rpc.ankr.com/eth";
+    @Value("${oenexa.blockchain.rpc.bsc:https://rpc.ankr.com/bsc}")
+    private String bscRpcUrl = "https://rpc.ankr.com/bsc";
+    @Value("${oenexa.blockchain.rpc.tron:https://api.trongrid.io}")
+    private String tronRpcUrl = "https://api.trongrid.io";
+    @Value("${oenexa.blockchain.rpc.solana:https://api.mainnet-beta.solana.com}")
+    private String solanaRpcUrl = "https://api.mainnet-beta.solana.com";
+    @Value("${oenexa.blockchain.rpc.polygon:https://rpc.ankr.com/polygon}")
+    private String polygonRpcUrl = "https://rpc.ankr.com/polygon";
+    @Value("${oenexa.blockchain.rpc.arbitrum:https://rpc.ankr.com/arbitrum}")
+    private String arbitrumRpcUrl = "https://rpc.ankr.com/arbitrum";
+    @Value("${oenexa.blockchain.rpc.optimism:https://rpc.ankr.com/optimism}")
+    private String optimismRpcUrl = "https://rpc.ankr.com/optimism";
+    @Value("${oenexa.blockchain.rpc.ripple:https://s1.ripple.com:51234}")
+    private String rippleRpcUrl = "https://s1.ripple.com:51234";
+    @Value("${oenexa.blockchain.rpc.cardano:https://cardano-mainnet.blockfrost.io/api/v0}")
+    private String cardanoRpcUrl = "https://cardano-mainnet.blockfrost.io/api/v0";
+    @Value("${oenexa.blockchain.rpc.avalanche:https://rpc.ankr.com/avalanche}")
+    private String avalancheRpcUrl = "https://rpc.ankr.com/avalanche";
+    @Value("${oenexa.blockchain.rpc.polkadot:https://rpc.polkadot.io}")
+    private String polkadotRpcUrl = "https://rpc.polkadot.io";
+    @Value("${oenexa.blockchain.rpc.cosmos:https://cosmos-rpc.polkachu.com}")
+    private String cosmosRpcUrl = "https://cosmos-rpc.polkachu.com";
+
+    private final Map<String, List<String>> failoverRpcUrls = new ConcurrentHashMap<>();
+
+    public void registerFailoverRpcUrls(String blockchain, List<String> backupUrls) {
+        if (blockchain == null || blockchain.isBlank() || backupUrls == null) {
+            throw new IllegalArgumentException("blockchain and backupUrls are required");
+        }
+        List<String> sanitized = backupUrls.stream()
+                .filter(u -> u != null && !u.isBlank())
+                .map(String::trim)
+                .toList();
+        failoverRpcUrls.put(blockchain.trim().toUpperCase(), sanitized);
+    }
+
+    public List<String> resolveRpcEndpoints(MonitoredChainEntity chain) {
+        List<String> endpoints = new ArrayList<>();
+        if (chain != null && chain.getRpcUrl() != null && !chain.getRpcUrl().isBlank()) {
+            endpoints.add(chain.getRpcUrl().trim());
+        }
+        if (chain != null && chain.getBlockchain() != null) {
+            endpoints.addAll(failoverRpcUrls.getOrDefault(chain.getBlockchain().trim().toUpperCase(), List.of()));
+        }
+        return endpoints;
+    }
 
     @PostConstruct
     public void init() {
@@ -129,20 +185,20 @@ public class BlockchainMonitoringServiceImpl implements BlockchainMonitoringServ
 
         log.info("Initializing monitored blockchain nodes with confirmation thresholds...");
         List<MonitoredChainEntity> defaults = List.of(
-                MonitoredChainEntity.builder().blockchain("OENEXA").chainType(ChainType.OENEXA_PQC).networkName("Oenexa L1 Mainnet").confirmationThreshold(1).rpcUrl("http://127.0.0.1:8545").build(),
-                MonitoredChainEntity.builder().blockchain("BITCOIN").chainType(ChainType.UTXO).networkName("Bitcoin Mainnet").confirmationThreshold(2).rpcUrl("https://rpc.ankr.com/btc").build(),
-                MonitoredChainEntity.builder().blockchain("ETHEREUM").chainType(ChainType.EVM).networkName("Ethereum Mainnet").confirmationThreshold(12).rpcUrl("https://rpc.ankr.com/eth").build(),
-                MonitoredChainEntity.builder().blockchain("BSC").chainType(ChainType.EVM).networkName("BNB Smart Chain").confirmationThreshold(15).rpcUrl("https://rpc.ankr.com/bsc").build(),
-                MonitoredChainEntity.builder().blockchain("TRON").chainType(ChainType.TRON).networkName("TRON Mainnet").confirmationThreshold(12).rpcUrl("https://api.trongrid.io").build(),
-                MonitoredChainEntity.builder().blockchain("SOLANA").chainType(ChainType.SOLANA).networkName("Solana Mainnet").confirmationThreshold(32).rpcUrl("https://api.mainnet-beta.solana.com").build(),
-                MonitoredChainEntity.builder().blockchain("POLYGON").chainType(ChainType.EVM).networkName("Polygon PoS").confirmationThreshold(128).rpcUrl("https://rpc.ankr.com/polygon").build(),
-                MonitoredChainEntity.builder().blockchain("ARBITRUM").chainType(ChainType.EVM).networkName("Arbitrum One").confirmationThreshold(20).rpcUrl("https://rpc.ankr.com/arbitrum").build(),
-                MonitoredChainEntity.builder().blockchain("OPTIMISM").chainType(ChainType.EVM).networkName("Optimism Mainnet").confirmationThreshold(20).rpcUrl("https://rpc.ankr.com/optimism").build(),
-                MonitoredChainEntity.builder().blockchain("RIPPLE").chainType(ChainType.XRP_LEDGER).networkName("XRP Ledger").confirmationThreshold(1).rpcUrl("https://s1.ripple.com:51234").build(),
-                MonitoredChainEntity.builder().blockchain("CARDANO").chainType(ChainType.UTXO).networkName("Cardano Mainnet").confirmationThreshold(15).rpcUrl("https://cardano-mainnet.blockfrost.io/api/v0").build(),
-                MonitoredChainEntity.builder().blockchain("AVALANCHE").chainType(ChainType.EVM).networkName("Avalanche C-Chain").confirmationThreshold(12).rpcUrl("https://rpc.ankr.com/avalanche").build(),
-                MonitoredChainEntity.builder().blockchain("POLKADOT").chainType(ChainType.SUBSTRATE).networkName("Polkadot Relay Chain").confirmationThreshold(2).rpcUrl("https://rpc.polkadot.io").build(),
-                MonitoredChainEntity.builder().blockchain("COSMOS").chainType(ChainType.COSMOS).networkName("Cosmos Hub").confirmationThreshold(1).rpcUrl("https://cosmos-rpc.polkachu.com").build()
+                MonitoredChainEntity.builder().blockchain("OENEXA").chainType(ChainType.OENEXA_PQC).networkName("Oenexa L1 Mainnet").confirmationThreshold(1).rpcUrl(oenexaRpcUrl).build(),
+                MonitoredChainEntity.builder().blockchain("BITCOIN").chainType(ChainType.UTXO).networkName("Bitcoin Mainnet").confirmationThreshold(2).rpcUrl(bitcoinRpcUrl).build(),
+                MonitoredChainEntity.builder().blockchain("ETHEREUM").chainType(ChainType.EVM).networkName("Ethereum Mainnet").confirmationThreshold(12).rpcUrl(ethereumRpcUrl).build(),
+                MonitoredChainEntity.builder().blockchain("BSC").chainType(ChainType.EVM).networkName("BNB Smart Chain").confirmationThreshold(15).rpcUrl(bscRpcUrl).build(),
+                MonitoredChainEntity.builder().blockchain("TRON").chainType(ChainType.TRON).networkName("TRON Mainnet").confirmationThreshold(12).rpcUrl(tronRpcUrl).build(),
+                MonitoredChainEntity.builder().blockchain("SOLANA").chainType(ChainType.SOLANA).networkName("Solana Mainnet").confirmationThreshold(32).rpcUrl(solanaRpcUrl).build(),
+                MonitoredChainEntity.builder().blockchain("POLYGON").chainType(ChainType.EVM).networkName("Polygon PoS").confirmationThreshold(128).rpcUrl(polygonRpcUrl).build(),
+                MonitoredChainEntity.builder().blockchain("ARBITRUM").chainType(ChainType.EVM).networkName("Arbitrum One").confirmationThreshold(20).rpcUrl(arbitrumRpcUrl).build(),
+                MonitoredChainEntity.builder().blockchain("OPTIMISM").chainType(ChainType.EVM).networkName("Optimism Mainnet").confirmationThreshold(20).rpcUrl(optimismRpcUrl).build(),
+                MonitoredChainEntity.builder().blockchain("RIPPLE").chainType(ChainType.XRP_LEDGER).networkName("XRP Ledger").confirmationThreshold(1).rpcUrl(rippleRpcUrl).build(),
+                MonitoredChainEntity.builder().blockchain("CARDANO").chainType(ChainType.UTXO).networkName("Cardano Mainnet").confirmationThreshold(15).rpcUrl(cardanoRpcUrl).build(),
+                MonitoredChainEntity.builder().blockchain("AVALANCHE").chainType(ChainType.EVM).networkName("Avalanche C-Chain").confirmationThreshold(12).rpcUrl(avalancheRpcUrl).build(),
+                MonitoredChainEntity.builder().blockchain("POLKADOT").chainType(ChainType.SUBSTRATE).networkName("Polkadot Relay Chain").confirmationThreshold(2).rpcUrl(polkadotRpcUrl).build(),
+                MonitoredChainEntity.builder().blockchain("COSMOS").chainType(ChainType.COSMOS).networkName("Cosmos Hub").confirmationThreshold(1).rpcUrl(cosmosRpcUrl).build()
         );
         chainRepository.saveAll(defaults);
     }

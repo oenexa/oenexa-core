@@ -1,5 +1,6 @@
 package org.oenexa.portfolio.service;
 
+import org.oenexa.common.catalog.CoinCatalog;
 import org.oenexa.portfolio.dto.*;
 import org.oenexa.portfolio.entity.PortfolioLotEntity;
 import org.oenexa.portfolio.entity.PortfolioPositionEntity;
@@ -27,7 +28,7 @@ public class PortfolioServiceImpl implements PortfolioService {
     private final PortfolioLotRepository lotRepository;
     private final PortfolioEventPublisher eventPublisher;
 
-    private final Map<String, BigDecimal> marketPrices = new ConcurrentHashMap<>();
+    private final Map<String, BigDecimal> marketPrices = CoinCatalog.assetPricesUsdMap();
 
     public PortfolioServiceImpl(
             PortfolioPositionRepository positionRepository,
@@ -36,25 +37,6 @@ public class PortfolioServiceImpl implements PortfolioService {
         this.positionRepository = positionRepository;
         this.lotRepository = lotRepository;
         this.eventPublisher = eventPublisher;
-        initDefaultMarketPrices();
-    }
-
-    private void initDefaultMarketPrices() {
-        marketPrices.put("BTC", new BigDecimal("68500.00"));
-        marketPrices.put("ETH", new BigDecimal("3550.00"));
-        marketPrices.put("USDT", new BigDecimal("1.00"));
-        marketPrices.put("USDC", new BigDecimal("1.00"));
-        marketPrices.put("BNB", new BigDecimal("590.00"));
-        marketPrices.put("SOL", new BigDecimal("180.00"));
-        marketPrices.put("TRX", new BigDecimal("0.16"));
-        marketPrices.put("XRP", new BigDecimal("0.58"));
-        marketPrices.put("MATIC", new BigDecimal("0.42"));
-        marketPrices.put("DOGE", new BigDecimal("0.15"));
-        marketPrices.put("ADA", new BigDecimal("0.40"));
-        marketPrices.put("AVAX", new BigDecimal("28.50"));
-        marketPrices.put("DOT", new BigDecimal("4.80"));
-        marketPrices.put("LINK", new BigDecimal("14.50"));
-        marketPrices.put("ATOM", new BigDecimal("5.20"));
     }
 
     public void updateMarketPrice(String symbol, BigDecimal price) {

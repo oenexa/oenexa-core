@@ -109,4 +109,28 @@ class ExchangeIntegrationServiceTest {
         assertTrue(fakeEventPublisher.getPublishedEvents().stream()
             .anyMatch(e -> e.contains("exchange.order.filled:CLI-TEST-001")));
     }
+
+    @Test
+    @DisplayName("Given blank encryption key, When registering credentials, Then fail closed with IllegalStateException")
+    void testRegisterCredentialsFailsClosedWithoutEncryptionKey() {
+        // Given
+        ExchangeIntegrationServiceImpl unconfigured = new ExchangeIntegrationServiceImpl(
+                new ExchangeConnectorRegistry(List.of()),
+                credentialsRepository,
+                accountRepository,
+                orderRepository,
+                fakeEventPublisher
+        );
+        RegisterExchangeCredentialsRequest req = new RegisterExchangeCredentialsRequest(
+                ExchangeId.BINANCE,
+                "Missing-Key-Account",
+                "api-key-1234567890",
+                "api-secret-1234567890",
+                null,
+                true
+        );
+
+        // When / Then
+        assertThrows(IllegalStateException.class, () -> unconfigured.registerCredentials(req));
+    }
 }

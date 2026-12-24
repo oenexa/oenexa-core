@@ -70,6 +70,24 @@ class WithdrawalControllerTest {
     }
 
     @Test
+    @DisplayName("Given an authenticated owner, When an ONXC withdrawal is requested, Then the HTTP request is rejected")
+    void deniesNativeWithdrawal() throws Exception {
+        // Given
+        var body = new RequestWithdrawalDto("owner", "ONXC", "OENEXA", "0x" + "a".repeat(64), BigDecimal.TEN, "123456");
+        var request = HttpRequest.newBuilder(URI.create(getBaseUrl() + "/request"))
+                .header("Authorization", userToken())
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
+                .build();
+
+        // When
+        var response = httpClient.send(request, HttpResponse.BodyHandlers.discarding());
+
+        // Then
+        assertEquals(400, response.statusCode());
+    }
+
+    @Test
     @DisplayName("Given unauthenticated request, When withdrawals accessed, Then return 401 Unauthorized")
     void testUnauthenticatedAccess() throws Exception {
         // Given

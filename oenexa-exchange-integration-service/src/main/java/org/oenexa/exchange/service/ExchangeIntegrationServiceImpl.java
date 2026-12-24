@@ -32,8 +32,8 @@ public class ExchangeIntegrationServiceImpl implements ExchangeIntegrationServic
     private final ExchangeOrderRepository orderRepository;
     private final ExchangeEventPublisher eventPublisher;
 
-    @org.springframework.beans.factory.annotation.Value("${oenexa.exchange.encryption-key:c2VjcmV0LWtleS1leGNoYW5nZS1pbnRlZ3JhdGlvbi0zMmJ5dGVzIQ==}")
-    private String encryptionKey = "c2VjcmV0LWtleS1leGNoYW5nZS1pbnRlZ3JhdGlvbi0zMmJ5dGVzIQ==";
+    @org.springframework.beans.factory.annotation.Value("${oenexa.exchange.encryption-key:${EXCHANGE_ENCRYPTION_KEY:}}")
+    private String encryptionKey;
 
     public ExchangeIntegrationServiceImpl(
             ExchangeConnectorRegistry connectorRegistry,
@@ -195,12 +195,13 @@ public class ExchangeIntegrationServiceImpl implements ExchangeIntegrationServic
     @Override
     @Transactional
     public ExchangeCredentialsResponse registerCredentials(RegisterExchangeCredentialsRequest request) {
+        String key = requireEncryptionKey();
         ExchangeCredentialsEntity entity = new ExchangeCredentialsEntity();
         entity.setExchangeId(request.exchangeId());
         entity.setAccountLabel(request.accountLabel());
-        entity.setApiKeyEncrypted(request.apiKey() != null ? org.oenexa.common.util.AesEncryptionUtils.encrypt(request.apiKey(), encryptionKey) : null);
-        entity.setApiSecretEncrypted(request.apiSecret() != null ? org.oenexa.common.util.AesEncryptionUtils.encrypt(request.apiSecret(), encryptionKey) : null);
-        entity.setPassphraseEncrypted(request.passphrase() != null ? org.oenexa.common.util.AesEncryptionUtils.encrypt(request.passphrase(), encryptionKey) : null);
+        entity.setApiKeyEncrypted(request.apiKey() != null ? org.oenexa.common.util.AesEncryptionUtils.encrypt(request.apiKey(), key) : null);
+        entity.setApiSecretEncrypted(request.apiSecret() != null ? org.oenexa.common.util.AesEncryptionUtils.encrypt(request.apiSecret(), key) : null);
+        entity.setPassphraseEncrypted(request.passphrase() != null ? org.oenexa.common.util.AesEncryptionUtils.encrypt(request.passphrase(), key) : null);
         entity.setIsTestnet(request.isTestnet() != null && request.isTestnet());
         entity.setStatus(ExchangeCredentialsStatus.ACTIVE);
         entity.setTradingEnabled(true);
@@ -258,12 +259,19 @@ public class ExchangeIntegrationServiceImpl implements ExchangeIntegrationServic
         );
     }
 
+    private String requireEncryptionKey() {
+        if (encryptionKey == null || encryptionKey.isBlank()) {
+            throw new IllegalStateException("Exchange encryption key (oenexa.exchange.encryption-key / EXCHANGE_ENCRYPTION_KEY) must be configured");
+        }
+        return encryptionKey;
+    }
+
     private ExchangeCredentialsResponse mapToCredentialsResponse(ExchangeCredentialsEntity entity) {
         String key = entity.getApiKeyEncrypted();
         String plainKey = key;
         if (key != null && key.startsWith("v1:")) {
             try {
-                plainKey = org.oenexa.common.util.AesEncryptionUtils.decrypt(key, encryptionKey);
+                plainKey = org.oenexa.common.util.AesEncryptionUtils.decrypt(key, requireEncryptionKey());
             } catch (Exception ex) {
                 plainKey = key;
             }

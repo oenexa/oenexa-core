@@ -19,12 +19,15 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class AnalyticsServiceImpl implements AnalyticsService {
+
+    private static final String DEFAULT_REVENUE_CURRENCY = "USDT";
 
     private final PlatformMetricRepository platformMetricRepository;
     private final TradingVolumeMetricRepository tradingVolumeMetricRepository;
@@ -239,6 +242,7 @@ public class AnalyticsServiceImpl implements AnalyticsService {
         RevenueMetricEntity revenue = null;
         if (revenueMetricRepository != null) {
             final String finalPeriod = period;
+            String currency = normalizeRevenueCurrency(request.getCurrency());
             revenue = revenueMetricRepository.findByPeriod(finalPeriod)
                     .orElseGet(() -> RevenueMetricEntity.builder()
                             .period(finalPeriod)
@@ -248,8 +252,12 @@ public class AnalyticsServiceImpl implements AnalyticsService {
                             .subscriptionRevenue(BigDecimal.ZERO)
                             .totalGrossRevenue(BigDecimal.ZERO)
                             .netProfit(BigDecimal.ZERO)
-                            .currency(request.getCurrency() != null ? request.getCurrency() : "USDT")
+                            .currency(currency)
                             .build());
+
+            if (!normalizeRevenueCurrency(revenue.getCurrency()).equals(currency)) {
+                throw new IllegalArgumentException("Revenue currency does not match the existing period");
+            }
 
             String source = request.getSource().toUpperCase();
             if (source.contains("WITHDRAWAL")) {
@@ -276,6 +284,12 @@ public class AnalyticsServiceImpl implements AnalyticsService {
         log.info("Ingested revenue from source {} amount {}", request.getSource(), request.getAmount());
 
         return revenue != null ? mapToRevenueResponse(revenue) : RevenueMetricsResponse.builder().build();
+    }
+
+    private static String normalizeRevenueCurrency(String currency) {
+        return currency == null || currency.isBlank()
+                ? DEFAULT_REVENUE_CURRENCY
+                : currency.strip().toUpperCase(Locale.ROOT);
     }
 
     private PlatformMetricsResponse mapToPlatformResponse(PlatformDailyMetricEntity entity) {

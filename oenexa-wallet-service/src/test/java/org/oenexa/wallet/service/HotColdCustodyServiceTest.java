@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.oenexa.common.event.EventTopics;
+import org.oenexa.common.exception.BusinessException;
 import org.oenexa.wallet.dto.CustodySweepRequest;
 import org.oenexa.wallet.dto.CustodySweepResponse;
 import org.oenexa.wallet.dto.CustodyVaultResponse;
@@ -48,6 +49,75 @@ class HotColdCustodyServiceTest {
                 fakeEventPublisher
         );
         custodyService.initDefaultVaultsIfEmpty();
+    }
+
+    @Test
+    @DisplayName("Given an ONXC currency or native network, When a custody sweep is requested, Then the native guard rejects it before recording a sweep")
+    void blocksUnsupportedNativeCustodySweeps() {
+        // Given
+        long previousSweepCount = custodySweepRepository.count();
+        var nativeCurrency = CustodySweepRequest.builder().currency(" onxc ").blockchain("Ethereum")
+                .sourceAddress("source").sourceType("HOT_WALLET").destinationType("COLD").amount(BigDecimal.ONE).build();
+        var nativeChain = CustodySweepRequest.builder().currency("ETH").blockchain(" oenexa_shielded ")
+                .sourceAddress("source").sourceType("HOT_WALLET").destinationType("COLD").amount(BigDecimal.ONE).build();
+
+        // When
+        var currencyFailure = assertThrowsExactly(BusinessException.class, () -> custodyService.executeSweep(nativeCurrency));
+        var chainFailure = assertThrowsExactly(BusinessException.class, () -> custodyService.executeSweep(nativeChain));
+
+        // Then
+        assertTrue(currencyFailure.getMessage().contains("ONXC"));
+        assertEquals(currencyFailure.getMessage(), chainFailure.getMessage());
+        assertEquals(previousSweepCount, custodySweepRepository.count());
+        assertTrue(fakeEventPublisher.getPublishedEvents().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Given a native source vault, When a sweep declares a different currency, Then custody rejects it before mutating either vault")
+    void preservesNativeSourceEvenWhenTheRequestDeclaresAnotherChain() {
+        // Given
+        var source = custodyVaultRepository.findByVaultTypeAndCurrencyAndBlockchain(VaultType.HOT, "BTC", "Bitcoin")
+                .orElseThrow();
+        source.setCurrency("ONXC");
+        source.setBlockchain("OENEXA");
+        custodyVaultRepository.saveAndFlush(source);
+        var destination = custodyVaultRepository.findByVaultTypeAndCurrencyAndBlockchain(VaultType.COLD, "ETH", "Ethereum")
+                .orElseThrow();
+        var initialSource = source.getBalance();
+        var initialDestination = destination.getBalance();
+        var sweepCount = custodySweepRepository.count();
+        var request = CustodySweepRequest.builder().currency("ETH").blockchain("Ethereum")
+                .sourceAddress(source.getAddress()).sourceType("HOT_WALLET").destinationType("COLD")
+                .amount(BigDecimal.ONE).build();
+
+        // When
+        var failure = assertThrowsExactly(BusinessException.class, () -> custodyService.executeSweep(request));
+
+        // Then
+        assertTrue(failure.getMessage().contains("ONXC"));
+        assertEquals(sweepCount, custodySweepRepository.count());
+        assertEquals(initialSource, source.getBalance());
+        assertEquals(initialDestination, destination.getBalance());
+        assertTrue(fakeEventPublisher.getPublishedEvents().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Given unpaired hot and cold vaults, When rebalancing is requested, Then custody changes are rejected")
+    void rejectsUnpairedVaults() {
+        // Given
+        var coldVault = custodyVaultRepository.findByVaultTypeAndCurrencyAndBlockchain(VaultType.COLD, "ETH", "Ethereum")
+                .orElseThrow();
+        coldVault.setCurrency("COLD_ONLY");
+        custodyVaultRepository.saveAndFlush(coldVault);
+
+        // When
+        var noHotVault = assertThrows(BusinessException.class, () -> custodyService.rebalanceCustody(" cold_only "));
+        var noColdVault = assertThrows(BusinessException.class, () -> custodyService.rebalanceCustody("ETH"));
+
+        // Then
+        assertTrue(noHotVault.getMessage().contains("Hot Vault not configured"));
+        assertTrue(noColdVault.getMessage().contains("Cold Vault not configured"));
+        assertTrue(fakeEventPublisher.getPublishedEvents().isEmpty());
     }
 
     @Test

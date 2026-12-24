@@ -1,14 +1,14 @@
 server:
-  port: 8089
+  port: ${SERVER_PORT:8089}
 spring:
   application:
     name: oenexa-notification-service
   datasource:
     url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3307}/notification_db?createDatabaseIfNotExist=true
-    username: root
+    username: ${MYSQL_USER:root}
     password: ${MYSQL_PASSWORD:}
   kafka:
-    bootstrap-servers: localhost:9092
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
   mail:
-    host: localhost
-    port: 25
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:25}

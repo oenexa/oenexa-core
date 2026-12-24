@@ -9,6 +9,7 @@ import org.oenexa.risk.model.RiskAssessment;
 import org.oenexa.risk.model.RiskLevel;
 import org.oenexa.risk.model.RiskRecommendation;
 import org.oenexa.risk.service.RiskScoringService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -21,6 +22,21 @@ import java.util.UUID;
 @Slf4j
 @Service
 public class RiskScoringServiceImpl implements RiskScoringService {
+
+    @Value("${oenexa.risk.large-tx-threshold:50000.00}")
+    private BigDecimal largeTransactionThreshold = new BigDecimal("50000.00");
+
+    @Value("${oenexa.risk.extreme-velocity-per-hour:20}")
+    private int extremeVelocityPerHour = 20;
+
+    @Value("${oenexa.risk.high-velocity-per-hour:10}")
+    private int highVelocityPerHour = 10;
+
+    @Value("${oenexa.risk.whitelist-cooling-hours:24}")
+    private int whitelistCoolingHours = 24;
+
+    @Value("${oenexa.risk.daily-limit-warning-ratio:0.80}")
+    private BigDecimal dailyLimitWarningRatio = new BigDecimal("0.80");
 
     @Override
     public RiskAssessment evaluateTransactionRisk(TransactionRiskRequest request) {
@@ -46,17 +62,17 @@ public class RiskScoringServiceImpl implements RiskScoringService {
                 score = score.add(new BigDecimal("0.1500"));
                 factors.add("VOLUME_2X_HISTORICAL_ELEVATED");
             }
-        } else if (request.getAmount().compareTo(new BigDecimal("50000.00")) > 0) {
+        } else if (request.getAmount().compareTo(largeTransactionThreshold) > 0) {
             score = score.add(new BigDecimal("0.2000"));
             factors.add("LARGE_TRANSACTION_VALUE");
         }
 
         // Velocity Check
         if (request.getVelocityPerHour() != null) {
-            if (request.getVelocityPerHour() > 20) {
+            if (request.getVelocityPerHour() > extremeVelocityPerHour) {
                 score = score.add(new BigDecimal("0.3500"));
                 factors.add("EXTREME_TRANSACTION_VELOCITY");
-            } else if (request.getVelocityPerHour() > 10) {
+            } else if (request.getVelocityPerHour() > highVelocityPerHour) {
                 score = score.add(new BigDecimal("0.2000"));
                 factors.add("HIGH_TRANSACTION_VELOCITY");
             }
@@ -95,8 +111,8 @@ public class RiskScoringServiceImpl implements RiskScoringService {
         BigDecimal score = new BigDecimal("0.0500");
         List<String> factors = new ArrayList<>();
 
-        // Address whitelist duration check (< 24 hours is high risk)
-        if (request.getAddressWhitelistedHours() != null && request.getAddressWhitelistedHours() < 24) {
+        // Address whitelist duration check (< configured cooling hours is high risk)
+        if (request.getAddressWhitelistedHours() != null && request.getAddressWhitelistedHours() < whitelistCoolingHours) {
             score = score.add(new BigDecimal("0.4000"));
             factors.add("RECENTLY_WHITELISTED_ADDRESS_UNDER_24H");
         }
@@ -111,7 +127,7 @@ public class RiskScoringServiceImpl implements RiskScoringService {
             if (totalRequested.compareTo(request.getDailyLimit()) > 0) {
                 score = score.add(new BigDecimal("0.6000"));
                 factors.add("EXCEEDS_24H_WITHDRAWAL_LIMIT");
-            } else if (totalRequested.compareTo(request.getDailyLimit().multiply(new BigDecimal("0.80"))) > 0) {
+            } else if (totalRequested.compareTo(request.getDailyLimit().multiply(dailyLimitWarningRatio)) > 0) {
                 score = score.add(new BigDecimal("0.2500"));
                 factors.add("APPROACHING_24H_WITHDRAWAL_LIMIT");
             }

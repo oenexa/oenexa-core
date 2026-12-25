@@ -262,4 +262,62 @@ class DepositProcessingServiceTest {
         assertEquals(1, fakePublisher.getDetectedEvents().size());
         assertEquals(1, fakePublisher.getConfirmedEvents().size());
     }
+
+    @Test
+    @DisplayName("Given an existing monitored address and deposit queries, When updating address, simulating defaults, and querying records, Then all paths behave consistently")
+    void coversAddressUpdateSimulatedDefaultsAndQueries() {
+        // Given
+        String addr = "0x" + "9".repeat(40);
+        depositService.registerAddress(RegisterMonitoredAddressRequest.builder()
+                .userId(201L).walletId(1L).blockchain("ETHEREUM").currency("ETH").address(addr).build());
+
+        // When: reassigning existing non-native address updates fields in place
+        depositService.registerAddress(RegisterMonitoredAddressRequest.builder()
+                .userId(202L).walletId(2L).blockchain("ETHEREUM").currency("USDT").address(addr).memoTag("m1").build());
+
+        // Then
+        assertEquals(1, depositService.getUserAddresses(202L).size());
+
+        // When: detected tx omits currency and blockNumber
+        var minimalTx = DetectedTransactionDto.builder()
+                .txHash("0xminimal-tx-1").blockchain("ETHEREUM").currency(null)
+                .amount(BigDecimal.TEN).destinationAddress(addr).blockNumber(null).isSuccess(true).build();
+        DepositTrackingResponse minimal = depositService.processDetectedTransaction(minimalTx);
+
+        // Then
+        assertEquals("USDT", minimal.getCurrency());
+        assertEquals(0L, minimal.getBlockNumber());
+        assertEquals(minimal.getDepositId(), depositService.getDepositById(minimal.getDepositId()).getDepositId());
+        assertEquals(minimal.getDepositId(), depositService.getDepositByTxHash("0xminimal-tx-1").getDepositId());
+        assertEquals(1, depositService.getDepositsByUser(202L).size());
+        assertEquals(1, depositService.getDepositsByStatus(DepositStatus.PENDING).size());
+
+        // When: simulated deposit omits optional fields and confirms immediately
+        DepositTrackingResponse simConfirmed = depositService.processSimulatedDeposit(SimulateDepositRequest.builder()
+                .blockchain("ETHEREUM").currency("USDT").amount(new BigDecimal("25.00"))
+                .destinationAddress(addr).confirmationCount(15).build());
+        DepositTrackingResponse simPending = depositService.processSimulatedDeposit(SimulateDepositRequest.builder()
+                .blockchain("ETHEREUM").currency("USDT").amount(new BigDecimal("5.00"))
+                .destinationAddress("0x" + "8".repeat(40)).txHash(" ").build());
+
+        // Then
+        assertEquals(DepositStatus.CONFIRMED, simConfirmed.getStatus());
+        assertNotNull(simConfirmed.getTxHash());
+        assertEquals("0xExternalSender", simConfirmed.getSenderAddress());
+        assertEquals(1000000L, simConfirmed.getBlockNumber());
+        assertEquals(DepositStatus.PENDING, simPending.getStatus());
+        assertEquals(1, simPending.getConfirmationCount());
+
+        // Confirmed deposit returns idempotently on further confirmation updates
+        DepositTrackingResponse unchanged = depositService.updateDepositConfirmations(simConfirmed.getTxHash(), 2000000L);
+        assertEquals(DepositStatus.CONFIRMED, unchanged.getStatus());
+
+        // Missing deposits raise DepositNotFoundException
+        assertThrows(org.oenexa.monitoring.exception.DepositNotFoundException.class,
+                () -> depositService.getDepositByTxHash("0xmissing"));
+        assertThrows(org.oenexa.monitoring.exception.DepositNotFoundException.class,
+                () -> depositService.getDepositById("DEP-MISSING"));
+        assertThrows(org.oenexa.monitoring.exception.DepositNotFoundException.class,
+                () -> depositService.updateDepositConfirmations("0xmissing", 10L));
+    }
 }

@@ -9,8 +9,8 @@ import org.oenexa.security.pqc.NativeSettlementPolicy;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
-import java.math.BigInteger;
-import java.math.RoundingMode;
+import java.util.HashSet;
+import java.util.regex.Pattern;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -21,7 +21,11 @@ public class OenexaNodeScanner implements BlockchainNodeScanner {
 
     private final RpcClientProvider rpcClient;
 
-    private static final BigDecimal NANO_ONXC_DIVISOR = BigDecimal.valueOf(1_000_000_000L);
+    private static final int TRANSFER = 1;
+    private static final int METHOD_NOT_FOUND = -32601;
+    private static final int ONXC_DECIMALS = 9;
+    private static final Pattern HASH = Pattern.compile("[a-f0-9]{64}");
+    private static final Pattern PREFIXED_HASH = Pattern.compile("0x[a-f0-9]{64}");
 
     @Override
     public ChainType getChainType() {
@@ -35,110 +39,85 @@ public class OenexaNodeScanner implements BlockchainNodeScanner {
 
     @Override
     public Long getLatestBlockNumber(String rpcUrl) {
-        // Try native onxc_blockHeight first
-        JsonNode res = rpcClient.executeJsonRpc(rpcUrl, "onxc_blockHeight", List.of());
-        if (res != null && res.has("result") && !res.get("result").isNull()) {
-            return parseBlockNumber(res.get("result"));
-        }
+        JsonNode height = result(rpcUrl, "onxc_blockHeight", List.of(), "eth_blockNumber", List.of());
+        Long parsed = parseHeight(height);
+        if (parsed == null) log.warn("event=ONXC_HEIGHT_UNAVAILABLE");
+        return parsed;
+    }
 
-        // Fallback to web3-compatible eth_blockNumber
-        JsonNode ethRes = rpcClient.executeJsonRpc(rpcUrl, "eth_blockNumber", List.of());
-        if (ethRes != null && ethRes.has("result") && !ethRes.get("result").isNull()) {
-            return parseBlockNumber(ethRes.get("result"));
+    private JsonNode result(String url, String method, List<?> params, String alias, List<?> aliasParams) {
+        JsonNode response = rpcClient.executeJsonRpc(url, method, params);
+        if (response != null && !response.has("result")
+                && response.path("error").path("code").equals(com.fasterxml.jackson.databind.node.IntNode.valueOf(METHOD_NOT_FOUND))) {
+            response = rpcClient.executeJsonRpc(url, alias, aliasParams);
         }
-
-        return null;
+        return response == null || response.hasNonNull("error") ? null : response.get("result");
     }
 
     @Override
     public List<DetectedTransactionDto> scanBlock(String blockchain, String rpcUrl, Long blockNumber) {
-        List<DetectedTransactionDto> detected = new ArrayList<>();
-        if (blockNumber == null) return detected;
-
-        try {
-            // First try onxc_blockByHeight
-            JsonNode res = rpcClient.executeJsonRpc(rpcUrl, "onxc_blockByHeight", List.of(blockNumber));
-            if (res == null || !res.has("result") || res.get("result").isNull()) {
-                // Fallback to eth_getBlockByNumber
-                String hexBlock = "0x" + Long.toHexString(blockNumber);
-                res = rpcClient.executeJsonRpc(rpcUrl, "eth_getBlockByNumber", List.of(hexBlock, true));
-            }
-
-            if (res == null || !res.has("result") || res.get("result").isNull()) {
-                return detected;
-            }
-
-            JsonNode blockNode = res.get("result");
-            String blockHash = blockNode.path("hash").asText();
-            JsonNode transactions = blockNode.path("transactions");
-
-            if (transactions.isArray()) {
-                for (JsonNode tx : transactions) {
-                    String txHash = tx.path("hash").asText();
-                    String from = tx.path("from").asText();
-                    String to = tx.path("to").asText();
-
-                    BigDecimal amount = parseAmountInOnxc(tx);
-                    if (amount != null && amount.compareTo(BigDecimal.ZERO) > 0) {
-                        detected.add(DetectedTransactionDto.builder()
-                                .txHash(txHash)
-                                .blockchain("OENEXA")
-                                .currency("ONXC")
-                                .amount(amount)
-                                .senderAddress(from)
-                                .destinationAddress(to != null ? to.toLowerCase() : null)
-                                .blockNumber(blockNumber)
-                                .blockHash(blockHash)
-                                .isSuccess(true)
-                                .build());
-                    }
-                }
-            }
-        } catch (Exception e) {
-            log.error("Failed to scan OENEXA block {} on {}: {}", blockNumber, blockchain, e.getMessage());
+        if (!supports(blockchain) || blockNumber == null || blockNumber < 0) {
+            throw new IllegalArgumentException("Expected a native network and non-negative block height");
         }
+        JsonNode block = result(rpcUrl, "onxc_blockByHeight", List.of(blockNumber),
+                "eth_getBlockByNumber", List.of("0x" + Long.toHexString(blockNumber), true));
+        if (block == null || !blockNumber.equals(parseHeight(block.path("height")))
+                || !HASH.matcher(block.path("hash").asText()).matches()) {
+            throw invalidBlock(blockNumber);
+        }
+        JsonNode count = block.path("tx_count");
+        JsonNode transactions = block.path("transactions");
+        if (!count.isIntegralNumber() || !count.canConvertToInt() || count.intValue() != transactions.size()) {
+            throw invalidBlock(blockNumber);
+        }
+        // Go omits the array on empty blocks.
+        if (transactions.isMissingNode()) return List.of();
+        if (!transactions.isArray()) throw invalidBlock(blockNumber);
 
-        return detected;
+        var hashes = new HashSet<String>();
+        var observations = new ArrayList<DetectedTransactionDto>();
+        for (JsonNode tx : transactions) {
+            String hash = tx.path("hash").asText();
+            String from = tx.path("from").asText();
+            String to = tx.path("to").asText();
+            JsonNode amount = tx.path("amount");
+            JsonNode type = tx.path("type");
+            if (!PREFIXED_HASH.matcher(hash).matches() || !hashes.add(hash)
+                    || !PREFIXED_HASH.matcher(from).matches() || !PREFIXED_HASH.matcher(to).matches()
+                    || !type.isIntegralNumber() || type.bigIntegerValue().signum() < 0 || type.bigIntegerValue().bitLength() > 8
+                    || !amount.isIntegralNumber() || amount.bigIntegerValue().signum() < 0
+                    || amount.bigIntegerValue().bitLength() > Long.SIZE) {
+                throw invalidBlock(blockNumber);
+            }
+            if (type.intValue() != TRANSFER || amount.bigIntegerValue().signum() == 0) continue;
+            // Block inclusion alone supplies no execution receipt.
+            observations.add(DetectedTransactionDto.builder()
+                    .txHash(hash).blockchain("OENEXA").currency("ONXC")
+                    .amount(new BigDecimal(amount.bigIntegerValue(), ONXC_DECIMALS))
+                    .senderAddress(from).destinationAddress(to)
+                    .blockNumber(blockNumber).blockHash(block.get("hash").textValue())
+                    .isSuccess(false).build());
+        }
+        return observations;
     }
 
-    private Long parseBlockNumber(JsonNode node) {
-        if (node.isIntegralNumber()) {
-            return node.asLong();
-        }
-        String text = node.asText().trim();
-        if (text.startsWith("0x") || text.startsWith("0X")) {
-            return Long.parseLong(text.substring(2), 16);
-        }
-        return Long.parseLong(text);
+    private static IllegalStateException invalidBlock(long height) {
+        log.warn("event=ONXC_BLOCK_REJECTED height={}", height);
+        return new IllegalStateException("Missing or invalid ONXC block at height " + height);
     }
 
-    private BigDecimal parseAmountInOnxc(JsonNode tx) {
-        JsonNode amountNode = tx.get("amount");
-        if (amountNode == null || amountNode.isNull()) {
-            // Check value field
-            amountNode = tx.get("value");
+    private static Long parseHeight(JsonNode node) {
+        if (node == null) return null;
+        if (node.isIntegralNumber() && node.canConvertToLong() && node.longValue() >= 0) return node.longValue();
+        String text = node.asText();
+        if (node.isTextual() && text.matches("0[xX][0-9a-fA-F]{1,16}|[0-9]{1,19}")) {
+            try {
+                return text.regionMatches(true, 0, "0x", 0, 2)
+                        ? Long.parseLong(text.substring(2), 16) : Long.parseLong(text);
+            } catch (NumberFormatException overflow) {
+                return null;
+            }
         }
-        if (amountNode == null || amountNode.isNull()) {
-            return null;
-        }
-
-        if (amountNode.isIntegralNumber()) {
-            long nanoOnxc = amountNode.asLong();
-            return BigDecimal.valueOf(nanoOnxc).divide(NANO_ONXC_DIVISOR, 9, RoundingMode.HALF_UP);
-        }
-
-        String text = amountNode.asText().trim();
-        if (text.isEmpty() || "0".equals(text) || "0x0".equalsIgnoreCase(text)) {
-            return BigDecimal.ZERO;
-        }
-
-        BigInteger raw;
-        if (text.startsWith("0x") || text.startsWith("0X")) {
-            raw = new BigInteger(text.substring(2), 16);
-        } else {
-            raw = new BigInteger(text);
-        }
-
-        return new BigDecimal(raw).divide(NANO_ONXC_DIVISOR, 9, RoundingMode.HALF_UP);
+        return null;
     }
 }

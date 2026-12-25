@@ -129,10 +129,7 @@ public final class Bip32HdKeyEngine {
         byte[] il = Arrays.copyOfRange(i, 0, 32);
         byte[] ir = Arrays.copyOfRange(i, 32, 64);
         try {
-            BigInteger keyInt = new BigInteger(1, il);
-            if (keyInt.signum() == 0 || keyInt.compareTo(SECP256K1_N) >= 0) {
-                throw new IllegalStateException("Derived master key is outside secp256k1 curve order");
-            }
+            validateMasterScalar(new BigInteger(1, il));
             return new ExtendedPrivateKey(il, ir, 0, 0);
         } finally {
             Arrays.fill(i, (byte) 0);
@@ -161,12 +158,7 @@ public final class Bip32HdKeyEngine {
             byte[] il = Arrays.copyOfRange(i, 0, 32);
             byte[] ir = Arrays.copyOfRange(i, 32, 64);
             try {
-                BigInteger ilInt = new BigInteger(1, il);
-                BigInteger parentInt = new BigInteger(1, parentPriv);
-                BigInteger childInt = ilInt.add(parentInt).mod(SECP256K1_N);
-                if (ilInt.compareTo(SECP256K1_N) >= 0 || childInt.signum() == 0) {
-                    throw new IllegalStateException("Invalid BIP-32 child key derived at index " + index);
-                }
+                BigInteger childInt = deriveChildScalar(new BigInteger(1, il), new BigInteger(1, parentPriv), index);
                 byte[] childKeyBytes = to32Bytes(childInt);
                 try {
                     return new ExtendedPrivateKey(childKeyBytes, ir, parent.depth() + 1, hardenedIndex);
@@ -200,7 +192,21 @@ public final class Bip32HdKeyEngine {
         }
     }
 
-    private static byte[] to32Bytes(BigInteger value) {
+    static void validateMasterScalar(BigInteger keyInt) {
+        if (keyInt.signum() == 0 || keyInt.compareTo(SECP256K1_N) >= 0) {
+            throw new IllegalStateException("Derived master key is outside secp256k1 curve order");
+        }
+    }
+
+    static BigInteger deriveChildScalar(BigInteger ilInt, BigInteger parentInt, int index) {
+        BigInteger childInt = ilInt.add(parentInt).mod(SECP256K1_N);
+        if (ilInt.compareTo(SECP256K1_N) >= 0 || childInt.signum() == 0) {
+            throw new IllegalStateException("Invalid BIP-32 child key derived at index " + index);
+        }
+        return childInt;
+    }
+
+    static byte[] to32Bytes(BigInteger value) {
         byte[] raw = value.toByteArray();
         byte[] out = new byte[32];
         if (raw.length == 32) {
@@ -214,12 +220,16 @@ public final class Bip32HdKeyEngine {
     }
 
     private static byte[] hmacSha512(byte[] key, byte[] data) {
+        return hmac("HmacSHA512", key, data);
+    }
+
+    static byte[] hmac(String algorithm, byte[] key, byte[] data) {
         try {
-            Mac mac = Mac.getInstance("HmacSHA512");
-            mac.init(new SecretKeySpec(key, "HmacSHA512"));
+            Mac mac = Mac.getInstance(algorithm);
+            mac.init(new SecretKeySpec(key, algorithm));
             return mac.doFinal(data);
         } catch (GeneralSecurityException ex) {
-            throw new IllegalStateException("HmacSHA512 provider unavailable", ex);
+            throw new IllegalStateException(algorithm + " provider unavailable", ex);
         }
     }
 }

@@ -42,7 +42,7 @@ class BlockchainScannerTest {
         List<DetectedTransactionDto> txs = bitcoinScanner.scanBlock("BITCOIN", "https://simulated-btc-node", 840005L);
         assertFalse(txs.isEmpty());
         DetectedTransactionDto tx = txs.get(0);
-        assertEquals("btc-tx-123456", tx.getTxHash());
+        assertEquals("1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef", tx.getTxHash());
         assertEquals("BTC", tx.getCurrency());
         assertEquals(0, tx.getAmount().compareTo(new BigDecimal("1.5")));
         assertEquals("bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh", tx.getDestinationAddress());
@@ -65,13 +65,13 @@ class BlockchainScannerTest {
         // Native ETH transfer
         DetectedTransactionDto nativeTx = txs.stream().filter(t -> "ETH".equals(t.getCurrency())).findFirst().orElse(null);
         assertNotNull(nativeTx);
-        assertEquals("0xevmtx123", nativeTx.getTxHash());
+        assertEquals("0x" + "b".repeat(64), nativeTx.getTxHash());
         assertEquals(new BigDecimal("1.000000000000000000"), nativeTx.getAmount());
 
         // ERC-20 USDT transfer (100 USDT = 100,000,000 units with 6 decimals)
         DetectedTransactionDto erc20Tx = txs.stream().filter(t -> "USDT".equals(t.getCurrency())).findFirst().orElse(null);
         assertNotNull(erc20Tx);
-        assertEquals("0xerc20tx456", erc20Tx.getTxHash());
+        assertEquals("0x" + "c".repeat(64), erc20Tx.getTxHash());
         assertEquals(new BigDecimal("100.000000"), erc20Tx.getAmount());
     }
 
@@ -86,10 +86,10 @@ class BlockchainScannerTest {
         List<DetectedTransactionDto> txs = tronScanner.scanBlock("TRON", "https://simulated-tron-node", 62000010L);
         assertFalse(txs.isEmpty());
         DetectedTransactionDto tx = txs.get(0);
-        assertEquals("tron-tx-999888", tx.getTxHash());
+        assertEquals("e".repeat(64), tx.getTxHash());
         assertEquals("TRX", tx.getCurrency());
         assertEquals(new BigDecimal("100.000000"), tx.getAmount());
-        assertEquals("TTestUserTronAddress111111111111111", tx.getDestinationAddress());
+        assertEquals("T" + "2".repeat(33), tx.getDestinationAddress());
     }
 
     @Test
@@ -103,10 +103,10 @@ class BlockchainScannerTest {
         List<DetectedTransactionDto> txs = solanaScanner.scanBlock("SOLANA", "https://simulated-solana-node", 270000050L);
         assertFalse(txs.isEmpty());
         DetectedTransactionDto tx = txs.get(0);
-        assertEquals("sol-signature-111111111", tx.getTxHash());
+        assertEquals("2".repeat(87), tx.getTxHash());
         assertEquals("SOL", tx.getCurrency());
         assertEquals(new BigDecimal("5.000000000"), tx.getAmount());
-        assertEquals("SolTestUserDestinationAddress11111111111", tx.getDestinationAddress());
+        assertEquals("4".repeat(44), tx.getDestinationAddress());
     }
 
     @Test
@@ -123,7 +123,7 @@ class BlockchainScannerTest {
         List<DetectedTransactionDto> txs = oenexaScanner.scanBlock("OENEXA", "http://127.0.0.1:8545", 10500L);
         assertFalse(txs.isEmpty());
         DetectedTransactionDto tx = txs.get(0);
-        assertEquals("0xoenexatxhash111122223333444455556666777788889999aaaabbbbccccddddeeee", tx.getTxHash());
+        assertEquals("0x" + "2".repeat(64), tx.getTxHash());
         assertEquals("OENEXA", tx.getBlockchain());
         assertEquals("ONXC", tx.getCurrency());
         assertEquals(new BigDecimal("25.000000000"), tx.getAmount());

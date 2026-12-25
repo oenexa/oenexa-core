@@ -36,6 +36,16 @@ class CustodyWatchAddressServiceTest {
 
         // Then
         assertTrue(store.isEmpty());
+        assertThrows(IllegalArgumentException.class,
+                () -> service.provisionAndMonitorDepositAddress(null, 1L, "ETHEREUM", "ETH", 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.provisionAndMonitorDepositAddress(101L, 1L, " ", "ETH", 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.provisionAndMonitorDepositAddress(101L, 1L, "ETHEREUM", " ", 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.provisionAndMonitorDepositAddress(101L, 1L, "ETHEREUM", "ETH", -1));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.provisionAndMonitorDepositAddress(101L, 1L, "DOGECOIN", "DOGE", 0));
     }
 
     @Test

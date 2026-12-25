@@ -52,11 +52,20 @@ public final class Secp256k1Curve {
         return out;
     }
 
+    @FunctionalInterface
+    interface HmacFunction {
+        byte[] apply(byte[] key, byte[] data);
+    }
+
     /**
      * Signs a 32-byte message hash deterministically (RFC 6979 HMAC-SHA256) with low-S enforcement
      * and exact Ethereum yParity (0 or 1).
      */
     public static EcdsaSignature signDeterministic(byte[] privateKey32, byte[] msgHash32) {
+        return signDeterministic(privateKey32, msgHash32, Secp256k1Curve::hmacSha256);
+    }
+
+    static EcdsaSignature signDeterministic(byte[] privateKey32, byte[] msgHash32, HmacFunction hmac) {
         if (privateKey32 == null || privateKey32.length != 32 || msgHash32 == null || msgHash32.length != 32) {
             throw new IllegalArgumentException("privateKey32 and msgHash32 must each be 32 bytes");
         }
@@ -71,13 +80,13 @@ public final class Secp256k1Curve {
         Arrays.fill(v, (byte) 0x01);
         byte[] kKey = new byte[32];
 
-        kKey = hmacSha256(kKey, concat(v, new byte[]{0x00}, privateKey32, msgHash32));
-        v = hmacSha256(kKey, v);
-        kKey = hmacSha256(kKey, concat(v, new byte[]{0x01}, privateKey32, msgHash32));
-        v = hmacSha256(kKey, v);
+        kKey = hmac.apply(kKey, concat(v, new byte[]{0x00}, privateKey32, msgHash32));
+        v = hmac.apply(kKey, v);
+        kKey = hmac.apply(kKey, concat(v, new byte[]{0x01}, privateKey32, msgHash32));
+        v = hmac.apply(kKey, v);
 
         while (true) {
-            v = hmacSha256(kKey, v);
+            v = hmac.apply(kKey, v);
             BigInteger k = new BigInteger(1, v);
             if (k.signum() > 0 && k.compareTo(N) < 0) {
                 Point rPoint = scalarMultiply(G, k);
@@ -94,8 +103,8 @@ public final class Secp256k1Curve {
                     }
                 }
             }
-            kKey = hmacSha256(kKey, concat(v, new byte[]{0x00}));
-            v = hmacSha256(kKey, v);
+            kKey = hmac.apply(kKey, concat(v, new byte[]{0x00}));
+            v = hmac.apply(kKey, v);
         }
     }
 
@@ -112,7 +121,7 @@ public final class Secp256k1Curve {
         return result;
     }
 
-    private static Point doublePoint(Point pt) {
+    static Point doublePoint(Point pt) {
         if (pt.infinity() || pt.y().signum() == 0) {
             return Point.INFINITY;
         }
@@ -124,7 +133,7 @@ public final class Secp256k1Curve {
         return new Point(rx, ry, false);
     }
 
-    private static Point add(Point p1, Point p2) {
+    static Point add(Point p1, Point p2) {
         if (p1.infinity()) return p2;
         if (p2.infinity()) return p1;
         if (p1.x().equals(p2.x())) {
@@ -141,7 +150,7 @@ public final class Secp256k1Curve {
         return new Point(rx, ry, false);
     }
 
-    private static void copyUnsigned32(BigInteger val, byte[] dest, int destPos) {
+    static void copyUnsigned32(BigInteger val, byte[] dest, int destPos) {
         byte[] raw = val.toByteArray();
         if (raw.length == 32) {
             System.arraycopy(raw, 0, dest, destPos, 32);
@@ -153,12 +162,16 @@ public final class Secp256k1Curve {
     }
 
     private static byte[] hmacSha256(byte[] key, byte[] data) {
+        return hmac("HmacSHA256", key, data);
+    }
+
+    static byte[] hmac(String algorithm, byte[] key, byte[] data) {
         try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(key, "HmacSHA256"));
+            Mac mac = Mac.getInstance(algorithm);
+            mac.init(new SecretKeySpec(key, algorithm));
             return mac.doFinal(data);
         } catch (GeneralSecurityException ex) {
-            throw new IllegalStateException("HmacSHA256 unavailable", ex);
+            throw new IllegalStateException(algorithm + " unavailable", ex);
         }
     }
 

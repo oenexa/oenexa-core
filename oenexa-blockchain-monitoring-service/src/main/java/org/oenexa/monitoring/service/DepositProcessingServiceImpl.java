@@ -15,6 +15,7 @@ import org.oenexa.monitoring.kafka.DepositEventPublisher;
 import org.oenexa.monitoring.repository.BlockchainDepositRepository;
 import org.oenexa.monitoring.repository.MonitoredAddressRepository;
 import org.oenexa.monitoring.repository.MonitoredChainRepository;
+import org.oenexa.security.pqc.NativeSettlementPolicy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,6 +39,7 @@ public class DepositProcessingServiceImpl implements DepositProcessingService {
     @Override
     @Transactional
     public void registerAddress(RegisterMonitoredAddressRequest request) {
+        requireSupportedDeposit(request.getCurrency(), request.getBlockchain(), "registration");
         String blockchain = request.getBlockchain().trim().toUpperCase();
         String address = request.getAddress().trim();
 
@@ -46,6 +48,7 @@ public class DepositProcessingServiceImpl implements DepositProcessingService {
 
         if (existing.isPresent()) {
             MonitoredAddressEntity entity = existing.get();
+            requireSupportedDeposit(entity.getCurrency(), entity.getBlockchain(), "reassignment");
             entity.setUserId(request.getUserId());
             entity.setWalletId(request.getWalletId());
             entity.setCurrency(request.getCurrency().trim().toUpperCase());
@@ -128,6 +131,13 @@ public class DepositProcessingServiceImpl implements DepositProcessingService {
         log.info("Deposit DETECTED: {} of {} {} on {} for user {}",
                 saved.getDepositId(), saved.getAmount(), saved.getCurrency(), blockchain, saved.getUserId());
 
+        // Retain scanner evidence without emitting events that could authorize settlement.
+        if (NativeSettlementPolicy.isHeld(saved.getCurrency(), blockchain)
+                || NativeSettlementPolicy.isHeld(monitoredAddr.getCurrency(), blockchain)) {
+            log.warn("event=PQC_NATIVE_DEPOSIT_HELD stage=detection depositId={}", saved.getDepositId());
+            return mapToResponse(saved);
+        }
+
         // Publish deposit.detected event
         eventPublisher.publishDepositDetected(saved);
 
@@ -152,6 +162,7 @@ public class DepositProcessingServiceImpl implements DepositProcessingService {
     @Override
     @Transactional
     public DepositTrackingResponse processSimulatedDeposit(SimulateDepositRequest request) {
+        requireSupportedDeposit(request.getCurrency(), request.getBlockchain(), "simulation");
         String blockchain = request.getBlockchain().trim().toUpperCase();
         String destinationAddress = request.getDestinationAddress().trim();
 
@@ -171,6 +182,7 @@ public class DepositProcessingServiceImpl implements DepositProcessingService {
                     return addressRepository.save(newAddr);
                 });
 
+        requireSupportedDeposit(monitoredAddr.getCurrency(), blockchain, "simulation_target");
         int confs = request.getConfirmationCount() != null ? request.getConfirmationCount() : 1;
         int requiredConfs = chainRepository.findByBlockchainIgnoreCase(blockchain)
                 .map(MonitoredChainEntity::getConfirmationThreshold)
@@ -228,6 +240,16 @@ public class DepositProcessingServiceImpl implements DepositProcessingService {
             return mapToResponse(deposit);
         }
 
+        // A legacy watch entry may carry the native asset even when the scanner reports a different one.
+        if (NativeSettlementPolicy.isHeld(deposit.getCurrency(), deposit.getBlockchain())
+                || addressRepository.findByBlockchainIgnoreCaseAndAddressIgnoreCase(
+                        deposit.getBlockchain(), deposit.getDestinationAddress())
+                        .map(address -> NativeSettlementPolicy.isHeld(address.getCurrency(), address.getBlockchain()))
+                        .orElse(true)) {
+            log.warn("event=DEPOSIT_CONFIRMATION_HELD reason=native_or_missing_watch depositId={}", deposit.getDepositId());
+            return mapToResponse(deposit);
+        }
+
         int newConfirmations = (int) Math.max(1, currentBlockNumber - deposit.getBlockNumber() + 1);
         deposit.setConfirmationCount(newConfirmations);
 
@@ -277,6 +299,13 @@ public class DepositProcessingServiceImpl implements DepositProcessingService {
         return depositRepository.findByStatus(status).stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
+    }
+
+    private static void requireSupportedDeposit(String asset, String network, String stage) {
+        if (NativeSettlementPolicy.isHeld(asset, network)) {
+            log.warn("event=PQC_NATIVE_DEPOSIT_REJECTED stage={}", stage);
+            throw new IllegalArgumentException("Native ONXC deposit settlement is unavailable");
+        }
     }
 
     private DepositTrackingResponse mapToResponse(BlockchainDepositEntity d) {

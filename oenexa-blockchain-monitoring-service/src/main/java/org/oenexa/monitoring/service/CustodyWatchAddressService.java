@@ -7,6 +7,9 @@ import org.oenexa.security.custody.CustodyKeyVaultSpi;
 import org.oenexa.security.custody.CustodyKeyVaultSpi.SealedSeedEnvelope;
 import org.oenexa.security.custody.MlKemCustodyKeyVault;
 import org.oenexa.security.custody.RealMultiChainAddressDeriver;
+import org.oenexa.security.pqc.NativeSettlementPolicy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -25,6 +28,7 @@ import java.util.Locale;
  */
 @Service
 public class CustodyWatchAddressService {
+    private static final Logger log = LoggerFactory.getLogger(CustodyWatchAddressService.class);
 
     private final MonitoredAddressRepository monitoredAddressRepository;
     private final CustodyKeyVaultSpi keyVault;
@@ -89,6 +93,10 @@ public class CustodyWatchAddressService {
 
         String normalizedChain = blockchain.trim().toUpperCase(Locale.ROOT);
         String normalizedCurrency = currency.trim().toUpperCase(Locale.ROOT);
+        if (NativeSettlementPolicy.isHeld(normalizedCurrency, normalizedChain)) {
+            log.warn("event=PQC_NATIVE_DEPOSIT_REJECTED stage=provision");
+            throw new IllegalArgumentException("Native ONXC address provisioning is unavailable");
+        }
         int coinType = resolveCoinType(normalizedChain);
 
         String derivedAddress = keyVault.deriveAndExecute(

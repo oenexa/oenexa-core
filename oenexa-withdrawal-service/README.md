@@ -29,9 +29,13 @@ Multi-stage gated withdrawal workflow supporting whitelisted destination address
 
 The withdrawal service rejects new ONXC requests and approval of existing native requests with HTTP 400. Direct custody execution also rejects native networks before key derivation in both live and dry-run modes. This prevents a simulated withdrawal from being recorded as completed. Existing requests remain available for review and rejection.
 
-`NativeWithdrawalPolicy` reserves the asset `ONXC` and the network aliases `OENEXA`, `ONXC`, `OENEXA_PQC` and `OENEXA_SHIELDED`. Keep these aligned with the wallet address catalog. Fee overrides and the live broadcast switch cannot enable native settlement. Monitor `PQC_NATIVE_WITHDRAWAL_REJECTED` by stage. The guard applies to the withdrawal workflow and does not change the low-level RPC transport.
+`NativeWithdrawalPolicy` reserves the asset `ONXC` and the network aliases `OENEXA`, `ONXC`, `OENEXA_PQC` and `OENEXA_SHIELDED`. Fee overrides and the live broadcast switch cannot enable native settlement. The raw broadcaster rejects `BroadcastChain.ONXC` before contacting a node. Monitor `PQC_NATIVE_WITHDRAWAL_REJECTED` by stage, including `BROADCAST`.
 
-Run `NativeWithdrawalPolicyTest`, `WithdrawalControllerTest` and `WithdrawalDynamicConfigTest` together with the module suite below. There is no schema change. Before rolling back, block native requests and approvals at ingress and reconcile pending records. Keep the hold in place until the deployed path verifies compliance approval, ledger settlement and ONXC transaction signatures and finality.
+The withdrawal service requires a custody signer. Missing custody raises `WITHDRAWAL_REJECTED` without fabricating a transaction hash. Unrecognized dry-run networks cannot fall back to Ethereum key derivation. The EVM client accepts only unsigned, minimally encoded [RPC quantities](https://eips.ethereum.org/EIPS/eip-1474) of at most 256 bits. Invalid pending nonces abort signing. A zero gas price uses the configured maximum fee or the priority fee, whichever is greater.
+
+Non-native dry runs can still write simulated completion events. Isolate their database and event topics from production. The default local vault loses its wrapping key at restart. A Bitcoin signing fixture does not establish spendable outputs. Keep live broadcast disabled until the custody, compliance and finality controls in the [readiness guide](../docs/security/post-quantum-readiness.md) are verified.
+
+Run `NativeWithdrawalPolicyTest`, `CustodyTestnetE2ETest`, `CustodyRpcFailureTest` and `MultiChainRpcBroadcasterTest` with the full module suite below. The broadcast tests use loopback only. There is no schema change. Before rolling back, block native requests and approvals at ingress, disable node submission and reconcile pending records. Keep the hold in place until the deployed path verifies compliance approval, ledger settlement and ONXC transaction signatures and finality.
 
 ### Operational settings
 

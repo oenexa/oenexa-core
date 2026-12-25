@@ -17,8 +17,8 @@ import java.util.Map;
 /**
  * Phase CUSTODY-2: Multi-Chain Testnet / Mainnet Raw Transaction JSON-RPC Broadcaster.
  *
- * <p>Broadcasts pre-signed raw transactions to live EVM ({@code eth_sendRawTransaction}),
- * ONXC ({@code onxc_sendRawTransaction}), and Bitcoin ({@code sendrawtransaction}) RPC nodes.
+ * <p>Broadcasts pre-signed raw transactions to EVM and Bitcoin RPC nodes.
+ * ONXC remains blocked. Its constructor argument is retained for compatibility only.
  * Remains fail-closed by default unless {@code oenexa.custody.live-broadcast-enabled=true}.</p>
  */
 @Service
@@ -37,7 +37,6 @@ public class MultiChainRpcBroadcaster {
 
     private final boolean liveBroadcastEnabled;
     private final String evmRpcUrl;
-    private final String onxcRpcUrl;
     private final String bitcoinRpcUrl;
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
@@ -63,7 +62,6 @@ public class MultiChainRpcBroadcaster {
     ) {
         this.liveBroadcastEnabled = liveBroadcastEnabled;
         this.evmRpcUrl = evmRpcUrl;
-        this.onxcRpcUrl = onxcRpcUrl;
         this.bitcoinRpcUrl = bitcoinRpcUrl;
         this.httpClient = httpClient;
         this.objectMapper = objectMapper;
@@ -81,14 +79,10 @@ public class MultiChainRpcBroadcaster {
 
         String rpcUrl = switch (chain) {
             case EVM -> evmRpcUrl;
-            case ONXC -> onxcRpcUrl;
+            case ONXC -> throw NativeWithdrawalPolicy.BROADCAST.rejection();
             case BITCOIN -> bitcoinRpcUrl;
         };
-        String method = switch (chain) {
-            case EVM -> "eth_sendRawTransaction";
-            case ONXC -> "onxc_sendRawTransaction";
-            case BITCOIN -> "sendrawtransaction";
-        };
+        String method = chain == BroadcastChain.EVM ? "eth_sendRawTransaction" : "sendrawtransaction";
 
         try {
             Map<String, Object> payload = Map.of(

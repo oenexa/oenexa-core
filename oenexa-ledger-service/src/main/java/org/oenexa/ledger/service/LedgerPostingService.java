@@ -13,6 +13,7 @@ import org.oenexa.ledger.entity.LedgerJournalEntity.JournalStatus;
 import org.oenexa.ledger.entity.LedgerJournalEntity.JournalTransactionType;
 import org.oenexa.ledger.kafka.LedgerEventPublisher;
 import org.oenexa.ledger.repository.LedgerJournalRepository;
+import org.oenexa.security.pqc.NativeSettlementPolicy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -55,6 +56,7 @@ public class LedgerPostingService {
 
     @Transactional
     public LedgerJournalResponse recordDepositCredit(LedgerCreditRequest request) {
+        requireSettlementAvailable(request.currency(), JournalTransactionType.DEPOSIT);
         requirePositiveAmount(request.amount(), "Deposit credit amount must be greater than zero");
         String refType = request.referenceType() != null ? request.referenceType() : "BLOCKCHAIN_DEPOSIT";
         Optional<LedgerJournalResponse> existing = queryService.findIdempotentJournal(request.referenceId(), refType);
@@ -96,6 +98,7 @@ public class LedgerPostingService {
 
     @Transactional
     public LedgerJournalResponse recordWithdrawalDebit(LedgerDebitRequest request) {
+        requireSettlementAvailable(request.currency(), JournalTransactionType.WITHDRAWAL);
         requirePositiveAmount(request.amount(), "Withdrawal debit amount must be greater than zero");
         String refType = request.referenceType() != null ? request.referenceType() : "BLOCKCHAIN_WITHDRAWAL";
         Optional<LedgerJournalResponse> existing = queryService.findIdempotentJournal(request.referenceId(), refType);
@@ -267,6 +270,13 @@ public class LedgerPostingService {
     private static void requirePositiveAmount(BigDecimal amount, String message) {
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessException(message);
+        }
+    }
+
+    private static void requireSettlementAvailable(String currency, JournalTransactionType type) {
+        if (NativeSettlementPolicy.isHeld(currency, null)) {
+            log.warn("event=PQC_NATIVE_POSTING_REJECTED type={}", type);
+            throw new BusinessException("Native ONXC settlement is unavailable", org.springframework.http.HttpStatus.BAD_REQUEST);
         }
     }
 

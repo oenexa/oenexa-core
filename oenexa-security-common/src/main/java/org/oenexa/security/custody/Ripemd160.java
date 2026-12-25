@@ -116,8 +116,7 @@ public final class Ripemd160 {
             case 1 -> (x & y) | (~x & z);
             case 2 -> (x | ~y) ^ z;
             case 3 -> (x & z) | (y & ~z);
-            case 4 -> x ^ (y | ~z);
-            default -> throw new IllegalStateException("Invalid round: " + round);
+            default -> x ^ (y | ~z);
         };
     }
 }

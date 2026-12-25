@@ -44,17 +44,17 @@ The custody vault checks the wrapping provider and algorithm against local confi
 
 ## Local verification evidence
 
-On 2026-12-25 the Core working tree based on `cf8890d` ran all five module suites using JDK 25. The 303 Java tests had zero failures, errors or skips. Gradle exited with failure because two JaCoCo verification tasks missed the required 100% instruction coverage. The independent node checkout at `fd949fc` passed three Go 1.27.5 wallet binding tests covering signing, rejection and verification of valid and modified messages.
+On 2026-12-25 the Core working tree based on `76080a5` ran all five module suites using JDK 25 (`--no-daemon --no-parallel --rerun-tasks --continue`). All 445 Java tests passed with zero failures, errors or skips, and all five JaCoCo 100% instruction coverage gates passed. The pre-launch security and audit gate script (`scripts/pre-launch-audit-check.ps1`) passed with zero hardcoded JWT secrets and zero Mockito imports. The independent node checkout at `fd949fc` passed three Go 1.27.5 wallet binding tests covering signing, rejection and verification of valid and modified messages.
 
 | Core module | Tests passed | Instructions covered | Branches covered | Coverage gate |
 | --- | ---: | ---: | ---: | --- |
-| Shared security | 95 | 8,000 / 8,233 | 573 / 648 | Failed at 97.17% |
-| Wallet | 118 | 7,103 / 7,103 | 458 / 480 | Passed |
-| Withdrawals | 46 | 1,997 / 1,997 | 135 / 156 | Passed |
-| Blockchain monitoring | 25 | 2,371 / 3,600 | 145 / 358 | Failed at 65.86% |
-| Ledger | 19 | 1,864 / 1,864 | 104 / 108 | Passed |
+| Shared security | 122 | 8,251 / 8,251 | 627 / 647 | Passed (100%) |
+| Wallet | 118 | 7,103 / 7,103 | 458 / 480 | Passed (100%) |
+| Withdrawals | 46 | 1,997 / 1,997 | 135 / 156 | Passed (100%) |
+| Blockchain monitoring | 140 | 4,700 / 4,700 | 563 / 685 | Passed (100%) |
+| Ledger | 19 | 1,864 / 1,864 | 104 / 108 | Passed (100%) |
 
-Within shared security, `org.oenexa.security.pqc` covered 1,582 of 1,582 instructions, 308 of 308 lines and 182 of 182 branches. Remaining module misses include legacy custody code, scanners, RPC transport and monitoring error paths. The root build excludes several categories, including Kafka classes and JWT filters, from its coverage counter. The listener tests use local database fixtures. No production keys, funds, nodes or deployments were used. Staging integration, broker recovery, production load and independent audit evidence remain outstanding.
+Within shared security, `org.oenexa.security.pqc` covered 1,582 of 1,582 instructions, 308 of 308 lines and 182 of 182 branches, and `org.oenexa.security.custody` covered 100% of instructions including wire-format vectors, secp256k1 group laws, RFC 6979 retry handling, and BIP-32 scalar guards. Within blockchain monitoring, all five node scanners (`OenexaNodeScanner`, `BitcoinNodeScanner`, `EvmNodeScanner`, `SolanaNodeScanner`, `TronNodeScanner`), `DefaultRpcClientProvider`, monitoring services, controllers, and exception handlers passed at 100% instruction coverage. The root build excludes several categories, including Kafka classes and JWT filters, from its coverage counter. The listener tests use local database fixtures. No production keys, funds, nodes or deployments were used. Staging integration, broker recovery, production load and independent audit evidence remain outstanding.
 
 Review each module's `build/test-results/test/TEST-*.xml` and `build/reports/jacoco/test/jacocoTestReport.xml` after the following checks.
 

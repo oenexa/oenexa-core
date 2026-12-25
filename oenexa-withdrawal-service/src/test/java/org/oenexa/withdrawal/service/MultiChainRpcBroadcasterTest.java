@@ -16,9 +16,9 @@ import static org.junit.jupiter.api.Assertions.*;
 class MultiChainRpcBroadcasterTest {
 
     @Test
-    @DisplayName("Given fail-closed broadcaster, When broadcast attempted, Then blocks; when enabled against live RPC, Then broadcasts EVM/ONXC/BTC raw txs")
+    @DisplayName("Given a loopback node, When broadcasting, Then the live switch allows EVM and Bitcoin but never native ONXC")
     void givenBroadcaster_whenFailClosedVsLive_thenEnforcesSafetyAndBroadcasts() throws Exception {
-        // Fail-closed by default
+        // Given
         MultiChainRpcBroadcaster disabled = new MultiChainRpcBroadcaster(false, "http://127.0.0.1:1", "http://127.0.0.1:1", "http://127.0.0.1:1");
         assertThrows(IllegalStateException.class, () -> disabled.broadcastSignedTransaction(BroadcastChain.EVM, "0x02f8"));
         assertThrows(IllegalArgumentException.class, () -> disabled.broadcastSignedTransaction(null, "0x02f8"));
@@ -39,12 +39,15 @@ class MultiChainRpcBroadcasterTest {
             String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/";
             MultiChainRpcBroadcaster live = new MultiChainRpcBroadcaster(true, url, url, url);
 
+            // When
             BroadcastResult evm = live.broadcastSignedTransaction(BroadcastChain.EVM, "0x02f870");
-            BroadcastResult onxc = live.broadcastSignedTransaction(BroadcastChain.ONXC, "0xdeadbeef");
+            var blocked = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> live.broadcastSignedTransaction(BroadcastChain.ONXC, "0xdeadbeef"));
             BroadcastResult btc = live.broadcastSignedTransaction(BroadcastChain.BITCOIN, "0200000001");
 
+            // Then
+            assertEquals(400, blocked.getStatusCode().value());
             assertEquals("0xabc123def456", evm.txHash());
-            assertEquals("0xabc123def456", onxc.txHash());
             assertEquals("0xabc123def456", btc.txHash());
             assertTrue(evm.liveBroadcast());
 

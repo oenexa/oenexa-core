@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.oenexa.monitoring.dto.DetectedTransactionDto;
 import org.oenexa.monitoring.entity.ChainType;
+import org.oenexa.security.pqc.NativeSettlementPolicy;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -12,7 +13,6 @@ import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 @Component
 @RequiredArgsConstructor
@@ -20,10 +20,6 @@ import java.util.Set;
 public class OenexaNodeScanner implements BlockchainNodeScanner {
 
     private final RpcClientProvider rpcClient;
-
-    private static final Set<String> SUPPORTED_CHAINS = Set.of(
-            "OENEXA", "ONXC", "OENEXA_PQC", "OENEXA_SHIELDED"
-    );
 
     private static final BigDecimal NANO_ONXC_DIVISOR = BigDecimal.valueOf(1_000_000_000L);
 
@@ -34,8 +30,7 @@ public class OenexaNodeScanner implements BlockchainNodeScanner {
 
     @Override
     public boolean supports(String blockchain) {
-        if (blockchain == null) return false;
-        return SUPPORTED_CHAINS.contains(blockchain.trim().toUpperCase());
+        return NativeSettlementPolicy.isNativeNetwork(blockchain);
     }
 
     @Override

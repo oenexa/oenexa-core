@@ -38,6 +38,22 @@ class HybridTlsClientTest {
     }
 
     @Test
+    @DisplayName("Given a disallowed key algorithm, When the protocol label is allowed, Then the key constraint still applies")
+    void checksActualKeyAsWellAsProtocolLabel() throws Exception {
+        // Given
+        var key = java.security.KeyPairGenerator.getInstance("X25519").generateKeyPair().getPublic();
+        var parameters = new javax.net.ssl.SSLParameters();
+        parameters.setNamedGroups(new String[]{"X25519MLKEM768", key.getAlgorithm()});
+        var groups = new HybridTlsClient.HybridGroups(parameters);
+
+        // When
+        boolean accepted = groups.permits(Set.of(CryptoPrimitive.KEY_AGREEMENT), "X25519MLKEM768", key, null);
+
+        // Then
+        assertFalse(accepted);
+    }
+
+    @Test
     @DisplayName("Given TLS settings without a hybrid group, When the binding client initializes, Then it rejects the configuration")
     void requiresHybridGroup() {
         // Given

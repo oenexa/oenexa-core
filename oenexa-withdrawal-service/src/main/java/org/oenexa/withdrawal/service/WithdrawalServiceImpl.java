@@ -17,10 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.security.SecureRandom;
-import java.time.Instant;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 @Service
@@ -44,7 +41,6 @@ public class WithdrawalServiceImpl implements WithdrawalService {
     private final WithdrawalWhitelistRepository whitelistRepository;
     private final WithdrawalEventPublisher eventPublisher;
     private final CustodyWithdrawalExecutionService custodyExecutionService;
-    private final SecureRandom secureRandom = new SecureRandom();
 
     private final Map<String, BigDecimal> assetPricesUsd = CoinCatalog.assetPricesUsdMap();
 
@@ -85,7 +81,7 @@ public class WithdrawalServiceImpl implements WithdrawalService {
             WithdrawalRepository withdrawalRepository,
             WithdrawalWhitelistRepository whitelistRepository,
             WithdrawalEventPublisher eventPublisher,
-            @Autowired(required = false) CustodyWithdrawalExecutionService custodyExecutionService) {
+            CustodyWithdrawalExecutionService custodyExecutionService) {
         this.withdrawalRepository = withdrawalRepository;
         this.whitelistRepository = whitelistRepository;
         this.eventPublisher = eventPublisher;
@@ -295,39 +291,21 @@ public class WithdrawalServiceImpl implements WithdrawalService {
     }
 
     private boolean applyCustodySigningAndBroadcast(WithdrawalEntity entity) {
-        if (custodyExecutionService != null) {
-            CustodyWithdrawalExecutionService.CustodyExecutionResult result =
-                custodyExecutionService.executeWithdrawal(
-                    entity.getNetwork(),
-                    entity.getDestinationAddress(),
-                    entity.getNetAmount()
-                );
-            entity.setTxHash(result.txHash());
-            entity.setStatus(WithdrawalStatus.BROADCASTED);
-            if (result.liveBroadcast()) {
-                entity.setConfirmations(0);
-                return true;
-            }
-            entity.setConfirmations(entity.getRequiredConfirmations());
-            entity.setStatus(WithdrawalStatus.COMPLETED);
-            return false;
+        if (custodyExecutionService == null) {
+            log.error("event=WITHDRAWAL_REJECTED reason=custody_unavailable withdrawalId={}", entity.getId());
+            throw new IllegalStateException("Withdrawal requires a configured custody signer");
         }
-        String txHash = generateTxHash(entity.getNetwork());
-        entity.setTxHash(txHash);
-        entity.setStatus(WithdrawalStatus.BROADCASTED);
+        var result = custodyExecutionService.executeWithdrawal(
+                entity.getNetwork(), entity.getDestinationAddress(), entity.getNetAmount());
+        entity.setTxHash(result.txHash());
+        if (result.liveBroadcast()) {
+            entity.setStatus(WithdrawalStatus.BROADCASTED);
+            entity.setConfirmations(0);
+            return true;
+        }
         entity.setConfirmations(entity.getRequiredConfirmations());
         entity.setStatus(WithdrawalStatus.COMPLETED);
         return false;
-    }
-
-    private String generateTxHash(String network) {
-        byte[] bytes = new byte[32];
-        secureRandom.nextBytes(bytes);
-        StringBuilder sb = new StringBuilder("0x");
-        for (byte b : bytes) {
-            sb.append(String.format("%02x", b));
-        }
-        return sb.toString();
     }
 
     private WithdrawalResponseDto mapToDto(WithdrawalEntity e) {

@@ -10,6 +10,7 @@ import org.oenexa.ledger.dto.*;
 import org.oenexa.ledger.entity.LedgerAccountEntity;
 import org.oenexa.ledger.entity.LedgerAccountEntity.AccountType;
 import org.oenexa.ledger.kafka.FakeLedgerEventPublisher;
+import org.oenexa.ledger.kafka.consumer.LedgerEventConsumer;
 import org.oenexa.ledger.repository.LedgerAccountRepository;
 import org.oenexa.ledger.repository.LedgerEntryRepository;
 import org.oenexa.ledger.repository.LedgerJournalRepository;
@@ -58,6 +59,90 @@ class LedgerServiceTest {
                 fakeEventPublisher
         );
         ledgerService.initDefaultAccountsIfEmpty();
+    }
+
+    @Test
+    @DisplayName("Given native settlement is on hold, When credit or debit is requested directly, Then no ledger records or events change")
+    void rejectsNativePostings() {
+        // Given
+        long accounts = accountRepository.count();
+        var credit = LedgerCreditRequest.builder().userId(SENDER_ID).currency(" onxc ").amount(BigDecimal.ONE).build();
+        var debit = LedgerDebitRequest.builder().userId(SENDER_ID).currency("ONXC").amount(BigDecimal.ONE).build();
+
+        // When
+        assertThrows(BusinessException.class, () -> ledgerService.recordDepositCredit(credit));
+        assertThrows(BusinessException.class, () -> ledgerService.recordWithdrawalDebit(debit));
+
+        // Then
+        assertEquals(accounts, accountRepository.count());
+        assertEquals(0, journalRepository.count());
+        assertEquals(0, entryRepository.count());
+        assertTrue(fakeEventPublisher.getPublishedEvents().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Given queued native events, When either network field names ONXC, Then a non-native currency cannot bypass the hold")
+    void holdsQueuedNativeEvents() {
+        // Given
+        var consumer = new LedgerEventConsumer(ledgerService, null);
+        var funding = LedgerCreditRequest.builder().userId(SENDER_ID).currency("ETH").amount(BigDecimal.TEN)
+                .referenceId("initial").build();
+        ledgerService.recordDepositCredit(funding);
+        fakeEventPublisher.clear();
+
+        // When
+        assertThrows(BusinessException.class, () -> consumer.handleDepositCompleted("""
+                {"payload":{"userId":100001,"currency":"ETH","blockchain":" oenexa_pqc ","amount":"1","txHash":"native-a"}}
+                """));
+        assertThrows(BusinessException.class, () -> consumer.handleWithdrawalCompleted("""
+                {"userId":100001,"currency":"ETH","network":"ONXC","amount":"1","txHash":"native-b"}
+                """));
+
+        // Then
+        assertEquals(1, journalRepository.count());
+        assertEquals(2, entryRepository.count());
+        assertTrue(fakeEventPublisher.getPublishedEvents().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Given conflicting settlement metadata, When parsing a queued message, Then no credit is posted or acknowledged as successful")
+    void deniesAmbiguousEvents() {
+        // Given
+        var consumer = new LedgerEventConsumer(ledgerService, new com.fasterxml.jackson.databind.ObjectMapper());
+        var payment = """
+                {"userId":100001,"currency":"ETH","amount":"2","txHash":"mixed"}
+                """;
+        var conflict = "{\"network\":\"ONXC\",\"payload\":" + payment + "}";
+        var duplicate = payment.replace("\"ETH\"", "\"ONXC\",\"currency\":\"ETH\"");
+
+        // When
+        assertThrows(BusinessException.class, () -> consumer.handleDepositCompleted(conflict));
+        assertThrows(BusinessException.class, () -> consumer.handleDepositCompleted(duplicate));
+        assertThrows(BusinessException.class, () -> consumer.handleDepositCompleted(payment + "{}"));
+
+        // Then
+        assertEquals(0, journalRepository.count());
+        assertTrue(fakeEventPublisher.getPublishedEvents().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Given non-native accounting events, When received, Then the ledger still posts balanced journals")
+    void acceptsNonNativeEvents() {
+        // Given
+        var consumer = new LedgerEventConsumer(ledgerService, null);
+
+        // When
+        consumer.handleDepositCompleted("""
+                {"userId":100001,"currency":"ETH","blockchain":"ETHEREUM","amount":"2","txHash":"eth-a"}
+                """);
+        consumer.handleWithdrawalCompleted("""
+                {"payload":{"userId":100001,"currency":"ETH","network":"ETHEREUM","amount":"1","txHash":"eth-b"}}
+                """);
+
+        // Then
+        assertEquals(2, journalRepository.count());
+        assertEquals(4, entryRepository.count());
+        assertEquals(2, fakeEventPublisher.getPublishedEvents().size());
     }
 
     @Test

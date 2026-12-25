@@ -198,7 +198,7 @@ public final class RealMultiChainAddressDeriver {
         return out;
     }
 
-    private static byte[] convertBits(byte[] data, int fromBits, int toBits, boolean pad) {
+    static byte[] convertBits(byte[] data, int fromBits, int toBits, boolean pad) {
         int acc = 0;
         int bits = 0;
         int maxv = (1 << toBits) - 1;
@@ -264,18 +264,18 @@ public final class RealMultiChainAddressDeriver {
     }
 
     private static byte[] sha256(byte[] data) {
-        try {
-            return MessageDigest.getInstance("SHA-256").digest(data);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 unavailable", e);
-        }
+        return digest("SHA-256", data);
     }
 
     private static byte[] sha512(byte[] data) {
+        return digest("SHA-512", data);
+    }
+
+    static byte[] digest(String algorithm, byte[] data) {
         try {
-            return MessageDigest.getInstance("SHA-512").digest(data);
+            return MessageDigest.getInstance(algorithm).digest(data);
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-512 unavailable", e);
+            throw new IllegalStateException(algorithm + " unavailable", e);
         }
     }
 }

@@ -153,11 +153,18 @@ public class CustodyWithdrawalExecutionService {
         if (liveBroadcastEnabled) {
             throw new UnsupportedOperationException("Live broadcast is not yet armed for network: " + normalized);
         }
-        // Dry-run for other supported networks such as Tron and Solana.
-        return keyVault.deriveAndExecute(masterSeedEnvelope, coinTypeFor(normalized), hotWalletAccount, 0, key -> {
+        // Never derive an EVM key as a fallback for an unrecognized network.
+        int coinType = switch (normalized) {
+            case "TRON", "TRC20" -> Bip32HdKeyEngine.COIN_TYPE_TRON;
+            case "SOLANA", "SOL" -> Bip32HdKeyEngine.COIN_TYPE_SOLANA;
+            default -> throw new UnsupportedOperationException("Unsupported custody network");
+        };
+        return keyVault.deriveAndExecute(masterSeedEnvelope, coinType, hotWalletAccount, 0, key -> {
             byte[] priv = key.privateKeyCopy();
             try {
-                String from = deriveAddressFor(normalized, priv);
+                String from = coinType == Bip32HdKeyEngine.COIN_TYPE_TRON
+                        ? RealMultiChainAddressDeriver.deriveTronAddress(priv)
+                        : RealMultiChainAddressDeriver.deriveSolanaAddress(priv);
                 String syntheticHash = "0x" + org.oenexa.security.custody.Keccak256.digestHex(
                         (normalized + ":" + destinationAddress + ":" + netAmount.toPlainString()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 return new CustodyExecutionResult(syntheticHash, "", from, false);
@@ -281,19 +288,4 @@ public class CustodyWithdrawalExecutionService {
                 || "POLYGON".equals(network) || "BSC".equals(network) || "AVALANCHE".equals(network);
     }
 
-    private static int coinTypeFor(String network) {
-        return switch (network) {
-            case "TRON", "TRC20" -> Bip32HdKeyEngine.COIN_TYPE_TRON;
-            case "SOLANA", "SOL" -> Bip32HdKeyEngine.COIN_TYPE_SOLANA;
-            default -> Bip32HdKeyEngine.COIN_TYPE_ETHEREUM;
-        };
-    }
-
-    private static String deriveAddressFor(String network, byte[] priv) {
-        return switch (network) {
-            case "TRON", "TRC20" -> RealMultiChainAddressDeriver.deriveTronAddress(priv);
-            case "SOLANA", "SOL" -> RealMultiChainAddressDeriver.deriveSolanaAddress(priv);
-            default -> RealMultiChainAddressDeriver.deriveEvmAddress(priv);
-        };
-    }
 }

@@ -146,5 +146,29 @@ class DepositControllerTest {
         DepositTrackingResponse confirmed = objectMapper.readValue(confirmRes.body(), DepositTrackingResponse.class);
         assertEquals(DepositStatus.CONFIRMED, confirmed.getStatus());
         assertEquals(16, confirmed.getConfirmationCount());
+
+        // GET /api/v1/deposits/{depositId}
+        HttpResponse<String> byIdRes = httpClient.send(HttpRequest.newBuilder()
+                .uri(URI.create(getBaseUrl() + "/" + deposit.getDepositId()))
+                .header("Authorization", userToken()).GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, byIdRes.statusCode());
+
+        // GET /api/v1/deposits?userId=100001
+        HttpResponse<String> byUserRes = httpClient.send(HttpRequest.newBuilder()
+                .uri(URI.create(getBaseUrl() + "?userId=100001"))
+                .header("Authorization", userToken()).GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, byUserRes.statusCode());
+
+        // GET /api/v1/deposits?status=CONFIRMED
+        HttpResponse<String> byStatusRes = httpClient.send(HttpRequest.newBuilder()
+                .uri(URI.create(getBaseUrl() + "?status=CONFIRMED"))
+                .header("Authorization", userToken()).GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, byStatusRes.statusCode());
+
+        // GET /api/v1/deposits (default userId fallback)
+        HttpResponse<String> defaultRes = httpClient.send(HttpRequest.newBuilder()
+                .uri(URI.create(getBaseUrl()))
+                .header("Authorization", userToken()).GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, defaultRes.statusCode());
     }
 }

@@ -38,8 +38,9 @@ class CustodyTestnetE2ETest {
             "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
 
     @Test
-    @DisplayName("Given live Sepolia JSON-RPC, when user requests ETH withdrawal, then nonce/fees are fetched, EIP-1559 tx is signed & broadcasted, and status stays BROADCASTED with 0 confirmations")
+    @DisplayName("Given a loopback node, When an EVM withdrawal is broadcast, Then it awaits confirmation and a raw native broadcast stays blocked")
     void givenLiveSepoliaRpc_whenRequestingWithdrawal_thenExecutesFullLiveCustodyPipeline() throws Exception {
+        // Given
         ObjectMapper mapper = new ObjectMapper();
         List<String> rpcMethodsCalled = new CopyOnWriteArrayList<>();
         String liveTxHash = "0x9999999999999999999999999999999999999999999999999999999999999999";
@@ -58,7 +59,6 @@ class CustodyTestnetE2ETest {
                     assertTrue(rawTx.startsWith("0x02"), "Broadcasted tx must be EIP-1559 type-2");
                     yield liveTxHash;
                 }
-                case "onxc_sendRawTransaction" -> "0xonxc_live_tx_hash_001";
                 default -> throw new IllegalStateException("Unexpected RPC method: " + method);
             };
             byte[] resp = ("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"" + result + "\"}")
@@ -93,6 +93,7 @@ class CustodyTestnetE2ETest {
                     WithdrawalRepository.class.getClassLoader(),
                     new Class<?>[]{WithdrawalRepository.class},
                     (p, m, a) -> switch (m.getName()) {
+                        case "findById" -> java.util.Optional.ofNullable(savedStore.get(a[0]));
                         case "save" -> {
                             WithdrawalEntity e = (WithdrawalEntity) a[0];
                             savedStore.put(e.getId(), e);
@@ -117,6 +118,12 @@ class CustodyTestnetE2ETest {
             WithdrawalServiceImpl withdrawalService = new WithdrawalServiceImpl(
                     withdrawalRepo, whitelistRepo, publisher, custodyExecution);
 
+            // When
+            assertThrows(IllegalArgumentException.class,
+                    () -> custodyExecution.executeWithdrawal("SEPOLIA", null, BigDecimal.ONE));
+            assertThrows(UnsupportedOperationException.class,
+                    () -> custodyExecution.executeWithdrawal("SOLANA", "unsupported", BigDecimal.ONE));
+            assertTrue(rpcMethodsCalled.isEmpty());
             WithdrawalResponseDto response = withdrawalService.requestWithdrawal(new RequestWithdrawalDto(
                     "user-e2e-1",
                     "ETH",
@@ -126,7 +133,7 @@ class CustodyTestnetE2ETest {
                     "123456"
             ));
 
-            // 1. Live RPC sequence verified
+            // Then
             assertTrue(rpcMethodsCalled.containsAll(List.of(
                     "eth_getTransactionCount",
                     "eth_maxPriorityFeePerGas",
@@ -140,11 +147,25 @@ class CustodyTestnetE2ETest {
             assertEquals(0, response.confirmations());
             assertEquals(List.of("REQUESTED", "APPROVED", "BROADCASTED"), publishedEvents);
 
-            // 3. ONXC Testnet broadcast verified on same broadcaster
-            var onxcRes = broadcaster.broadcastSignedTransaction(
-                    MultiChainRpcBroadcaster.BroadcastChain.ONXC, "0xdeadbeef");
-            assertEquals("0xonxc_live_tx_hash_001", onxcRes.txHash());
-            assertTrue(onxcRes.liveBroadcast());
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> broadcaster.broadcastSignedTransaction(
+                            MultiChainRpcBroadcaster.BroadcastChain.ONXC, "0xdeadbeef"));
+            assertFalse(rpcMethodsCalled.contains("onxc_sendRawTransaction"));
+
+            // Given a second withdrawal requiring manual approval
+            publishedEvents.clear();
+            var pending = withdrawalService.requestWithdrawal(new RequestWithdrawalDto(
+                    "user-e2e-2", "ETH", "SEPOLIA", response.destinationAddress(), new BigDecimal("100"), "123456"));
+            assertEquals(WithdrawalStatus.PENDING_ADMIN_APPROVAL, pending.status());
+
+            // When the administrator approves it
+            var approved = withdrawalService.adminReview(pending.id(),
+                    new org.oenexa.withdrawal.dto.AdminReviewWithdrawalRequest("reviewer", "APPROVE", null));
+
+            // Then submission alone still cannot establish finality
+            assertEquals(WithdrawalStatus.BROADCASTED, approved.status());
+            assertEquals(0, approved.confirmations());
+            assertEquals(List.of("REQUESTED", "APPROVED", "BROADCASTED"), publishedEvents);
         } finally {
             rpcServer.stop(0);
         }

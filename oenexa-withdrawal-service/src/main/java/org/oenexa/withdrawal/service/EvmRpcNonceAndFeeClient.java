@@ -14,6 +14,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Phase INT-2: Live EVM JSON-RPC Nonce & EIP-1559 Fee Oracle Client.
@@ -24,6 +25,8 @@ import java.util.Map;
  */
 @Service
 public class EvmRpcNonceAndFeeClient {
+    // EIP-1474 quantities are unsigned, minimally encoded and bounded here to uint256.
+    private static final Pattern QUANTITY = Pattern.compile("0x(?:0|[1-9a-fA-F][0-9a-fA-F]{0,63})");
 
     public record EvmTxParams(
             long nonce,
@@ -73,8 +76,8 @@ public class EvmRpcNonceAndFeeClient {
         BigInteger gasPrice = queryOptionalHex("eth_gasPrice", fallbackMaxFeeWei);
         // EIP-1559 safety headroom: maxFee = max(2 * gasPrice + priorityFee, fallbackMaxFeeWei if gasPrice == 0)
         BigInteger maxFee = gasPrice.multiply(BigInteger.TWO).add(priorityFee);
-        if (maxFee.compareTo(priorityFee) < 0) {
-            maxFee = fallbackMaxFeeWei;
+        if (gasPrice.signum() == 0) {
+            maxFee = fallbackMaxFeeWei.max(priorityFee);
         }
         return new EvmTxParams(nonce, priorityFee, maxFee);
     }
@@ -123,10 +126,9 @@ public class EvmRpcNonceAndFeeClient {
     }
 
     static BigInteger parseHexQuantity(String hex) {
-        if (hex == null || !hex.startsWith("0x")) {
-            throw new IllegalArgumentException("Expected 0x-prefixed hex quantity, got: " + hex);
+        if (hex == null || !QUANTITY.matcher(hex).matches()) {
+            throw new IllegalArgumentException("Expected a canonical unsigned EVM quantity");
         }
-        String digits = hex.substring(2);
-        return digits.isEmpty() ? BigInteger.ZERO : new BigInteger(digits, 16);
+        return new BigInteger(hex.substring(2), 16);
     }
 }

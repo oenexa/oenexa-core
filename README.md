@@ -184,10 +184,10 @@ The **Bitget Spot v2 Connector** and **Spot Grid Trading Bot Engine** live insid
 ### 3. Run Automated Bot & Connector Tests
 ```bash
 # Windows
-.\gradlew.bat :oenexa-exchange-integration-service:test --tests "org.oenexa.exchange.bot.BitgetGridBotTest"
+.\gradlew.bat :oenexa-exchange-integration-service:test --tests "org.oenexa.exchange.gridbot.BitgetGridBotTest"
 
 # Linux / macOS
-./gradlew :oenexa-exchange-integration-service:test --tests "org.oenexa.exchange.bot.BitgetGridBotTest"
+./gradlew :oenexa-exchange-integration-service:test --tests "org.oenexa.exchange.gridbot.BitgetGridBotTest"
 ```
 This verifies Bitget v2 HMAC-SHA256 signing, fail-closed LIVE gating, Spot Grid buy-low/sell-high realized PnL accounting, Stop-Loss triggers, and the global Emergency Kill Switch.
 

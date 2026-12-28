@@ -2,8 +2,24 @@ package org.oenexa.exchange.connector;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.oenexa.exchange.dto.*;
-import org.oenexa.exchange.entity.*;
+import org.oenexa.exchange.common.model.ExchangeId;
+import org.oenexa.exchange.common.model.OrderSide;
+import org.oenexa.exchange.common.model.OrderType;
+import org.oenexa.exchange.connector.venue.BinanceConnector;
+import org.oenexa.exchange.connector.venue.BitstampConnector;
+import org.oenexa.exchange.connector.venue.BybitConnector;
+import org.oenexa.exchange.connector.venue.CoinbaseConnector;
+import org.oenexa.exchange.connector.venue.KrakenConnector;
+import org.oenexa.exchange.connector.venue.KuCoinConnector;
+import org.oenexa.exchange.connector.venue.OkxConnector;
+import org.oenexa.exchange.credentials.entity.ExchangeCredentialsEntity;
+import org.oenexa.exchange.market.dto.ExchangeOrderBookDto;
+import org.oenexa.exchange.market.dto.ExchangeTickerDto;
+import org.oenexa.exchange.market.dto.ExchangeTradeDto;
+import org.oenexa.exchange.trading.dto.ExchangeBalanceDto;
+import org.oenexa.exchange.trading.dto.ExchangeOrderRequestDto;
+import org.oenexa.exchange.trading.dto.ExchangeOrderResponseDto;
+import org.oenexa.exchange.trading.entity.ExchangeOrderStatus;
 
 import java.math.BigDecimal;
 import java.util.List;

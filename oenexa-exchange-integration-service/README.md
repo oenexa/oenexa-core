@@ -14,21 +14,22 @@ Multi-exchange adapter layer (Bitget Spot v2, Binance, OKX, Bybit, Kraken, Coinb
 
 ---
 
-## Key Components
+## Package-by-Feature Directory Layout (`org.oenexa.exchange`)
 
-- **Controllers:**
-  - `ExchangeMarketController` (`/api/v1/exchanges`) — `GET /status`, `/{exchangeId}/status`, `/{exchangeId}/ticker/{symbol}`, `/{exchangeId}/orderbook/{symbol}`, `/{exchangeId}/price/{symbol}`, `/{exchangeId}/trades/{symbol}`.
-  - `ExchangeTradeController` (`/api/v1/exchanges`) — `POST /{exchangeId}/orders`, `DELETE /{exchangeId}/orders/{exchangeOrderId}`, `GET /{exchangeId}/balances`.
-  - `ExchangeCredentialsController` (`/api/v1/exchanges/credentials`) — `POST /`, `POST /{credentialsId}/validate`, `GET /` (`ROLE_ADMIN`).
-  - `GridBotController` (`/api/v1/bots`) — `GET /status`, `GET /circuit-breaker`, `GET /`, `POST /`, `GET /{id}`, `POST /{id}/start|pause|stop|tick|reconcile`, `DELETE /{id}`, `POST /kill-switch`.
-  - `CopyTradingController` (`/api/v1/copy-trading`) & `AiTradingAssistantController` (`/api/v1/ai-assistant`).
-- **Connectors (`org.oenexa.exchange.connector`):** `ExchangeConnectorRegistry`, `AbstractExchangeConnector`, `BitgetConnector` (Bitget Spot v2 HMAC-SHA256, AES-256-GCM vault credential decryption, strict live price lookup, `/api/v2/spot/trade/orderInfo` reconciliation, fail-closed `BITGET_LIVE_TRADING_ENABLED` gate), `BinanceConnector`, `OkxConnector`, `BybitConnector`, `KrakenConnector`, `CoinbaseConnector`, `KuCoinConnector`, `BitstampConnector`.
-- **Services:**
-  - `ExchangeIntegrationService` / `Impl` (seeds all 8 exchanges including Bitget; requires configured `EXCHANGE_ENCRYPTION_KEY`; fails closed when missing).
-  - `GridBotEngineService` (JPA-persisted 24/7 Bitget Spot Grid Engine backed by `JpaGridBotPersistenceStore`, automatic `@PostConstruct` restart recovery, `@PreDestroy` graceful shutdown, `ExchangeCircuitBreakerAndKillSwitchService` integration, live pending-order reconciliation, UTC-day rolling daily-loss guard).
-  - `ExchangeCircuitBreakerAndKillSwitchService` (venue circuit breaker + SHA3-256 tamper-evident kill-switch audit logs).
-  - `CopyTradingService`, `AiTradingAssistantService`.
-- **Kafka Producer:** `KafkaExchangeEventPublisher` -> `EventTopics.TOPIC_EXCHANGE_EVENTS` (`exchange-events`).
+| Feature Directory | Responsibility | Key Subpackages & Classes |
+| :--- | :--- | :--- |
+| `common/model/` | Shared trading primitives | `ExchangeId`, `OrderSide`, `OrderType` |
+| `config/` | Security & stateless JWT filter chain | `SecurityConfig` |
+| `messaging/kafka/` | Kafka domain event publishing | `ExchangeEventPublisher`, `KafkaExchangeEventPublisher` |
+| `resilience/` | Venue circuit breaker & SHA3-256 kill switch | `model/` (`BreakerState`, `VenueCircuitMetrics`, `KillSwitchAuditEntry`), `service/ExchangeCircuitBreakerAndKillSwitchService` |
+| `connector/` | Multi-exchange SPI, registry & venue adapters | `ExchangeConnector`, `ExchangeConnectorRegistry`, `AbstractExchangeConnector`, `venue/` (`BitgetConnector`, `BinanceConnector`, `OkxConnector`, `BybitConnector`, `KrakenConnector`, `CoinbaseConnector`, `KuCoinConnector`, `BitstampConnector`) |
+| `market/` | Venue registry, tickers, L2 order books & trades | `controller/ExchangeMarketController`, `service/ExchangeMarketService`, `dto/`, `entity/`, `repository/` |
+| `credentials/` | AES-256-GCM credential vault & activation | `controller/ExchangeCredentialsController`, `service/ExchangeCredentialsService`, `dto/`, `entity/`, `repository/` |
+| `trading/` | Spot order routing, cancellation & balances | `controller/ExchangeTradeController`, `service/ExchangeTradeService`, `dto/`, `entity/`, `repository/` |
+| `gridbot/` | 24/7 Self-Hosted Bitget Spot Grid Bot Engine | `controller/GridBotController`, `engine/` (`GridBotEngineService`, `GridBotOrderReconciler`, `GridBotValidator`, `GridBotState`, `MutableGridLevel`), `persistence/` (`GridBotPersistenceStore`, `JpaGridBotPersistenceStore`, `GridBotStateMapper`), `dto/`, `model/`, `entity/`, `repository/` |
+| `copytrading/` | Lead trader registry & follower replication | `controller/CopyTradingController`, `service/CopyTradingService`, `dto/` |
+| `assistant/` | Microstructure analysis & risk-profiled sizing | `controller/AiTradingAssistantController`, `service/AiTradingAssistantService`, `dto/` |
+
 - **Migrations:**
   - `V1__init_exchange_schema.sql` (`exchange_orders`).
   - `V2__grid_bot_24x7_persistence.sql` (`exchange_accounts`, `exchange_credentials`, `grid_bots`, `grid_bot_levels`, `grid_bot_fills`, `bot_engine_state`).
@@ -38,7 +39,7 @@ Multi-exchange adapter layer (Bitget Spot v2, Binance, OKX, Bybit, Kraken, Coinb
 ## 24/7 Self-Hosted Operational Guarantees
 
 - **Restart Recovery:** All bots, grid levels, pending Bitget order IDs, fills, PnL, and kill-switch state persist to MySQL (`grid_bots`, `grid_bot_levels`, `grid_bot_fills`, `bot_engine_state`). On startup, `RUNNING` bots automatically resume; persisted kill-switch state stays engaged fail-closed; `LIVE` bots fail closed to `PAUSED` if `BITGET_LIVE_TRADING_ENABLED` is `false`.
-- **No Phantom Fills:** Resting Bitget LIMIT orders (`NEW` / `PARTIALLY_FILLED`) store `pendingOrderId` on the grid level and are reconciled via `/api/v2/spot/trade/orderInfo` before updating inventory, realized PnL, or counter-levels.
+- **No Phantom Fills:** Resting Bitget LIMIT orders (`NEW` / `PARTIALLY_FILLED`) store `pendingOrderId` on the grid level and are reconciled via `/api/v2/spot/trade/orderInfo` in `GridBotOrderReconciler` before updating inventory, realized PnL, or counter-levels.
 - **Strict Live Pricing:** In `LIVE` mode, `BitgetConnector.getLivePriceStrict()` refuses cross-exchange or static price fallbacks; Bitget API outages skip the tick and increment the venue circuit breaker.
 - **Graceful Shutdown:** `server.shutdown=graceful` (30s phase timeout), scheduler termination wait (20s), and Docker `stop_grace_period: 35s` with `/actuator/health` healthcheck.
 

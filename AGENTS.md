@@ -393,3 +393,9 @@ All testing across OENEXA Core must strictly follow **Behavior-Driven Developmen
 - **THE GOLDEN RULE**: No customer, business, institution, merchant, wallet owner, investor, trader, blockchain user, or platform participant shall gain access to any financial service unless identity verification, KYC, KYB, AML, sanctions screening, PEP screening, risk evaluation, fraud analysis, trust evaluation, and compliance approval have been successfully completed.
 - All financial, trading, and wallet microservices must enforce gatekeeper checks against the Compliance Platform before permitting state changes.
 - Every compliance decision must be explainable, auditable, cryptographically signed, and privacy-compliant.
+
+## 6. Platform-Neutral Naming & Git Hygiene
+- **Zero Vendor/Platform Naming Conventions:** NEVER use third-party AI tool, IDE, or external platform names in Git branch prefixes, commit messages, PR titles, or repository instruction files.
+- **Strict Branch Naming Allowlist:** All branches MUST match `main`, `develop`, `release/<version>`, or `(feature|fix|hotfix|refactor|chore|docs|test|ci|security|perf)/<kebab-case-name>`.
+- **Single Vendor-Neutral Governance Entrypoint:** Repository agent governance belongs exclusively in `AGENTS.md` and `.agents/`. Do not commit tool-specific rule files (`.*rules*`, `.github/*-instructions.md`, or vendor-named root Markdown files).
+- **Automated Enforcement:** `.github/workflows/ci-pipeline.yml` enforces branch-name and root-file allowlists on every push and pull request.

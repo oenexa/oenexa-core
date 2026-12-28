@@ -77,3 +77,8 @@ dist/
 
 
 .gradle-user/
+
+# ── Local Tool Rule Files (Enforce vendor-neutral AGENTS.md only) ──
+.*rules
+.*rules.*
+.github/*-instructions.md

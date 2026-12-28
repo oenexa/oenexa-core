@@ -14,6 +14,24 @@ Multi-chain node RPC scanner and deposit monitoring service tracking monitored c
 
 ---
 
+## Node response validation
+
+The ONXC scanner follows the sibling node's `BlockInfo` and `TxInfo` formats. It accepts a missing transaction array only for a zero count. Heights must match the request. The scanner validates hash and address formats, rejects repeated transaction hashes and converts unsigned 64-bit nano-ONXC values to exact nine-place amounts. Only positive type 1 transfers become observations. The block response contains no receipt, so `isSuccess` stays false until independently verified. Native settlement remains blocked.
+
+The scanner tries the node's Ethereum-named aliases only for method-not-found errors. These aliases must return the same ONXC block format. An unavailable or inconsistent block raises an exception before deposit processing or checkpoint updates. Investigate `ONXC_HEIGHT_UNAVAILABLE` and `ONXC_BLOCK_REJECTED` against a trusted node. Retry from the last verified height without manually advancing the checkpoint. Run `OenexaNodeScannerTest` and `BlockchainScannerTest` with the full module suite. Before reverting scanner changes, pause polling and reconcile any gaps against the original block hashes.
+
+`BitcoinNodeScanner`, `EvmNodeScanner`, `SolanaNodeScanner`, and `TronNodeScanner` enforce the same fail-closed block validation before any checkpoint update:
+- **Bitcoin (`BTC_HEIGHT_UNAVAILABLE`, `BTC_BLOCK_REJECTED`):** verifies `getblockhash` and `getblock` height/hash identity, `nTx` count, unique 64-hex `txid`s, and exact satoshi precision (at most 8 decimal places, bounded to `0..21_000_000` BTC). Multiple outputs to the same destination within one transaction are aggregated; malformed outputs reject the entire block without partial deposits.
+- **EVM (`EVM_HEIGHT_UNAVAILABLE`, `EVM_BLOCK_REJECTED`):** requires canonical EIP-1474 hex quantities (no leading zeros, unsigned 256-bit amounts, non-negative 64-bit block numbers) and fetches `eth_getTransactionReceipt` for every transaction, binding `transactionHash`, `blockHash`, `blockNumber`, and `status`. Reverted (`0x0`) transactions are skipped. ERC-20 deposits are never credited from calldata alone; they require non-removed `Transfer` logs emitted by chain-scoped contracts registered in `CoinCatalog`.
+- **Solana (`SOLANA_SLOT_UNAVAILABLE`, `SOLANA_BLOCK_REJECTED`):** polls finalized slots, requires Base58 blockhashes/signatures/addresses, explicit `meta.err` fields, and unsigned 64-bit lamports at nine decimal places. Unverified `spl-token` transfers without a known mint and matching decimals (`transferChecked` allowlist) are ignored. Skipped slots (`-32007`) advance only after `getBlocksWithLimit` and the next finalized block confirm `parentSlot < skippedSlot`.
+- **TRON (`TRON_HEIGHT_UNAVAILABLE`, `TRON_BLOCK_REJECTED`):** parses HTTP payloads with duplicate-key and trailing-token rejection, validates `blockID` and `block_header.raw_data.number`, requires `ret[0].contractRet == "SUCCESS"`, converts unsigned 64-bit sun values at six decimal places for `TransferContract`, and ignores unverified `TriggerSmartContract` calldata.
+
+`DefaultRpcClientProvider` uses Jackson to read one JSON value per RPC response. Blank bodies, malformed JSON, duplicate keys at any depth and trailing values return the existing unavailable-response signal (`null`). The HTTP GET method still returns raw text. Neither transport establishes chain finality. Keep native settlement blocked and reconcile missed blocks before resuming confirmation jobs.
+
+Debug events `CHAIN_RPC_FAILED` and `CHAIN_HTTP_GET_FAILED` report only the exception class to avoid recording endpoint credentials. If a node starts returning rejected data, isolate it and verify its response format. Run `./gradlew :oenexa-blockchain-monitoring-service:test --tests '*DefaultRpcClientProviderTest'` for local loopback checks, then rerun the full suite (`BitcoinNodeScannerTest`, `EvmNodeScannerTest`, `SolanaNodeScannerTest`, `TronNodeScannerTest`, `OenexaNodeScannerTest`, `BlockchainScannerTest`, `BlockchainMonitoringServiceTest`, `DepositProcessingServiceTest`, `CustodyWatchAddressServiceTest`, `DepositControllerTest`, `MonitoringControllerTest`) before measuring coverage.
+
+No schema or dependency change is required. Before reverting the client, pause affected scanners and preserve their last verified heights. Validate the replacement node before replaying affected blocks.
+
 ## Key Components
 
 - **Controllers:**

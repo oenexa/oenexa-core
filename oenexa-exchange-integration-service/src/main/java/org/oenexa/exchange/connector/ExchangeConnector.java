@@ -1,8 +1,13 @@
 package org.oenexa.exchange.connector;
 
-import org.oenexa.exchange.dto.*;
-import org.oenexa.exchange.entity.ExchangeCredentialsEntity;
-import org.oenexa.exchange.entity.ExchangeId;
+import org.oenexa.exchange.common.model.ExchangeId;
+import org.oenexa.exchange.credentials.entity.ExchangeCredentialsEntity;
+import org.oenexa.exchange.market.dto.ExchangeOrderBookDto;
+import org.oenexa.exchange.market.dto.ExchangeTickerDto;
+import org.oenexa.exchange.market.dto.ExchangeTradeDto;
+import org.oenexa.exchange.trading.dto.ExchangeBalanceDto;
+import org.oenexa.exchange.trading.dto.ExchangeOrderRequestDto;
+import org.oenexa.exchange.trading.dto.ExchangeOrderResponseDto;
 
 import java.math.BigDecimal;
 import java.util.List;

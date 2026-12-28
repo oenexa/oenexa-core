@@ -53,7 +53,15 @@ class DualKeyJwksRegistryTest {
     @Test
     @DisplayName("Given invalid registration or unknown kid, when called, then IllegalArgumentException is thrown")
     void givenInvalidArguments_whenCalled_thenThrowsIllegalArgumentException() {
+        // Given
         DualKeyJwksRegistry registry = new DualKeyJwksRegistry();
+        // When
+        assertThrows(IllegalArgumentException.class,
+                () -> registry.registerKey(null, 1, SigningAlgorithm.ML_DSA_65, new byte[]{1}, null));
+        assertThrows(IllegalArgumentException.class,
+                () -> registry.registerKey("k1", 1, null, new byte[]{1}, null));
+        assertThrows(IllegalArgumentException.class,
+                () -> registry.registerKey("k1", 1, SigningAlgorithm.ML_DSA_65, null, null));
         assertThrows(IllegalArgumentException.class,
                 () -> registry.registerKey(" ", 1, SigningAlgorithm.RS256, new byte[]{1}, null));
         assertThrows(IllegalArgumentException.class,
@@ -62,5 +70,7 @@ class DualKeyJwksRegistryTest {
                 () -> registry.registerKey("k1", 1, SigningAlgorithm.ML_DSA_65, new byte[0], null));
         assertThrows(IllegalArgumentException.class,
                 () -> registry.transitionKeyStatus("non-existent", KeyStatus.REVOKED));
+        // Then
+        assertTrue(registry.findVerifiableKey("k1", Instant.now()).isEmpty());
     }
 }

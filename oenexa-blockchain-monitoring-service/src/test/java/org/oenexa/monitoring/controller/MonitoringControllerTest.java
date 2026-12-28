@@ -190,5 +190,29 @@ class MonitoringControllerTest {
         // Then
         assertEquals(200, response.statusCode());
         assertTrue(addressRepository.findByBlockchainIgnoreCaseAndAddressIgnoreCase("TRON", "TTestAddressForTronDeposit123456").isPresent());
+
+        // GET /api/v1/monitoring/addresses/user/100001
+        HttpResponse<String> userAddrsRes = httpClient.send(HttpRequest.newBuilder()
+                .uri(URI.create(getBaseUrl() + "/addresses/user/100001"))
+                .header("Authorization", userToken()).GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, userAddrsRes.statusCode());
+
+        // POST /api/v1/monitoring/chains/BITCOIN/scan/840005
+        HttpResponse<String> scanBlockRes = httpClient.send(HttpRequest.newBuilder()
+                .uri(URI.create(getBaseUrl() + "/chains/BITCOIN/scan/840005"))
+                .header("Authorization", adminToken()).POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, scanBlockRes.statusCode());
+
+        // POST /api/v1/monitoring/scan-all
+        HttpResponse<String> scanAllRes = httpClient.send(HttpRequest.newBuilder()
+                .uri(URI.create(getBaseUrl() + "/scan-all"))
+                .header("Authorization", adminToken()).POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, scanAllRes.statusCode());
+
+        // POST /api/v1/monitoring/check-confirmations
+        HttpResponse<String> checkConfsRes = httpClient.send(HttpRequest.newBuilder()
+                .uri(URI.create(getBaseUrl() + "/check-confirmations"))
+                .header("Authorization", adminToken()).POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, checkConfsRes.statusCode());
     }
 }

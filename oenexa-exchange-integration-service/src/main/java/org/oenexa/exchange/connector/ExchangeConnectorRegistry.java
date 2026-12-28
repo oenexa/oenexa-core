@@ -1,6 +1,6 @@
 package org.oenexa.exchange.connector;
 
-import org.oenexa.exchange.entity.ExchangeId;
+import org.oenexa.exchange.common.model.ExchangeId;
 import org.springframework.stereotype.Component;
 
 import java.util.EnumMap;

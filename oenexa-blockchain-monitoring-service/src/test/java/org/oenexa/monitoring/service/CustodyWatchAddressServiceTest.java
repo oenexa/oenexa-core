@@ -23,6 +23,32 @@ class CustodyWatchAddressServiceTest {
             "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
 
     @Test
+    @DisplayName("Given ONXC labeled as an EVM asset, When provisioning a watch address, Then custody cannot register it")
+    void deniesMislabelledNativeAsset() {
+        // Given
+        List<MonitoredAddressEntity> store = new ArrayList<>();
+        var service = new CustodyWatchAddressService(
+                createInMemoryRepository(store, new AtomicLong(1)), true, "watch", 0);
+
+        // When
+        assertThrows(IllegalArgumentException.class,
+                () -> service.provisionAndMonitorDepositAddress(101L, 1L, "ETHEREUM", " onxc ", 0));
+
+        // Then
+        assertTrue(store.isEmpty());
+        assertThrows(IllegalArgumentException.class,
+                () -> service.provisionAndMonitorDepositAddress(null, 1L, "ETHEREUM", "ETH", 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.provisionAndMonitorDepositAddress(101L, 1L, " ", "ETH", 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.provisionAndMonitorDepositAddress(101L, 1L, "ETHEREUM", " ", 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.provisionAndMonitorDepositAddress(101L, 1L, "ETHEREUM", "ETH", -1));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.provisionAndMonitorDepositAddress(101L, 1L, "DOGECOIN", "DOGE", 0));
+    }
+
+    @Test
     @DisplayName("Given an ML-KEM-768 sealed master seed, when provisioning ETH/BTC/TRX/SOL deposit addresses, then real cryptographic addresses are persisted idempotently")
     void givenSealedMasterSeed_whenProvisioningMultiChainDepositAddresses_thenPersistsRealAddressesIdempotently() {
         List<MonitoredAddressEntity> store = new ArrayList<>();

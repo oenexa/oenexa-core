@@ -7,6 +7,9 @@ import org.oenexa.security.custody.CustodyKeyVaultSpi;
 import org.oenexa.security.custody.CustodyKeyVaultSpi.SealedSeedEnvelope;
 import org.oenexa.security.custody.MlKemCustodyKeyVault;
 import org.oenexa.security.custody.RealMultiChainAddressDeriver;
+import org.oenexa.security.pqc.NativeSettlementPolicy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -25,6 +28,7 @@ import java.util.Locale;
  */
 @Service
 public class CustodyWatchAddressService {
+    private static final Logger log = LoggerFactory.getLogger(CustodyWatchAddressService.class);
 
     private final MonitoredAddressRepository monitoredAddressRepository;
     private final CustodyKeyVaultSpi keyVault;
@@ -89,17 +93,21 @@ public class CustodyWatchAddressService {
 
         String normalizedChain = blockchain.trim().toUpperCase(Locale.ROOT);
         String normalizedCurrency = currency.trim().toUpperCase(Locale.ROOT);
-        int coinType = resolveCoinType(normalizedChain);
+        if (NativeSettlementPolicy.isHeld(normalizedCurrency, normalizedChain)) {
+            log.warn("event=PQC_NATIVE_DEPOSIT_REJECTED stage=provision");
+            throw new IllegalArgumentException("Native ONXC address provisioning is unavailable");
+        }
+        CustodyNetwork network = CustodyNetwork.resolve(normalizedChain);
 
         String derivedAddress = keyVault.deriveAndExecute(
                 masterSeedEnvelope,
-                coinType,
+                network.coinType,
                 depositAccountIndex,
                 addressIndex,
                 childKey -> {
                     byte[] priv = childKey.privateKeyCopy();
                     try {
-                        return deriveChainAddress(normalizedChain, priv);
+                        return network.deriveAddress(priv, bitcoinTestnet);
                     } finally {
                         Arrays.fill(priv, (byte) 0);
                     }
@@ -118,24 +126,48 @@ public class CustodyWatchAddressService {
                         .build()));
     }
 
-    private String deriveChainAddress(String chain, byte[] privateKey32) {
-        return switch (chain) {
-            case "BITCOIN", "BTC" -> RealMultiChainAddressDeriver.deriveBitcoinBech32Address(privateKey32, bitcoinTestnet);
-            case "TRON", "TRC20" -> RealMultiChainAddressDeriver.deriveTronAddress(privateKey32);
-            case "SOLANA", "SOL" -> RealMultiChainAddressDeriver.deriveSolanaAddress(privateKey32);
-            case "ETHEREUM", "ERC20", "SEPOLIA", "POLYGON", "BSC", "AVALANCHE" ->
-                    RealMultiChainAddressDeriver.deriveEvmAddress(privateKey32);
-            default -> throw new IllegalArgumentException("Unsupported custody blockchain: " + chain);
+    private enum CustodyNetwork {
+        BITCOIN(Bip32HdKeyEngine.COIN_TYPE_BITCOIN) {
+            @Override
+            String deriveAddress(byte[] privateKey32, boolean bitcoinTestnet) {
+                return RealMultiChainAddressDeriver.deriveBitcoinBech32Address(privateKey32, bitcoinTestnet);
+            }
+        },
+        TRON(Bip32HdKeyEngine.COIN_TYPE_TRON) {
+            @Override
+            String deriveAddress(byte[] privateKey32, boolean bitcoinTestnet) {
+                return RealMultiChainAddressDeriver.deriveTronAddress(privateKey32);
+            }
+        },
+        SOLANA(Bip32HdKeyEngine.COIN_TYPE_SOLANA) {
+            @Override
+            String deriveAddress(byte[] privateKey32, boolean bitcoinTestnet) {
+                return RealMultiChainAddressDeriver.deriveSolanaAddress(privateKey32);
+            }
+        },
+        EVM(Bip32HdKeyEngine.COIN_TYPE_ETHEREUM) {
+            @Override
+            String deriveAddress(byte[] privateKey32, boolean bitcoinTestnet) {
+                return RealMultiChainAddressDeriver.deriveEvmAddress(privateKey32);
+            }
         };
-    }
 
-    private static int resolveCoinType(String chain) {
-        return switch (chain) {
-            case "BITCOIN", "BTC" -> Bip32HdKeyEngine.COIN_TYPE_BITCOIN;
-            case "TRON", "TRC20" -> Bip32HdKeyEngine.COIN_TYPE_TRON;
-            case "SOLANA", "SOL" -> Bip32HdKeyEngine.COIN_TYPE_SOLANA;
-            case "ETHEREUM", "ERC20", "SEPOLIA", "POLYGON", "BSC", "AVALANCHE" -> Bip32HdKeyEngine.COIN_TYPE_ETHEREUM;
-            default -> throw new IllegalArgumentException("Unsupported custody blockchain: " + chain);
-        };
+        final int coinType;
+
+        CustodyNetwork(int coinType) {
+            this.coinType = coinType;
+        }
+
+        abstract String deriveAddress(byte[] privateKey32, boolean bitcoinTestnet);
+
+        static CustodyNetwork resolve(String chain) {
+            return switch (chain) {
+                case "BITCOIN", "BTC" -> BITCOIN;
+                case "TRON", "TRC20" -> TRON;
+                case "SOLANA", "SOL" -> SOLANA;
+                case "ETHEREUM", "ERC20", "SEPOLIA", "POLYGON", "BSC", "AVALANCHE" -> EVM;
+                default -> throw new IllegalArgumentException("Unsupported custody blockchain: " + chain);
+            };
+        }
     }
 }

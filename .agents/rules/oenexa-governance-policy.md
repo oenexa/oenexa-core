@@ -244,7 +244,7 @@ Everything must be:
 
 Mandatory:
 
-- Git workflow
+- Git workflow (strict platform-neutral branch naming: `main`, `develop`, `release/*`, `feature/*`, `fix/*`, `hotfix/*`, `refactor/*`, `chore/*`, `docs/*`, `test/*`, `ci/*`, `security/*`, `perf/*`)
 - Pull requests
 - Code review
 - CI pipelines
@@ -254,6 +254,10 @@ Mandatory:
 - Secret scanning
 - Automated testing
 - Rollback strategy
+
+Never:
+
+- Use third-party AI/IDE/platform names in branch names, commit messages, or tracked instruction files (keep governance exclusively in `AGENTS.md` and `.agents/`)
 
 No direct production changes allowed.
 

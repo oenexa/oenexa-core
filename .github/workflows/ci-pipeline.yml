@@ -32,13 +32,44 @@ jobs:
 
       - name: Validate Directory Standards
         run: |
-          for req in README.md CODEOWNERS docs/ARCHITECTURE.md; do
+          for req in README.md AGENTS.md CODEOWNERS docs/ARCHITECTURE.md; do
             if [ ! -f "$req" ]; then
               echo "Error: Mandatory file $req is missing!"
               exit 1
             fi
           done
-          echo "All 12 mandatory enterprise files present."
+          echo "All mandatory enterprise files present."
+
+      - name: Enforce Platform-Neutral Branch & File Naming
+        run: |
+          set -euo pipefail
+          BRANCH="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME:-}}"
+          if [ -n "$BRANCH" ]; then
+            if ! printf '%s' "$BRANCH" | grep -Eq '^(main|develop|release/[a-z0-9._-]+|(feature|fix|hotfix|refactor|chore|docs|test|ci|security|perf)/[a-z0-9][a-z0-9._-]*)$'; then
+              echo "Error: Branch name '$BRANCH' violates platform-neutral naming allowlist."
+              exit 1
+            fi
+          fi
+
+          # Enforce root Markdown allowlist (only vendor-neutral enterprise docs allowed at repo root)
+          for f in $(git ls-files '*.md' | grep -v '/'); do
+            case "$f" in
+              README.md|AGENTS.md|CHANGELOG.md|SECURITY.md|CONTRIBUTING.md|LICENSE.md) ;;
+              *)
+                echo "Error: Non-standard root Markdown file '$f' is prohibited. Keep governance in AGENTS.md and documentation under docs/."
+                exit 1
+                ;;
+            esac
+          done
+
+          # Block tool-specific dot-rule and instruction files anywhere in tracked tree
+          BAD_FILES=$(git ls-files | grep -E '(^|/)\.[^/]*rules($|\.)|^\.github/.*-instructions\.md$' || true)
+          if [ -n "$BAD_FILES" ]; then
+            echo "Error: Tool/platform-specific rule files are prohibited:"
+            echo "$BAD_FILES"
+            exit 1
+          fi
+          echo "Platform-neutral branch and repository naming policy verified."
 
   test-suite:
     name: Unit & Integration Test Suite

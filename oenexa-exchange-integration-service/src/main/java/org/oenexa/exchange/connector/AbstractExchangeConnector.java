@@ -3,8 +3,18 @@ package org.oenexa.exchange.connector;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.oenexa.common.catalog.CoinCatalog;
-import org.oenexa.exchange.dto.*;
-import org.oenexa.exchange.entity.*;
+import org.oenexa.exchange.common.model.ExchangeId;
+import org.oenexa.exchange.common.model.OrderSide;
+import org.oenexa.exchange.common.model.OrderType;
+import org.oenexa.exchange.credentials.entity.ExchangeCredentialsEntity;
+import org.oenexa.exchange.market.dto.ExchangeOrderBookDto;
+import org.oenexa.exchange.market.dto.ExchangeTickerDto;
+import org.oenexa.exchange.market.dto.ExchangeTradeDto;
+import org.oenexa.exchange.market.dto.PriceLevelDto;
+import org.oenexa.exchange.trading.dto.ExchangeBalanceDto;
+import org.oenexa.exchange.trading.dto.ExchangeOrderRequestDto;
+import org.oenexa.exchange.trading.dto.ExchangeOrderResponseDto;
+import org.oenexa.exchange.trading.entity.ExchangeOrderStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -86,12 +96,7 @@ public abstract class AbstractExchangeConnector implements ExchangeConnector {
             return cached.price();
         }
 
-        BigDecimal livePrice = null;
-        try {
-            livePrice = fetchVenuePrice(cleanSymbol);
-        } catch (Exception e) {
-            log.debug("Live price lookup failed on {} for {}: {}", exchangeName, cleanSymbol, e.getMessage());
-        }
+        BigDecimal livePrice = fetchVenuePrice(cleanSymbol);
 
         if (livePrice != null && livePrice.compareTo(BigDecimal.ZERO) > 0) {
             livePriceCache.put(cleanSymbol, new CachedPrice(livePrice, System.currentTimeMillis()));

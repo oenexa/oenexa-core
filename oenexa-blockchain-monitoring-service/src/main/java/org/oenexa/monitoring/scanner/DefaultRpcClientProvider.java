@@ -1,5 +1,6 @@
 package org.oenexa.monitoring.scanner;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -26,7 +27,9 @@ public class DefaultRpcClientProvider implements RpcClientProvider {
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(3))
                 .build();
-        this.objectMapper = new ObjectMapper();
+        this.objectMapper = new ObjectMapper()
+                .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
+                .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     }
 
     @Override
@@ -52,11 +55,11 @@ public class DefaultRpcClientProvider implements RpcClientProvider {
                     .build();
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() == 200 && response.body() != null) {
-                return objectMapper.readTree(response.body());
+            if (response.statusCode() == 200) {
+                return objectMapper.readValue(response.body(), JsonNode.class);
             }
         } catch (Exception e) {
-            log.debug("RPC call {} to {} failed: {}", method, rpcUrl, e.getMessage());
+            log.debug("event=CHAIN_RPC_FAILED reason={}", e.getClass().getSimpleName());
         }
         return null;
     }
@@ -80,7 +83,7 @@ public class DefaultRpcClientProvider implements RpcClientProvider {
                 return response.body();
             }
         } catch (Exception e) {
-            log.debug("HTTP GET to {} failed: {}", url, e.getMessage());
+            log.debug("event=CHAIN_HTTP_GET_FAILED reason={}", e.getClass().getSimpleName());
         }
         return null;
     }

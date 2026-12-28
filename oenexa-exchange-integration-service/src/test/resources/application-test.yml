@@ -24,4 +24,8 @@ oenexa:
     secret: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
   exchange:
     encryption-key: c2VjcmV0LWtleS1leGNoYW5nZS1pbnRlZ3JhdGlvbi0zMmJ5dGVzIQ==
-
+  bots:
+    tick-interval-ms: 600000
+  bitget:
+    demo-mode: true
+    live-trading-enabled: false

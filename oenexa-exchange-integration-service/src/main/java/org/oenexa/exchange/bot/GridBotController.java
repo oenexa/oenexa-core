@@ -10,7 +10,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * REST API for managing Bitget Spot Grid Trading Bots.
+ * REST API for managing 24/7 self-hosted Bitget Spot Grid Trading Bots,
+ * pending-order reconciliation, circuit-breaker metrics, and fail-closed kill switch.
  */
 @RestController
 @RequestMapping("/api/v1/bots")
@@ -25,6 +26,15 @@ public class GridBotController {
     @GetMapping("/status")
     public ResponseEntity<Map<String, Object>> getStatus() {
         return ResponseEntity.ok(Map.of("success", true, "data", botEngine.getStatus()));
+    }
+
+    @GetMapping("/circuit-breaker")
+    public ResponseEntity<Map<String, Object>> getCircuitBreaker() {
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "data", botEngine.getCircuitBreakerMetrics(),
+                "auditLog", botEngine.getAuditLog()
+        ));
     }
 
     @GetMapping
@@ -83,6 +93,15 @@ public class GridBotController {
         }
     }
 
+    @PostMapping("/{id}/reconcile")
+    public ResponseEntity<Map<String, Object>> reconcileBot(@PathVariable String id) {
+        try {
+            return ResponseEntity.ok(Map.of("success", true, "data", botEngine.reconcileBot(id)));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("success", false, "code", "NOT_FOUND", "message", e.getMessage()));
+        }
+    }
+
     @PostMapping("/{id}/tick")
     public ResponseEntity<Map<String, Object>> tickBot(
             @PathVariable String id,
@@ -114,6 +133,8 @@ public class GridBotController {
     @PostMapping("/kill-switch")
     public ResponseEntity<Map<String, Object>> killSwitch(@RequestBody(required = false) Map<String, Object> body) {
         boolean active = body == null || !Boolean.FALSE.equals(body.get("active"));
-        return ResponseEntity.ok(Map.of("success", true, "data", botEngine.setKillSwitch(active)));
+        String actor = body != null && body.get("actor") != null ? String.valueOf(body.get("actor")) : null;
+        String reason = body != null && body.get("reason") != null ? String.valueOf(body.get("reason")) : null;
+        return ResponseEntity.ok(Map.of("success", true, "data", botEngine.setKillSwitch(active, actor, reason)));
     }
 }

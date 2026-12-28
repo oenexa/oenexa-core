@@ -1,9 +1,19 @@
 server:
   port: ${SERVER_PORT:8097}
+  shutdown: graceful
 
 spring:
   application:
     name: oenexa-exchange-integration-service
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  task:
+    scheduling:
+      pool:
+        size: ${BOT_SCHEDULER_POOL_SIZE:4}
+      shutdown:
+        await-termination: true
+        await-termination-period: 20s
   datasource:
     url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:oenexa_exchange_db}?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
     username: ${DB_USER:root}
@@ -42,10 +52,25 @@ management:
     web:
       exposure:
         include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
 
 oenexa:
   jwt:
     secret: ${JWT_SECRET:}
   exchange:
     encryption-key: ${EXCHANGE_ENCRYPTION_KEY:}
-
+    circuit-breaker:
+      failure-threshold: ${EXCHANGE_BREAKER_FAILURE_THRESHOLD:5}
+      open-duration-seconds: ${EXCHANGE_BREAKER_OPEN_DURATION_SECONDS:30}
+  bots:
+    tick-interval-ms: ${BOT_TICK_INTERVAL_MS:5000}
+  bitget:
+    base-url: ${BITGET_BASE_URL:https://api.bitget.com}
+    api-key: ${BITGET_API_KEY:}
+    api-secret: ${BITGET_API_SECRET:}
+    passphrase: ${BITGET_PASSPHRASE:}
+    demo-mode: ${BITGET_DEMO_MODE:true}
+    live-trading-enabled: ${BITGET_LIVE_TRADING_ENABLED:false}

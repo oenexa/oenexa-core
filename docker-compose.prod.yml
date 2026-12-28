@@ -122,7 +122,7 @@ services:
       - mysql
       - kafka
 
-  # ── Exchange Integration Service (7 Tier-1 Exchanges: Binance, Coinbase, Kraken, OKX, etc.) ──
+  # ── Exchange Integration Service (8 Tier-1 Exchanges + 24/7 Bitget Spot Grid Bot Engine) ──
   exchange-integration-service:
     image: ghcr.io/oenexa/oenexa-core/exchange-integration-service:latest
     build:
@@ -130,6 +130,7 @@ services:
       dockerfile: Dockerfile.exchange
     container_name: oenexa-core-exchange
     restart: unless-stopped
+    stop_grace_period: 35s
     ports:
       - "8097:8097"
     environment:
@@ -138,6 +139,24 @@ services:
       - SPRING_DATASOURCE_USERNAME=oenexa
       - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:?MYSQL_PASSWORD required}
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - FLYWAY_ENABLED=${FLYWAY_ENABLED:-true}
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET required}
+      - EXCHANGE_ENCRYPTION_KEY=${EXCHANGE_ENCRYPTION_KEY:?EXCHANGE_ENCRYPTION_KEY required}
+      - BITGET_BASE_URL=${BITGET_BASE_URL:-https://api.bitget.com}
+      - BITGET_API_KEY=${BITGET_API_KEY:-}
+      - BITGET_API_SECRET=${BITGET_API_SECRET:-}
+      - BITGET_PASSPHRASE=${BITGET_PASSPHRASE:-}
+      - BITGET_DEMO_MODE=${BITGET_DEMO_MODE:-true}
+      - BITGET_LIVE_TRADING_ENABLED=${BITGET_LIVE_TRADING_ENABLED:-false}
+      - BOT_TICK_INTERVAL_MS=${BOT_TICK_INTERVAL_MS:-5000}
+      - EXCHANGE_BREAKER_FAILURE_THRESHOLD=${EXCHANGE_BREAKER_FAILURE_THRESHOLD:-5}
+      - EXCHANGE_BREAKER_OPEN_DURATION_SECONDS=${EXCHANGE_BREAKER_OPEN_DURATION_SECONDS:-30}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8097/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     depends_on:
       - mysql
       - kafka

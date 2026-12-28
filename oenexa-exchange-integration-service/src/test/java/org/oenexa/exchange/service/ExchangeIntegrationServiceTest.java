@@ -46,16 +46,19 @@ class ExchangeIntegrationServiceTest {
     }
 
     @Test
-    @DisplayName("Given ExchangeIntegrationService, When initialized, Then 7 tier-1 exchange accounts are available")
+    @DisplayName("Given ExchangeIntegrationService, When initialized, Then 8 tier-1 exchange accounts including Bitget are available")
     void testExchangeAccountsInitialized() {
         List<ExchangeStatusDto> statuses = exchangeService.getAllExchangeStatuses();
-        assertEquals(7, statuses.size());
+        assertEquals(8, statuses.size());
 
         ExchangeStatusDto binance = exchangeService.getExchangeStatus(ExchangeId.BINANCE);
         assertNotNull(binance);
         assertEquals(ExchangeAccountStatus.ONLINE, binance.status());
         assertTrue(binance.websocketConnected());
         assertTrue(binance.supportedSymbols().contains("BTC-USDT"));
+
+        ExchangeStatusDto bitget = exchangeService.getExchangeStatus(ExchangeId.BITGET);
+        assertEquals(ExchangeId.BITGET, bitget.exchangeId());
     }
 
     @Test
@@ -132,5 +135,58 @@ class ExchangeIntegrationServiceTest {
 
         // When / Then
         assertThrows(IllegalStateException.class, () -> unconfigured.registerCredentials(req));
+    }
+
+    @Test
+    @DisplayName("Given orders, balances, and credentials edge cases, When invoked via service, Then covers cancel, validation, masking, and market helpers")
+    void testServiceEdgeCasesAndCancelLifecycle() {
+        // Given: place and cancel an order persisted in DB
+        ExchangeOrderRequestDto orderReq = new ExchangeOrderRequestDto(
+                "CLI-CANCEL-001", "ETH-USDT", OrderSide.SELL, OrderType.MARKET, null, new BigDecimal("0.5"));
+        ExchangeOrderResponseDto placed = exchangeService.placeOrder(ExchangeId.BINANCE, orderReq);
+        ExchangeOrderResponseDto cancelled = exchangeService.cancelOrder(ExchangeId.BINANCE, placed.exchangeOrderId(), "ETH-USDT");
+        assertEquals(ExchangeOrderStatus.CANCELLED, cancelled.status());
+        assertEquals(ExchangeOrderStatus.CANCELLED, orderRepository.findByClientOrderId("CLI-CANCEL-001").orElseThrow().getStatus());
+
+        // Market & balance delegates
+        assertNotNull(exchangeService.getTicker(ExchangeId.BITGET, "BTC-USDT"));
+        assertNotNull(exchangeService.getOrderBook(ExchangeId.BITGET, "BTC-USDT", 5));
+        assertTrue(exchangeService.getPrice(ExchangeId.BITGET, "BTC-USDT").signum() > 0);
+        assertFalse(exchangeService.getBalances(ExchangeId.BITGET).isEmpty());
+        assertEquals(5, exchangeService.getTradeHistory(ExchangeId.BITGET, "BTC-USDT", 5).size());
+
+        // Register credentials with passphrase and short key (< 8 chars -> **** masking), plus list all (null filter)
+        ExchangeCredentialsResponse bitgetCreds = exchangeService.registerCredentials(new RegisterExchangeCredentialsRequest(
+                ExchangeId.BITGET, "Bitget-Demo", "short", "secret-val", "pass-val", true));
+        assertEquals("****", bitgetCreds.maskedApiKey());
+        assertFalse(exchangeService.getCredentials(null).isEmpty());
+        assertFalse(exchangeService.getCredentials(ExchangeId.BITGET).isEmpty());
+
+        // Validate missing credentials -> throws
+        assertThrows(IllegalArgumentException.class, () -> exchangeService.validateAndActivate("missing-cred-id"));
+
+        // Invalid credentials entity (blank secret) -> INVALID_CREDENTIALS + decrypt fallback path
+        ExchangeCredentialsEntity badCreds = new ExchangeCredentialsEntity();
+        badCreds.setExchangeId(ExchangeId.BINANCE);
+        badCreds.setAccountLabel("Corrupt-Cred");
+        badCreds.setApiKeyEncrypted("v1:not-valid-base64!!!");
+        badCreds.setApiSecretEncrypted(" ");
+        badCreds.setIsTestnet(true);
+        ExchangeCredentialsEntity savedBad = credentialsRepository.save(badCreds);
+
+        ExchangeCredentialsResponse invalidResp = exchangeService.validateAndActivate(savedBad.getId());
+        assertEquals(ExchangeCredentialsStatus.INVALID_CREDENTIALS, invalidResp.status());
+        assertFalse(invalidResp.tradingEnabled());
+
+        // Missing exchange account status -> throws
+        accountRepository.deleteAll();
+        assertThrows(IllegalArgumentException.class, () -> exchangeService.getExchangeStatus(ExchangeId.BINANCE));
+
+        // Register with null apiKey/apiSecret/isTestnet fails DB NOT NULL constraint on flush
+        assertThrows(RuntimeException.class, () -> {
+            exchangeService.registerCredentials(
+                    new RegisterExchangeCredentialsRequest(ExchangeId.BINANCE, "NullKeys", null, null, null, null));
+            credentialsRepository.flush();
+        });
     }
 }

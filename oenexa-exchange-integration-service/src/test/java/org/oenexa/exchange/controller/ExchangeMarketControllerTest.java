@@ -39,7 +39,7 @@ class ExchangeMarketControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/v1/exchanges/status returns all 7 tier-1 exchanges")
+    @DisplayName("GET /api/v1/exchanges/status returns all 8 tier-1 exchanges including Bitget")
     void testGetAllStatuses() throws Exception {
         HttpRequest req = HttpRequest.newBuilder()
             .uri(URI.create(getBaseUrl() + "/status"))
@@ -50,11 +50,30 @@ class ExchangeMarketControllerTest {
         assertEquals(200, resp.statusCode());
 
         List<ExchangeStatusDto> list = objectMapper.readValue(resp.body(), new TypeReference<>() {});
-        assertEquals(7, list.size());
+        assertEquals(8, list.size());
         assertTrue(list.stream().anyMatch(s -> s.exchangeId() == ExchangeId.BINANCE));
         assertTrue(list.stream().anyMatch(s -> s.exchangeId() == ExchangeId.COINBASE));
         assertTrue(list.stream().anyMatch(s -> s.exchangeId() == ExchangeId.KRAKEN));
+        assertTrue(list.stream().anyMatch(s -> s.exchangeId() == ExchangeId.BITGET));
         assertTrue(list.stream().allMatch(s -> s.status() == ExchangeAccountStatus.ONLINE));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/exchanges/{exchangeId}/status and trades return single venue status and recent trades")
+    void testGetSingleStatusAndTradeHistory() throws Exception {
+        HttpResponse<String> statusResp = httpClient.send(
+            HttpRequest.newBuilder().uri(URI.create(getBaseUrl() + "/BITGET/status")).GET().build(),
+            HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, statusResp.statusCode());
+        ExchangeStatusDto bitgetStatus = objectMapper.readValue(statusResp.body(), ExchangeStatusDto.class);
+        assertEquals(ExchangeId.BITGET, bitgetStatus.exchangeId());
+
+        HttpResponse<String> tradesResp = httpClient.send(
+            HttpRequest.newBuilder().uri(URI.create(getBaseUrl() + "/BITGET/trades/BTC-USDT?limit=5")).GET().build(),
+            HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, tradesResp.statusCode());
+        List<Map<String, Object>> trades = objectMapper.readValue(tradesResp.body(), new TypeReference<>() {});
+        assertEquals(5, trades.size());
     }
 
     @Test

@@ -60,7 +60,8 @@ public class ExchangeIntegrationServiceImpl implements ExchangeIntegrationServic
                 createAccount("exch-004-okx", ExchangeId.OKX, "OKX Global", "VIP_1", new BigDecimal("0.000800"), new BigDecimal("0.001000"), 31),
                 createAccount("exch-005-bybit", ExchangeId.BYBIT, "Bybit Spot", "VIP_1", new BigDecimal("0.001000"), new BigDecimal("0.001000"), 28),
                 createAccount("exch-006-kucoin", ExchangeId.KUCOIN, "KuCoin Spot", "LV_1", new BigDecimal("0.001000"), new BigDecimal("0.001000"), 42),
-                createAccount("exch-007-bitstamp", ExchangeId.BITSTAMP, "Bitstamp Institutional", "TIER_1", new BigDecimal("0.003000"), new BigDecimal("0.004000"), 52)
+                createAccount("exch-007-bitstamp", ExchangeId.BITSTAMP, "Bitstamp Institutional", "TIER_1", new BigDecimal("0.003000"), new BigDecimal("0.004000"), 52),
+                createAccount("exch-008-bitget", ExchangeId.BITGET, "Bitget Spot v2", "VIP_1", new BigDecimal("0.001000"), new BigDecimal("0.001000"), 28)
             );
             accountRepository.saveAll(defaults);
         }

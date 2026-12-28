@@ -101,4 +101,108 @@ class ExchangeConnectorTest {
         assertEquals(20, trades.size());
         assertEquals(ExchangeId.KRAKEN, trades.get(0).exchangeId());
     }
+
+    @Test
+    @DisplayName("Given ExchangeConnectorRegistry and AbstractExchangeConnector edge paths, When invoked with local HTTP stub, Then covers all registry and fallback paths")
+    void testRegistryAndAbstractConnectorEdgePaths() throws Exception {
+        // Given: local stub HTTP server serving Binance, Coinbase, Kraken tickers (status togglable to 500)
+        java.util.concurrent.atomic.AtomicInteger httpStatus = new java.util.concurrent.atomic.AtomicInteger(200);
+        com.sun.net.httpserver.HttpServer http = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        http.createContext("/api/v3/ticker/price", ex -> {
+            byte[] b = "{\"price\":\"65000.12\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(httpStatus.get(), b.length);
+            ex.getResponseBody().write(b);
+            ex.close();
+        });
+        http.createContext("/products/", ex -> {
+            byte[] b = "{\"price\":\"3500.50\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(httpStatus.get(), b.length);
+            ex.getResponseBody().write(b);
+            ex.close();
+        });
+        http.createContext("/0/public/Ticker", ex -> {
+            byte[] b = "{\"result\":{\"XBTUSDT\":{\"c\":[\"65100.00\",\"1\"]}}}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(httpStatus.get(), b.length);
+            ex.getResponseBody().write(b);
+            ex.close();
+        });
+        http.start();
+        String baseUrl = "http://127.0.0.1:" + http.getAddress().getPort();
+
+        try {
+            BinanceConnector binance = new BinanceConnector();
+            CoinbaseConnector coinbase = new CoinbaseConnector();
+            KrakenConnector kraken = new KrakenConnector();
+            OkxConnector okx = new OkxConnector();
+            binance.binanceApiUrl = baseUrl;
+            coinbase.coinbaseApiUrl = baseUrl;
+            kraken.krakenApiUrl = baseUrl;
+            okx.binanceApiUrl = baseUrl;
+            binance.cacheTtlMs = 0L;
+            coinbase.cacheTtlMs = 0L;
+            kraken.cacheTtlMs = 0L;
+            okx.cacheTtlMs = 0L;
+
+            // Registry lookups
+            ExchangeConnectorRegistry registry = new ExchangeConnectorRegistry(List.of(binance, coinbase, kraken, okx));
+            assertEquals(binance, registry.getConnector(ExchangeId.BINANCE));
+            assertTrue(registry.findConnector(ExchangeId.COINBASE).isPresent());
+            assertTrue(registry.findConnector(ExchangeId.BITGET).isEmpty());
+            assertEquals(4, registry.getAllConnectors().size());
+            assertThrows(IllegalArgumentException.class, () -> registry.getConnector(ExchangeId.BITGET));
+
+            // Venue HTTP ticker lookups + symbol normalization (null, no-hyphen USDT, non-BTC Kraken)
+            assertEquals("Binance Spot", binance.getExchangeName());
+            assertTrue(binance.getPrice(null).signum() > 0);
+            assertTrue(binance.getPrice("BTCUSDT").signum() > 0);
+            assertTrue(coinbase.getPrice("ETH-USDT").signum() > 0);
+            assertTrue(kraken.getPrice("BTC-USDT").signum() > 0);
+            assertTrue(kraken.getPrice("ETH-USDT").signum() > 0);
+            assertTrue(okx.getPrice("SOL-USDT").signum() > 0);
+
+            // Non-200 HTTP responses fall back cleanly for all 4 venue branches
+            httpStatus.set(500);
+            binance.cacheTtlMs = -1L;
+            coinbase.cacheTtlMs = -1L;
+            kraken.cacheTtlMs = -1L;
+            okx.cacheTtlMs = -1L;
+            assertTrue(binance.getPrice("XRP-USDT").signum() > 0);
+            assertTrue(coinbase.getPrice("XRP-USDT").signum() > 0);
+            assertTrue(kraken.getPrice("XRP-USDT").signum() > 0);
+            assertTrue(okx.getPrice("XRP-USDT").signum() > 0);
+            httpStatus.set(200);
+
+            // Cache hit + expired fallback to stale cache when server stops
+            binance.cacheTtlMs = 60_000L;
+            BigDecimal cachedFirst = binance.getPrice("BTC-USDT");
+            assertEquals(cachedFirst, binance.getPrice("BTC-USDT"));
+
+            // Market order with null price
+            ExchangeOrderResponseDto marketResp = binance.placeOrder(
+                    new ExchangeOrderRequestDto("MKT-1", "BTC-USDT", OrderSide.SELL, OrderType.MARKET, null, BigDecimal.ONE),
+                    null);
+            assertEquals(ExchangeOrderStatus.FILLED, marketResp.status());
+
+            // validateCredentials branches
+            assertFalse(binance.validateCredentials(null));
+            ExchangeCredentialsEntity creds = new ExchangeCredentialsEntity();
+            assertFalse(binance.validateCredentials(creds));
+            creds.setApiKeyEncrypted("  ");
+            assertFalse(binance.validateCredentials(creds));
+            creds.setApiKeyEncrypted("valid-key");
+            assertFalse(binance.validateCredentials(creds));
+            creds.setApiSecretEncrypted(" ");
+            assertFalse(binance.validateCredentials(creds));
+            creds.setApiSecretEncrypted("valid-secret");
+            assertTrue(binance.validateCredentials(creds));
+
+            // Stale cache fallback + static BASE_PRICES fallback when server is stopped
+            http.stop(0);
+            binance.cacheTtlMs = -1L;
+            assertTrue(binance.getPrice("BTC-USDT").signum() > 0); // returns stale cached value
+            assertTrue(binance.getPrice("UNKNOWN-PAIR").signum() > 0); // returns fallback price
+        } finally {
+            http.stop(0);
+        }
+    }
 }

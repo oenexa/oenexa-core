@@ -60,4 +60,35 @@ class ExchangeCircuitBreakerAndKillSwitchServiceTest {
         assertTrue(service.isTradingAllowed("BITGET", now));
         assertEquals(4, service.getAuditLog().size());
     }
+
+    @Test
+    @DisplayName("Given invalid breaker config, blank venue, blank actor, or null reasons, When invoked, Then validates fail-closed and defaults blank reasons")
+    void givenInvalidInputsAndBlankReasons_whenInvoked_thenValidatesAndDefaultsCleanly() {
+        // Given / When / Then: invalid thresholds
+        assertThrows(IllegalArgumentException.class, () -> new ExchangeCircuitBreakerAndKillSwitchService(0, 30));
+        assertThrows(IllegalArgumentException.class, () -> new ExchangeCircuitBreakerAndKillSwitchService(3, 0));
+
+        var service = new ExchangeCircuitBreakerAndKillSwitchService(1, 10);
+        Instant t0 = Instant.parse("2026-12-26T00:00:00Z");
+
+        // Blank / null venue rejected
+        assertThrows(IllegalArgumentException.class, () -> service.isTradingAllowed(null, t0));
+        assertThrows(IllegalArgumentException.class, () -> service.isTradingAllowed("   ", t0));
+
+        // Blank / null actor rejected
+        assertThrows(IllegalArgumentException.class, () -> service.engageGlobalKillSwitch(null, "reason"));
+        assertThrows(IllegalArgumentException.class, () -> service.engageGlobalKillSwitch("  ", "reason"));
+
+        // Null/blank reason defaults safely on failure & kill switch
+        var openMetrics = service.recordFailure("BITGET", null, t0);
+        assertEquals(BreakerState.OPEN, openMetrics.state());
+        var auditBlankReason = service.engageGlobalKillSwitch("ops", "  ");
+        assertEquals("unspecified", auditBlankReason.reason());
+        var auditNullReason = service.releaseGlobalKillSwitch("ops", null);
+        assertEquals("unspecified", auditNullReason.reason());
+
+        // recordSuccess on brand-new venue initializes counter cleanly
+        service.recordSuccess("OKX");
+        assertEquals(1, service.getVenueMetrics("OKX", t0).totalSuccesses());
+    }
 }

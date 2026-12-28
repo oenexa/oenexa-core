@@ -86,12 +86,7 @@ public abstract class AbstractExchangeConnector implements ExchangeConnector {
             return cached.price();
         }
 
-        BigDecimal livePrice = null;
-        try {
-            livePrice = fetchVenuePrice(cleanSymbol);
-        } catch (Exception e) {
-            log.debug("Live price lookup failed on {} for {}: {}", exchangeName, cleanSymbol, e.getMessage());
-        }
+        BigDecimal livePrice = fetchVenuePrice(cleanSymbol);
 
         if (livePrice != null && livePrice.compareTo(BigDecimal.ZERO) > 0) {
             livePriceCache.put(cleanSymbol, new CachedPrice(livePrice, System.currentTimeMillis()));

@@ -5,7 +5,12 @@ RUN chmod +x ./gradlew && ./gradlew :oenexa-exchange-integration-service:bootJar
 
 FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
-RUN apk add --no-cache wget
-COPY --from=builder /workspace/oenexa-exchange-integration-service/build/libs/*.jar app.jar
+RUN apk add --no-cache wget && \
+    addgroup -S oenexa && adduser -S -G oenexa oenexa && \
+    chown -R oenexa:oenexa /app
+COPY --from=builder --chown=oenexa:oenexa /workspace/oenexa-exchange-integration-service/build/libs/*.jar app.jar
+USER oenexa:oenexa
 EXPOSE 8097
-ENTRYPOINT ["java", "-XX:+UseZGC", "-XX:MaxRAMPercentage=75.0", "-jar", "app.jar"]
+HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
+  CMD wget -qO- http://127.0.0.1:8097/actuator/health >/dev/null 2>&1 || exit 1
+ENTRYPOINT ["java", "-XX:+UseZGC", "-XX:InitialRAMPercentage=25.0", "-XX:MaxRAMPercentage=70.0", "-XX:MaxDirectMemorySize=128m", "-jar", "app.jar"]

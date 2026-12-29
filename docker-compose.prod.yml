@@ -131,8 +131,29 @@ services:
     container_name: oenexa-core-exchange
     restart: unless-stopped
     stop_grace_period: 35s
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+          pids: 128
+        reservations:
+          cpus: "0.25"
+          memory: 256M
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
     ports:
-      - "8097:8097"
+      - "127.0.0.1:8097:8097"
     environment:
       - SPRING_PROFILES_ACTIVE=prod
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/oenexa_exchange_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf-8&useSSL=false

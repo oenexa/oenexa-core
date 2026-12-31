@@ -14,6 +14,8 @@ Tracks withdrawal requests, fees and review statuses.
 
 ## Dependencies and behavior
 
+ONXC requests and native approvals are rejected before signing. An existing native request can still be rejected by a reviewer. Direct custody and raw broadcast also enforce the hold. Missing custody cannot create a success hash. A live submission stays `BROADCASTED` pending confirmation. Isolate dry-run events from live settlement. See [policy tests](../../oenexa-withdrawal-service/src/test/java/org/oenexa/withdrawal/service/NativeWithdrawalPolicyTest.java) and the [operating notes](../../oenexa-withdrawal-service/README.md).
+
 Status values describe the stored workflow. The reviewed implementation also uses a local asset price and fee table, so its values are not automatically live market prices.
 
 ## Code references

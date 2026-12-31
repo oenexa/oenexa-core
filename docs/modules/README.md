@@ -23,9 +23,9 @@ The pages describe code paths, not a verified deployment. A method that publishe
 | Module | Responsibility |
 | --- | --- |
 | [oenexa-common](oenexa-common.md) | Shared platform library |
-| [oenexa-security-common](../../oenexa-security-common/) | Shared library · catalog entry only |
+| [oenexa-security-common](oenexa-security-common.md) | Shared authentication, proof verification and challenge claims |
 | [oenexa-api-gateway](oenexa-api-gateway.md) | Request entry point and regional metadata |
-| [oenexa-identity-service](../../oenexa-identity-service/) | Identity service · catalog entry only |
+| [oenexa-identity-service](oenexa-identity-service.md) | Login, MFA, refresh and logout |
 
 ### Customers and assets
 
@@ -65,7 +65,7 @@ The pages describe code paths, not a verified deployment. A method that publishe
 | Module | Responsibility |
 | --- | --- |
 | [oenexa-compliance-service](oenexa-compliance-service.md) | Compliance case workflow |
-| [oenexa-security-service](../../oenexa-security-service/) | Dedicated service · catalog entry only |
+| [oenexa-security-service](oenexa-security-service.md) | Secret versions, nonce checks and envelope recovery |
 | [oenexa-notification-service](oenexa-notification-service.md) | Notification delivery |
 | [oenexa-reporting-service](oenexa-reporting-service.md) | Financial reports |
 | [oenexa-audit-service](oenexa-audit-service.md) | Activity and audit records |
@@ -74,7 +74,7 @@ The pages describe code paths, not a verified deployment. A method that publishe
 
 ## Review scope
 
-The catalog entries without a module page are registered projects whose internal flows are outside this review. The linked pages cover representative business flows and selected collaborators. They do not establish complete feature coverage or runtime behavior.
+Each registered Java project and both Go modules have a guide. The pages cover representative flows. For neighboring services, start with the [repository directory](../development-process/08-repository-logic.md). Confirm runtime wiring and deployed versions independently.
 
 ## Maintaining these pages
 

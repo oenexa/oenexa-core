@@ -14,6 +14,8 @@ Maintains wallet records, balances and transaction views for supported asset ope
 
 ## Dependencies and behavior
 
+For ONXC ownership, start with [PqcWalletBindingService](../../oenexa-wallet-service/src/main/java/org/oenexa/wallet/service/PqcWalletBindingService.java). Approval is checked at challenge issuance and again after proof verification. A stored binding links the original key to the authenticated owner. It does not enable native deposits, withdrawals or custody sweeps. Follow the [shared challenge flow](oenexa-security-common.md) when troubleshooting an expired or consumed claim.
+
 The wallet service uses its own repositories and transaction annotations. The separate ledger service owns its journal records. This page covers balance and history behavior.
 
 ## Code references

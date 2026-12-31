@@ -22,6 +22,17 @@ These traces identify places to inspect. Confirm actual wiring at the API, topic
 4. If the ledger shows a new native credit, stop replay and reconcile the journal against the source event. Inspect both the envelope and payload for network aliases. Preserve offsets and audit records. Follow the [operational guide](../security/post-quantum-readiness.md) before resuming.
 5. For merchant payments, inspect the payment intent separately. An already settled or refunded intent must not be submitted again. Wrapped-token minting has its own bridge permissions, pause state and issuance limits.
 
+## Native height contract under review
+
+The directory below records the original snapshots. Check the following review revisions before comparing live behavior.
+
+1. [Node cba2398](https://github.com/oenexa/oenexa-node/pull/14) reports the number of blocks including genesis through both height methods. Count 8 means the highest stored index is 7. Check the [node change guide](https://github.com/oenexa/oenexa-node/blob/cba23988a6cd6e3b894e447fb948cc9afa6956b8/docs/NODE_CHANGE_GUIDE.md) for parsing, readiness and rollback.
+2. [Core monitoring](../modules/oenexa-blockchain-monitoring-service.md) converts the native count once. An empty chain has no tip. Confirm the configured endpoint uses the native contract before rollout.
+3. [Explorer 3a8d3b0](https://github.com/oenexa/oenexa-explorer/pull/4) receives a block index directly. Do not subtract one from an event. Reject a negative, fractional or unsafe index.
+4. [UI 4c4a3db](https://github.com/oenexa/oenexa-ui/pull/15) reads the count. Both `"42"` and `"0x2a"` mean 42. A chart using demonstration values cannot verify the chain.
+
+Compare the same chain, index and hash across readers. A mismatch calls for investigation before replay. Never infer settlement from the count. Local checks passed for 145 Core monitoring tests, 82 Explorer tests, 186 UI tests and the Node Go suite. These checks ran separately.
+
 ## Repository directory
 
 Each check below uses fixtures or an isolated environment. Never supply production keys, broadcast funds or restore over live data. The [Core catalog](../modules/README.md) drills into the 27 Java projects and two Go modules.

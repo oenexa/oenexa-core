@@ -32,6 +32,8 @@ Uses monitored-address, chain and deposit repositories and a deposit event publi
 
 When diagnosing a gap, capture the last verified height, next requested height and node response classification. Avoid logging full RPC URLs or payment bodies. Confirm that the scanner returned a valid block before inspecting address matching and event publication.
 
+For native ONXC only, both node height methods return a count including genesis. The scanner maps count 8 to index 7, count 1 to genesis and count 0 to unavailable. Monitor `ONXC_HEIGHT_UNAVAILABLE` and `ONXC_BLOCK_REJECTED`. Check the endpoint against a fixed block before rollout. Standard EVM providers have a different contract. Run the monitoring test and coverage tasks before release. If a provider disagrees, pause scanning and restore the previous compatible scanner and endpoint together. Reconcile checkpoints against stored hashes without editing balances.
+
 ## Code references
 
 - [DepositProcessingServiceImpl.java](../../oenexa-blockchain-monitoring-service/src/main/java/org/oenexa/monitoring/service/DepositProcessingServiceImpl.java)

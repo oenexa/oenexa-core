@@ -64,7 +64,7 @@ class OenexaNodeScannerTest {
         String unsupported = "{\"error\":{\"code\":-32601}}";
         rpc.setResponse("onxc_blockByHeight", unsupported);
         rpc.setResponse("onxc_blockHeight", unsupported);
-        rpc.setResponse("eth_blockNumber", "{\"result\":\"0x7\"}");
+        rpc.setResponse("eth_blockNumber", "{\"result\":\"0x8\"}");
         rpc.setResponse("eth_getBlockByNumber", block(3, ",\"transactions\":[" + TX + "," +
                 TX.replace("type\":1", "type\":2").replaceFirst(HASH, "c".repeat(64)) + "," +
                 TX.replace("18446744073709551615", "0").replaceFirst(HASH, "d".repeat(64)) + "]"));
@@ -84,16 +84,16 @@ class OenexaNodeScannerTest {
         // When
         var height = scanner.getLatestBlockNumber("local");
         // Then
-        assertEquals(7L, height);
+        assertEquals(6L, height);
         assertThrows(IllegalArgumentException.class, () -> scanner.scanBlock("BTC", "local", height));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"-1","18446744073709551616","1.5","null","\"0x-1\"","\"0xffffffffffffffff\""})
+    @ValueSource(strings = {"0","-1","18446744073709551616","1.5","true","\"42x\"","{}","null","missing","\"0x-1\"","\"0xffffffffffffffff\""})
     @DisplayName("Given an invalid height, When polling the chain, Then no height is available")
     void rejectsInvalidHeight(String height) {
         // Given
-        rpc.setResponse("onxc_blockHeight", height.equals("null") ? "{}" : "{\"result\":" + height + "}");
+        rpc.setResponse("onxc_blockHeight", height.equals("missing") ? "{}" : "{\"result\":" + height + "}");
         // When
         var latest = scanner.getLatestBlockNumber("local");
         // Then

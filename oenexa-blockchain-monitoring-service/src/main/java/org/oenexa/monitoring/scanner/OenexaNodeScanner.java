@@ -41,8 +41,12 @@ public class OenexaNodeScanner implements BlockchainNodeScanner {
     public Long getLatestBlockNumber(String rpcUrl) {
         JsonNode height = result(rpcUrl, "onxc_blockHeight", List.of(), "eth_blockNumber", List.of());
         Long parsed = parseHeight(height);
-        if (parsed == null) log.warn("event=ONXC_HEIGHT_UNAVAILABLE");
-        return parsed;
+        if (parsed == null || parsed == 0) {
+            log.warn("event=ONXC_HEIGHT_UNAVAILABLE");
+            return null;
+        }
+        // Both Oenexa RPC names return the block count including genesis.
+        return parsed - 1;
     }
 
     private JsonNode result(String url, String method, List<?> params, String alias, List<?> aliasParams) {
